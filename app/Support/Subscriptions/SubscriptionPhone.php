@@ -24,6 +24,7 @@ class SubscriptionPhone
             $subscription->update([$field => $phone]);
         });
 
-        $actor->notify(new ActionCompleted('subscription-phone-updated', $subscription->displayName()));
+        // After the save committed: a failing bell line is reported, never a 5xx that the app would send again.
+        rescue(fn () => $actor->notify(new ActionCompleted('subscription-phone-updated', $subscription->displayName())));
     }
 }

@@ -229,4 +229,15 @@ class ApiV2SubscriberManagementTest extends TestCase
 
         $this->assertSame(1, TariffSegment::query()->count());
     }
+
+    public function test_a_failing_bell_line_never_fails_a_committed_phone_change(): void
+    {
+        $editor = $this->userWith([PermissionKey::ViewSubscriptions, PermissionKey::UpdateSubscriptions]);
+        $subscription = Subscription::factory()->create(['branch_id' => $editor->branch_id]);
+        Event::listen(NotificationSending::class, fn () => throw new RuntimeException('notifications table is down'));
+
+        $this->asApp($editor)->patchJson("/api/v2/subscriptions/{$subscription->id}/phone", ['operation_id' => $this->operationId(), 'phone' => '0599123456'])->assertOk();
+
+        $this->assertSame('0599123456', $subscription->refresh()->contactPhone());
+    }
 }

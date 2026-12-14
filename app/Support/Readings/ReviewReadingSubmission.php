@@ -33,7 +33,8 @@ class ReviewReadingSubmission
         }
 
         $status = $decision === 'accept' ? 'reading-submission-accepted' : 'reading-submission-rejected';
-        $reviewer->notify(new ActionCompleted($status, $submission->subscription->displayName()));
+        // After the save committed: a failing bell line is reported, never a 5xx that the app would send again.
+        rescue(fn () => $reviewer->notify(new ActionCompleted($status, $submission->subscription->displayName())));
 
         return $status;
     }

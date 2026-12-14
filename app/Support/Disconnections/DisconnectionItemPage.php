@@ -193,7 +193,8 @@ class DisconnectionItemPage
             $batch->messages()->where('status', MessageStatus::Pending)->each(fn (SubscriptionMessage $message) => SendSubscriptionMessage::dispatch($message));
         }
 
-        $actor->notify(new ActionCompleted('disconnection-warnings-created', $disconnectionList->title.' — '.count($recipients)));
+        // After the save committed: a failing bell line is reported, never a 5xx that the app would send again.
+        rescue(fn () => $actor->notify(new ActionCompleted('disconnection-warnings-created', $disconnectionList->title.' — '.count($recipients))));
 
         return ['batch' => $batch, 'replayed' => false, 'succeeded' => count($recipients), 'failed' => $failed, 'error' => null];
     }
@@ -236,7 +237,8 @@ class DisconnectionItemPage
         ]);
 
         if ($succeeded > 0) {
-            $actor->notify(new ActionCompleted('disconnections-confirmed', $disconnectionList->title.' — '.$succeeded));
+            // After the save committed: a failing bell line is reported, never a 5xx that the app would send again.
+            rescue(fn () => $actor->notify(new ActionCompleted('disconnections-confirmed', $disconnectionList->title.' — '.$succeeded)));
         }
 
         return ['succeeded' => $succeeded, 'failed' => $failed, 'feesTotal' => Money::amount($feesTotal)];
