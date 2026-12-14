@@ -312,6 +312,6 @@ describe('customer segments (M19)', () => {
     expect(await screen.findByText('مساجد')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'إضافة تصنيف' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'تعديل الاسم' })).toBeNull();
-    await waitFor(() => expect(screen.getByText('⁦3⁩ مشترك')).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByText('\u200F⁦3⁩ مشترك')).toBeOnTheScreen());
   });
 });

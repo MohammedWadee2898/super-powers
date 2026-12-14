@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, type ReactElement, type ReactNode } from 'react';
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { View } from 'react-native';
 
@@ -15,9 +15,16 @@ export function Stack({ children, gap = 'small', align }: { children: ReactNode;
   return <View className={`${tokens.gap[gap]} ${align === 'end' ? 'items-end' : ''}`}>{children}</View>;
 }
 
+/** Whether a row sits inside a Tile, which already draws the card (a row then draws none of its own). */
+export const InTileContext = createContext(false);
+
 /** A raised block on the page, holding a row and what belongs to it. */
 export function Tile({ children }: { children: ReactNode }) {
-  return <View className={`${tokens.gap.small} ${tokens.tile}`}>{children}</View>;
+  return (
+    <InTileContext.Provider value={true}>
+      <View className={`${tokens.gap.small} ${tokens.tile}`}>{children}</View>
+    </InTileContext.Provider>
+  );
 }
 
 /**
