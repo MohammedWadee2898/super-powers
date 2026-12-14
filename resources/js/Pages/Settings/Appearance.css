@@ -1,7 +1,7 @@
 /*
  * The company's name and logo (Settings/Appearance.jsx): the logo shown on
- * a light and a dark tile (`.dark` gives it the dark tokens), as the app draws
- * it in each theme, with its keys.
+ * a light tile (the logo chip's colour) and a dark one (`.dark` gives it the
+ * dark tokens and the chip), as the app draws it in each theme, with its keys.
  */
 .ap-logo {
     display: grid;
@@ -12,21 +12,28 @@
 .ap-logo-previews {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 16px;
+}
+
+.ap-logo-figure {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--ma-muted);
+    font-size: 12px;
+    font-weight: 700;
 }
 
 .ap-logo-frame {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
     place-items: center;
-    gap: 8px;
     width: 160px;
-    height: 128px;
-    margin: 0;
+    height: 104px;
     padding: 12px;
     border-radius: 18px;
-    background: var(--ma-tile);
-    box-shadow: var(--ma-hl);
+    background: var(--ma-logo-chip);
+    box-shadow: var(--ma-depth);
 }
 
 .ap-logo-frame.dark {
@@ -39,14 +46,8 @@
     object-fit: contain;
 }
 
-.ap-logo-frame figcaption {
-    color: var(--ma-muted);
-    font-size: 12px;
-    font-weight: 700;
-}
-
 .ap-logo-empty {
-    color: var(--ma-faint);
+    color: var(--ma-muted);
     font-size: 13px;
     text-align: center;
 }

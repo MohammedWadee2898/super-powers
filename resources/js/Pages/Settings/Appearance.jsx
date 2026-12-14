@@ -72,12 +72,12 @@ export default function Appearance({ profile, logoRules }) {
                 <SettingsSection id="company-logo" icon="camera" tone="clr" title="الشعار" description={`صورة واحدة صغيرة: ${types}، حتى ${logoRules.maxKilobytes} كيلوبايت و${logoRules.maxPixels}×${logoRules.maxPixels} بكسل. في الوضع الداكن يظهر على خلفية فاتحة.`}>
                     <div className="ap-logo">
                         <div className="ap-logo-previews">
-                            <figure className="ap-logo-frame">
-                                {shown ? <img src={shown} alt="الشعار على خلفية فاتحة" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}
+                            <figure className="ap-logo-figure">
+                                <div className="ap-logo-frame">{shown ? <img src={shown} alt="الشعار على خلفية فاتحة" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}</div>
                                 <figcaption>فاتح</figcaption>
                             </figure>
-                            <figure className="ap-logo-frame dark">
-                                {shown ? <img src={shown} alt="الشعار على خلفية داكنة" className="brand-logo" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}
+                            <figure className="ap-logo-figure">
+                                <div className="ap-logo-frame dark">{shown ? <img src={shown} alt="الشعار على خلفية داكنة" className="brand-logo" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}</div>
                                 <figcaption>داكن</figcaption>
                             </figure>
                         </div>
