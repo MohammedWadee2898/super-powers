@@ -18,5 +18,8 @@ Schedule::command('readings:prepare-distributions')->hourly()->withoutOverlappin
 // Records kept for a while only (API v2's operation records) are removed once they are old.
 Schedule::command('tenants:prune')->dailyAt('03:30')->withoutOverlapping();
 
+// A company whose trial or plan has ended is suspended the next day (its data kept; the panel can resume it).
+Schedule::command('platform:expire-companies')->dailyAt('00:20')->withoutOverlapping(10);
+
 // A queue that keeps more than 100 jobs waiting (a stopped worker) is reported, through the QueueBusy event.
 Schedule::command('queue:monitor database:default --max=100')->everyFiveMinutes();

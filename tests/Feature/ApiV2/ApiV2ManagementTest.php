@@ -9,7 +9,9 @@ use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Notifications\ActionCompleted;
+use App\Support\Platform\PlanFeatures;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -134,6 +136,44 @@ class ApiV2ManagementTest extends TestCase
         $this->getJson("/api/v2/branch-performance/{$branches[0]->id}")->assertOk()->assertJsonPath('can_compare_branches', false)->assertJsonStructure(['team', 'daily_charges']);
         $this->getJson("/api/v2/branch-performance/{$branches[1]->id}")->assertForbidden();
         $this->asApp($this->userWith([PermissionKey::ViewCollections]))->getJson('/api/v2/branch-performance')->assertForbidden();
+    }
+
+    /** @return array<string, array{string, list<string>, list<array{string, string}>}> */
+    public static function planFeatures(): array
+    {
+        return [
+            'advanced reports' => ['advanced_reports', ['finance.ledger', 'finance.receivables', 'reports.summary', 'reports.branch_performance'], [['get', '/api/v2/ledger'], ['get', '/api/v2/reports/summary'], ['get', '/api/v2/branch-performance']]],
+            'financial audit' => ['financial_audit', ['audit.approvals', 'audit.transactions'], [['get', '/api/v2/transaction-audit'], ['post', '/api/v2/period-audits']]],
+            'disconnections' => ['disconnections', ['disconnections.field'], [['get', '/api/v2/disconnection-lists']]],
+            'dashboard' => ['dashboard', ['dashboard'], [['get', '/api/v2/dashboard']]],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $screens
+     * @param  list<array{string, string}>  $probes
+     */
+    #[DataProvider('planFeatures')]
+    public function test_a_5b_screen_leaves_me_and_its_endpoints_refuse_without_its_plan_feature(string $feature, array $screens, array $probes): void
+    {
+        $this->app->instance(PlanFeatures::class, new class($feature) extends PlanFeatures
+        {
+            public function __construct(private string $missing) {}
+
+            public function enabled(string $key): bool
+            {
+                return $key !== $this->missing;
+            }
+        });
+        $admin = User::factory()->superAdmin()->create();
+
+        $listed = array_column($this->asApp($admin)->getJson('/api/v2/me')->assertOk()->json('screens'), 'key');
+
+        $this->assertSame([], array_values(array_intersect($screens, $listed)));
+        $this->assertContains('subscriptions.browse', $listed);
+        foreach ($probes as [$method, $url]) {
+            $this->json($method, $url, ['operation_id' => $this->operationId()])->assertForbidden()->assertJsonPath('code', 'plan_feature_missing');
+        }
     }
 
     public function test_notifications_are_the_users_own_and_are_marked_read(): void

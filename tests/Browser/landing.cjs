@@ -21,7 +21,7 @@ const sizes = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390
                 await context.addInitScript((mode) => localStorage.setItem('theme', mode), theme);
                 const page = await context.newPage();
                 page.on('pageerror', (error) => errors.push(`${theme} ${size}: ${error.stack ?? error.message}`));
-                await page.goto('/landing');
+                await page.goto('/');
                 await page.waitForLoadState('networkidle');
                 await expect(page.getByRole('heading', { level: 1 })).toContainText('كل أمبير');
                 assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
@@ -37,7 +37,7 @@ const sizes = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390
         const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: { width: 1440, height: 900 }, locale: 'ar' });
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.push(`form: ${error.stack ?? error.message}`));
-        await page.goto('/landing');
+        await page.goto('/');
         await page.getByRole('button', { name: 'English' }).click();
         await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
         await expect(page.getByRole('heading', { level: 1 })).toContainText('Every ampere');

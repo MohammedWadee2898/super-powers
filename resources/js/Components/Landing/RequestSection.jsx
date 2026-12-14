@@ -36,7 +36,7 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
 
     function submit(event) {
         event.preventDefault();
-        form.post('/landing/requests', { preserveScroll: true, preserveState: true, onSuccess: () => form.reset() });
+        form.post('/requests', { preserveScroll: true, preserveState: true, onSuccess: () => form.reset() });
     }
 
     return (

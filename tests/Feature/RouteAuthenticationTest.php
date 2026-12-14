@@ -26,8 +26,6 @@ class RouteAuthenticationTest extends TestCase
         'GET /',
         'GET login',
         'POST login',
-        'GET landing',
-        'POST landing/requests',
         'GET api/mobile/brand',
         'POST api/mobile/login',
         'GET api/mobile/v1/brand',
@@ -36,6 +34,16 @@ class RouteAuthenticationTest extends TestCase
         'GET api/v2/brand',
         'POST api/v2/auth/login',
     ];
+
+    /**
+     * The platform's own addresses (its central domain) a visitor may reach:
+     * the landing page, its request form, the app's download, the step that
+     * sends a visitor to their company's sign-in, the panel's sign-in, and
+     * the field app's company-code lookup (API v2). Every other one sends the visitor to the panel's sign-in.
+     *
+     * @var list<string>
+     */
+    private const PUBLIC_PLATFORM_ROUTES = ['GET /', 'POST requests', 'GET app/download', 'GET login', 'POST login', 'GET panel/login', 'POST panel/login', 'GET api/v2/tenants/resolve'];
 
     /**
      * Laravel's own route for private files: it answers only a signed link, so a visitor gets 403.
@@ -52,6 +60,22 @@ class RouteAuthenticationTest extends TestCase
             $response = $this->visit($route);
 
             if (! $response->isRedirect(route('login'))) {
+                $refused[] = $this->describe($route).' answered '.$response->getStatusCode();
+            }
+        }
+
+        $this->assertSame([], $refused);
+    }
+
+    public function test_every_panel_route_sends_a_visitor_to_the_panel_sign_in(): void
+    {
+        tenancy()->end();
+        $refused = [];
+
+        foreach ($this->platformRoutes()->reject(fn (Route $route): bool => in_array($this->describe($route), self::PUBLIC_PLATFORM_ROUTES, true)) as $route) {
+            $response = $this->visit($route);
+
+            if (! $response->isRedirect(route('platform.login'))) {
                 $refused[] = $this->describe($route).' answered '.$response->getStatusCode();
             }
         }
@@ -80,19 +104,31 @@ class RouteAuthenticationTest extends TestCase
         $described = collect($existing)->map(fn (Route $route): string => $this->describe($route))->all();
 
         $this->assertSame([], array_values(array_diff(self::PUBLIC_ROUTES, $described)));
+        $this->assertSame([], array_values(array_diff(self::PUBLIC_PLATFORM_ROUTES, $this->platformRoutes()->map(fn (Route $route): string => $this->describe($route))->all())));
     }
 
     /**
-     * The application's own routes that are not public, the fallback or a package's.
+     * The application's own company routes that are not public, the fallback or a package's.
      *
      * @return Collection<int, Route>
      */
     private function routes(): Collection
     {
         return collect(app('router')->getRoutes()->getRoutes())
+            ->reject(fn (Route $route): bool => $route->getDomain() !== null)
             ->reject(fn (Route $route): bool => $route->isFallback || str_starts_with($route->uri(), '_') || $route->uri() === 'up')
             ->reject(fn (Route $route): bool => in_array($this->describe($route), [...self::PUBLIC_ROUTES, ...self::SIGNED_FILE_ROUTES], true))
             ->values();
+    }
+
+    /**
+     * The platform's routes on its main central domain (routes/central.php).
+     *
+     * @return Collection<int, Route>
+     */
+    private function platformRoutes(): Collection
+    {
+        return collect(app('router')->getRoutes()->getRoutes())->filter(fn (Route $route): bool => $route->getDomain() === config('tenancy.central_domains')[0])->values();
     }
 
     private function isMobile(Route $route): bool
@@ -115,7 +151,7 @@ class RouteAuthenticationTest extends TestCase
      */
     private function visit(Route $route, bool $json = false): TestResponse
     {
-        $uri = '/'.ltrim(preg_replace(['/\{[^}]+\?\}/', '/\{[^}]+\}/'], ['', '1'], $route->uri()), '/');
+        $uri = ($route->getDomain() === null ? '' : 'http://'.$route->getDomain()).'/'.ltrim(preg_replace(['/\{[^}]+\?\}/', '/\{[^}]+\}/'], ['', '1'], $route->uri()), '/');
         $method = $this->method($route);
 
         return $json ? $this->json($method, $uri) : $this->call($method, $uri);

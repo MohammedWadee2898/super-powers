@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\TenantStatus;
 use App\Support\Tenancy\TenantDatabaseConfig;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDomains;
@@ -76,9 +78,22 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         return $this->getAttribute('install_defaults') === true;
     }
 
+    /**
+     * Whether the company's site, app and scheduled work run: active, or on a trial.
+     */
     public function isActive(): bool
     {
-        return $this->status === TenantStatus::Active;
+        return $this->status->isOpen();
+    }
+
+    /**
+     * The plan the company is on; none means no limits (as the adopted install).
+     *
+     * @return HasOne<TenantPlan, $this>
+     */
+    public function tenantPlan(): HasOne
+    {
+        return $this->hasOne(TenantPlan::class);
     }
 
     /**
@@ -90,10 +105,19 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     }
 
     /**
+     * The last day the company is open on its plan, when its plan applies
+     * (not the adopted install, not a company without a plan) and has an end.
+     */
+    public function endsOn(): ?CarbonInterface
+    {
+        return $this->usesInstallDefaults() ? null : $this->tenantPlan?->endsOn($this->status);
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     public function scopeActive(Builder $query): void
     {
-        $query->where('status', TenantStatus::Active);
+        $query->whereIn('status', TenantStatus::open());
     }
 }

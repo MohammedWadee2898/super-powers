@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Support\Landing\PlaceholderPlans;
+use App\Models\Plan;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\RateLimiter;
@@ -60,7 +60,7 @@ class StoreSignupRequest extends FormRequest
             'contact_name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'max:20', 'regex:/^\+?[0-9][0-9\s-]{6,18}$/'],
             'subscriber_count' => ['nullable', 'integer', 'min:1', 'max:1000000'],
-            'plan' => ['nullable', 'string', Rule::in(array_column(PlaceholderPlans::all(), 'id'))],
+            'plan' => ['nullable', 'integer', Rule::exists(Plan::class, 'id')->where('show_on_landing', true)],
             'note' => ['nullable', 'string', 'max:1000'],
         ];
     }

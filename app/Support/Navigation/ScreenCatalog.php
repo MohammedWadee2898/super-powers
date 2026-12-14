@@ -13,6 +13,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Closing\BankTransferAuditing;
 use App\Support\Closing\BranchClosingAccess;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\FinancialReportAccess;
 use Closure;
 

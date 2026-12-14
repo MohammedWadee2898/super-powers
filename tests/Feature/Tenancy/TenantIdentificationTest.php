@@ -42,7 +42,9 @@ class TenantIdentificationTest extends TestCase
     {
         config(['tenancy.central_domains' => ['superpowers.test']]);
 
-        $this->get('http://superpowers.test/login')->assertNotFound();
+        // Its /login is the platform's step that sends a visitor on to their company (CompanySignInTest).
+        $this->get('http://superpowers.test/login')->assertOk()->assertInertia(fn ($page) => $page->component('Landing/CompanySignIn'));
+        $this->get('http://superpowers.test/dashboard')->assertNotFound();
         $this->getJson('http://superpowers.test/api/mobile/v1/brand')->assertNotFound();
         $this->get('http://superpowers.test/up')->assertOk();
         $this->assertFalse(tenancy()->initialized);

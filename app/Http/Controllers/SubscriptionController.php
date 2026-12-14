@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PlanLimit;
 use App\Enums\SubscriptionStatus;
 use App\Http\Requests\StoreSubscriptionRequest;
 use App\Http\Requests\UpdateSubscriptionRequest;
@@ -14,6 +15,7 @@ use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchScope;
 use App\Support\Ledger\StatementBuilder;
 use App\Support\Navigation\DashboardReturn;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Queries\SubscriptionListQuery;
 use App\Support\Readings\ReadingWeeks;
@@ -106,7 +108,7 @@ class SubscriptionController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreSubscriptionRequest $request): RedirectResponse
+    public function store(StoreSubscriptionRequest $request, PlanFeatures $plan): RedirectResponse
     {
         $actor = auth()->user();
         $data = $request->safe()->except(['charge_subscription_fee', 'source_subscription_id']);
@@ -125,7 +127,7 @@ class SubscriptionController extends Controller
         $data = SubscriptionPage::enforceMinimumChargePermission($actor, $data);
         $data = SubscriptionPage::enforceKilowattPricePermission($actor, $data);
 
-        $subscription = DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
+        $subscription = $plan->withRoomFor(PlanLimit::Subscriptions, fn (): Subscription => DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
             $subscription = new Subscription($data);
 
             if ($sourceSubscription !== null) {
@@ -140,7 +142,7 @@ class SubscriptionController extends Controller
             }
 
             return $subscription;
-        });
+        }));
 
         $actor->notify(new ActionCompleted('subscription-created', $subscription->displayName()));
 
