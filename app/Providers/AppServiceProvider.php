@@ -20,7 +20,6 @@ use App\Support\Messaging\SmsGateway;
 use App\Support\Messaging\SmsGatewayFactory;
 use App\Support\OperationsAlert;
 use App\Support\Reports\ReportCache;
-use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +28,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\QueueBusy;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use RuntimeException;
@@ -115,8 +115,7 @@ class AppServiceProvider extends ServiceProvider
         // The company's identity and look: the Super Admin's, unless the server keeps it (powercollect.brand_editor_enabled).
         Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin() && config('powercollect.brand_editor_enabled'));
 
-        // Defined on every limiter made: entering a company makes a new one, on the company's cache.
-        $this->app->afterResolving(CacheRateLimiter::class, fn (CacheRateLimiter $limiter) => $this->defineApiV2RateLimits($limiter));
+        $this->defineApiV2RateLimits();
     }
 
     /**
@@ -125,18 +124,18 @@ class AppServiceProvider extends ServiceProvider
      * each inside its company. Signing in has its own limits in the
      * session controller.
      */
-    private function defineApiV2RateLimits(CacheRateLimiter $limiter): void
+    private function defineApiV2RateLimits(): void
     {
         $company = fn (): string => (string) (tenant()?->getTenantKey() ?? 'central');
         $byAddress = fn (Request $request): string => $company().'|'.$request->ip();
         $byToken = fn (Request $request): string => $company().'|'.($request->bearerToken() ? hash('sha256', $request->bearerToken()) : $request->ip());
 
-        $limiter->for('v2-resolve', fn (Request $request): Limit => Limit::perMinute(20)->by($byAddress($request)));
-        $limiter->for('v2-public', fn (Request $request): Limit => Limit::perMinute(60)->by($byAddress($request)));
-        $limiter->for('v2-read', fn (Request $request): Limit => Limit::perMinute(240)->by($byToken($request)));
-        $limiter->for('v2-write', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));
-        $limiter->for('v2-sync', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));
-        $limiter->for('v2-sms', fn (Request $request): Limit => Limit::perMinute(20)->by($byToken($request)));
-        $limiter->for('v2-diagnostics', fn (Request $request): Limit => Limit::perMinute(6)->by($byToken($request)));
+        RateLimiter::for('v2-resolve', fn (Request $request): Limit => Limit::perMinute(20)->by($byAddress($request)));
+        RateLimiter::for('v2-public', fn (Request $request): Limit => Limit::perMinute(60)->by($byAddress($request)));
+        RateLimiter::for('v2-read', fn (Request $request): Limit => Limit::perMinute(240)->by($byToken($request)));
+        RateLimiter::for('v2-write', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));
+        RateLimiter::for('v2-sync', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));
+        RateLimiter::for('v2-sms', fn (Request $request): Limit => Limit::perMinute(20)->by($byToken($request)));
+        RateLimiter::for('v2-diagnostics', fn (Request $request): Limit => Limit::perMinute(6)->by($byToken($request)));
     }
 }
