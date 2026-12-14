@@ -65,6 +65,6 @@ export function mockServer(routes: Record<string, Route>) {
     const { status = 200, body = {} } = await route(init.body ? JSON.parse(String(init.body)) : undefined, url);
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   });
-  global.fetch = fetchMock as unknown as typeof fetch;
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
   return fetchMock;
 }
