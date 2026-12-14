@@ -97,7 +97,9 @@ class TenantAdoptionTest extends TestCase
         config(['database.connections.reader' => $tenant->database()->connection()]);
 
         try {
-            return collect(DB::connection('reader')->getSchemaBuilder()->getTableListing(schemaQualified: false))
+            $schema = DB::connection('reader')->getSchemaBuilder();
+
+            return collect($schema->getTableListing($schema->getCurrentSchemaListing(), schemaQualified: false))
                 ->mapWithKeys(fn (string $table): array => [$table => DB::connection('reader')->table($table)->get()->map(fn (object $row): array => (array) $row)->all()])
                 ->all();
         } finally {
