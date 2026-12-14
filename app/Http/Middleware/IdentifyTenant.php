@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\Tenant;
+use App\Support\Api\ApiError;
+use App\Support\Api\ApiErrors;
 use Closure;
 use Illuminate\Http\Request;
 use Stancl\Tenancy\Contracts\TenantCouldNotBeIdentifiedException;
@@ -37,6 +39,9 @@ class IdentifyTenant
             abort(404);
         }
 
+        if (! $tenant->isActive() && ApiErrors::handles($request)) {
+            throw new ApiError(423, 'tenant_suspended', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+        }
         abort_unless($tenant->isActive(), 403, 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
 
         $this->tenancy->initialize($tenant);

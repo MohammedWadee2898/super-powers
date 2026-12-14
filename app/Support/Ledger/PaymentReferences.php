@@ -84,10 +84,10 @@ class PaymentReferences
     public static function referenceConflictException(SubscriptionTransaction $conflict): ValidationException
     {
         if (! PaymentReferences::mayDiscloseReferenceTo($conflict, request()->user())) {
-            return ValidationException::withMessages(['reference_number' => __('This reference number is already recorded on another payment.')]);
+            return DuplicateReferenceException::withMessages(['reference_number' => __('This reference number is already recorded on another payment.')]);
         }
 
-        return ValidationException::withMessages([
+        return DuplicateReferenceException::withMessages([
             'reference_number' => sprintf(
                 __('This reference number is already recorded on another payment%s for subscriber %s.'),
                 LinePresenter::displayVoucherNumber($conflict) ? __(' — voucher ').LinePresenter::displayVoucherNumber($conflict) : '',

@@ -1,0 +1,3536 @@
+openapi: 3.1.0
+info:
+  title: Super Powers — واجهة الهاتف v2
+  version: 2.0.0-draft
+  summary: الواجهة التي يستدعيها تطبيق React Native لكل شركة مشتركة (Tenant).
+  description: |
+    تصميم للمراجعة (المرحلة 4 في `docs/saas/SYSTEM-DESIGN.md`). لم يُنفَّذ بعد.
+
+    ## المبدأ
+    كل مسار هنا يعيد استخدام **نفس** الـ Form Request والـ Policy وطبقة `app/Support`
+    التي يستخدمها الويب أو `/api/mobile/v1` اليوم. الامتداد `x-source` في كل عملية يسمّي
+    ما يُعاد استخدامه بالضبط (`form_request`، `authorize`، `support`، `v1`، `web`).
+    لا قواعد تحقق جديدة إلا حيث يُذكر صراحة `x-new-rule`.
+
+    ## تحديد الشركة (Tenant)
+    - المستخدم يُدخل **رمز الشركة** مرة واحدة. التطبيق يستدعي `GET /tenants/resolve` على
+      **النطاق المركزي** فيحصل على `api_base_url` الخاص بالشركة (نطاقها الفرعي أو نطاقها الخاص).
+    - كل الطلبات التالية تذهب إلى `api_base_url`؛ **المضيف (Host) هو ما يحدد الشركة**، كما في
+      الويب (القسم 6). لا يوجد رأس `X-Tenant`: رأس يرسله العميل لا يصلح لاختيار قاعدة بيانات.
+    - التوكن مخزّن في قاعدة الشركة نفسها، فتوكن شركة لا يعمل على مضيف شركة أخرى (401).
+    - شركة في فترة السماح: القراءة مسموحة والكتابة ترجع 423 `tenant_read_only`.
+      شركة موقوفة: كل الطلبات ترجع 423 `tenant_suspended` عدا `/brand` و`/app/version` و`/auth/logout`.
+
+    ## الرؤوس
+    | الرأس | إلزامي | المعنى |
+    |---|---|---|
+    | `Authorization: Bearer <token>` | في كل المسارات المحمية | توكن `MobileAccessToken` |
+    | `X-App-Build` | نعم، في كل الطلبات | رقم البناء (عدد صحيح). أقل من الحد الأدنى للمنصة ← 426 |
+    | `X-App-Platform` | نعم | `android` أو `ios` (الحد الأدنى قد يختلف بينهما) |
+    | `X-Device-Id` | عند الدخول | معرّف تثبيت عشوائي (UUID) يولّده التطبيق ويحفظه؛ ليس معرّف العتاد |
+    | `Accept-Language` | لا | `ar` افتراضياً؛ الرسائل عربية دائماً في هذه المرحلة |
+    | `X-Request-Id` | لا | يُعاد في الاستجابة ويُسجَّل مع الأخطاء |
+
+    ## شكل الأخطاء الموحّد
+    كل خطأ (4xx/5xx) يرجع `Error`: `message` عربية دائماً، و`code` ثابت يعتمد عليه التطبيق،
+    و`errors` لأخطاء الحقول (422) بنفس مفاتيح Laravel. لا تُكشف أسماء النماذج أو الأصناف
+    (اليوم 404 يكشف `No query results for model [App\Models\X]`، انظر GAPS G7).
+
+    ## الترقيم الموحّد
+    كل قائمة: `?page=1&per_page=25` (الحد الأقصى لـ `per_page` يُذكر في كل مسار)،
+    والاستجابة `{ data: [...], meta: { current_page, last_page, per_page, total } }`.
+
+    ## منع التكرار: `operation_id`
+    - **كل عملية كتابة على بيانات العمل** تحمل `operation_id` (UUID v4) يولّده التطبيق **مرة واحدة**
+      عند إنشاء الطلب ويحفظه قبل الإرسال، ويعيد إرساله كما هو عند أي إعادة محاولة.
+    - هذا هو عقد `/api/mobile/v1` نفسه (الحقل اسمه هناك `mobile_operation_id`، وفي مزامنة القراءات
+      `operation_id`). في v2 الاسم موحّد `operation_id`، ويُترجَم في الخادم إلى العمود القائم
+      (`subscription_transactions.mobile_operation_id`، `meter_readings.mobile_operation_id`،
+      `reading_submissions.operation_id`، `message_batches.operation_id`) دون ترحيل بيانات.
+    - **الإعادة بنفس المعرّف ونفس المحتوى** ترجع النتيجة الأصلية بنفس رمز الحالة (201 أو 200)
+      مع الرأس `Idempotent-Replayed: true`، ولا تُنفَّذ العملية مرة ثانية.
+    - **نفس المعرّف بمحتوى مختلف** ← 409 `operation_conflict` (يُعمَّم ما يفعله اليوم إرسال الرسائل
+      و`WebPaymentOperation` على الويب؛ دفعات v1 اليوم تُرجع الأصل دون مقارنة، انظر GAPS G2).
+    - **معرّف عملية مستخدم آخر** ← 403 `operation_not_yours`.
+    - رفض نهائي (4xx غير 408/409/423/425/429) يعني أن العملية لم تُنفَّذ: التطبيق يولّد معرّفاً جديداً
+      للمحاولة التالية. انقطاع أو 5xx يعني "غير مؤكد": نفس المعرّف.
+    - مستثنى (عمليات بطبيعتها متكررة بأمان): `/auth/login`، `/auth/logout`، `/diagnostics`،
+      `/notifications/read`، `PUT /me/work-branch`، ومسارات المعاينة التي لا تكتب.
+
+    ## حدود معدّل الطلبات
+    محدّدات مسمّاة (`RateLimiter::for`) بمفتاح الشركة + التوكن (أو IP قبل الدخول). عند التجاوز:
+    429 `rate_limited` مع `Retry-After`. القيم أدناه بداية قابلة للضبط لكل خطة:
+    | المحدّد | الحد | ينطبق على |
+    |---|---|---|
+    | `v2-resolve` | 20/دقيقة لكل IP | `GET /tenants/resolve` |
+    | `v2-public` | 60/دقيقة لكل IP | `/brand`، `/app/version` |
+    | `v2-login` | 5 محاولات/دقيقة لكل (اسم مستخدم+IP) كما اليوم، **و**30/دقيقة لكل IP | `/auth/login` |
+    | `v2-read` | 240/دقيقة لكل توكن | كل GET |
+    | `v2-write` | 60/دقيقة لكل توكن | كل كتابة |
+    | `v2-sync` | 60/دقيقة لكل توكن | `/reading-assignments/sync` (كما اليوم) |
+    | `v2-sms` | 20/دقيقة لكل توكن | إرسال الرسائل والإنذارات (كما اليوم) |
+    | `v2-diagnostics` | 6/دقيقة لكل توكن | `/diagnostics` (كما اليوم) |
+    | `v2-tenant` | سقف لكل شركة (حسب الخطة) | كل شيء |
+
+    ## الإصدارات والإيقاف
+    - `/api/v2` عقد مجمَّد: إضافة حقول/مسارات/قيم enum جديدة مسموحة (التطبيق يتجاهل المجهول)؛
+      حذف أو تغيير معنى أو نوع حقل = إصدار جديد `/api/v3`.
+    - المسار المُوقَف يرسل `Deprecation: @<unix>` و`Sunset: <HTTP-date>` و`Link: <...>; rel="successor-version"`،
+      ويبقى يعمل 90 يوماً على الأقل بعد ظهور `Deprecation`.
+    - `/api/mobile/v1` و`/api/mobile` (غير المرقّم، **وهو ما يستدعيه Flutter فعلاً**) يبقيان كما هما،
+      ويُخدَمان لشركة MA فقط (المضيف الحالي يُربط بها)، ويرسلان `Deprecation` منذ إطلاق تطبيق RN.
+      يوم الإيقاف يُرفع `MOBILE_APP_MIN_BUILD` فوق آخر بناء Flutter، فيتلقى كل جهاز Flutter
+      426 برسالة عربية ورابط التطبيق الجديد (الآلية القائمة في `EnsureSupportedMobileApp`)،
+      ثم تُحذف المسارات بعد 30 يوماً. انظر MOBILE-APP.md القسم 10.
+servers:
+  - url: https://{tenant}.{platformDomain}/api/v2
+    description: 'واجهة الشركة (كل المسارات عدا `/tenants/resolve`). tenant = رمز الشركة (أو نطاقها الخاص في الخطط العليا)؛ platformDomain = نطاق المنصة (قرار مفتوح رقم 9)'
+    variables:
+      tenant:
+        default: ma
+      platformDomain:
+        default: superpowers.example
+  - url: https://{platformDomain}/api/v2
+    description: النطاق المركزي (لـ `GET /tenants/resolve` فقط)
+    variables:
+      platformDomain:
+        default: superpowers.example
+security:
+  - bearerToken: []
+tags:
+  - name: tenant
+    description: تحديد الشركة والهوية والإصدار
+  - name: auth
+    description: الدخول والجلسة والمستخدم
+  - name: readings
+    description: القراءات الميدانية والتوزيع والاعتماد (5أ + 5ب)
+  - name: collections
+    description: المشتركون، الدفعات، التحميل/الخصم/المقاصة (5أ)
+  - name: statement
+    description: كشف الحساب والوصل (5ب)
+  - name: messages
+    description: الرسائل للمشتركين (5أ)
+  - name: cash-boxes
+    description: الصناديق والتدقيق المالي (5أ + 5ب)
+  - name: management
+    description: لوحة المؤشرات، السجل، التقارير، التدقيق (5ب)
+  - name: disconnections
+    description: 'قوائم القطع: الإنذار والتنفيذ (5ب، قرار للمالك)'
+  - name: system
+    description: سجل الأخطاء والإشعارات
+
+paths:
+  # ───────────────────────────── tenant ─────────────────────────────
+  /tenants/resolve:
+    get:
+      tags: [tenant]
+      operationId: resolveTenant
+      summary: تحويل رمز الشركة إلى عنوانها
+      description: |
+        يُستدعى على النطاق المركزي فقط، قبل الدخول. يقرأ من جداول المنصة `tenants` و`domains`
+        (القسم 7). لا يكشف وجود شركة موقوفة أو ملغاة بتفاصيل: يرجع 404 بنفس الرسالة لرمز
+        غير موجود أو ملغى، ولشركة موقوفة يرجع `status: suspended` فقط ليعرض التطبيق "تواصل مع شركتك".
+      security: []
+      x-source:
+        new: App\Http\Controllers\Api\V2\TenantResolveController (المنصة)
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 40, pattern: '^[a-z0-9-]+$' }
+          description: رمز الشركة (يُحوَّل لحروف صغيرة ويُزال منه الفراغ في التطبيق)
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الشركة موجودة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TenantResolution' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /brand:
+    get:
+      tags: [tenant]
+      operationId: getBrand
+      summary: هوية الشركة (الاسم، الشعارات، الخطوط، الألوان)
+      description: |
+        نفس حمولة `GET /api/mobile/v1/brand` اليوم (`App\Support\Branding\MobileBrand::payload()`)،
+        لكن من تخزين هوية الشركة بدل الملف الواحد (القسم 9). عام (قبل الدخول). يدعم
+        `If-None-Match` بقيمة `fingerprint` فيرجع 304.
+      security: []
+      x-source:
+        v1: MobileBrandController@show
+        support: App\Support\Branding\MobileBrand
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: الهوية
+          headers:
+            ETag: { schema: { type: string }, description: 'نفس قيمة fingerprint' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Brand' }
+        '304': { description: لم تتغير الهوية }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /app/version:
+    get:
+      tags: [tenant]
+      operationId: getAppVersion
+      summary: الحد الأدنى للبناء وآخر إصدار وروابط التحديث
+      description: |
+        يحلّ محل `MOBILE_APP_MIN_BUILD` و`MOBILE_APP_URL` و`resources/mobile/release.json`.
+        القيم على مستوى المنصة (لا الشركة) لأن التطبيق واحد لكل الشركات. هذا المسار **لا** يرجع 426
+        أبداً، ليتمكن التطبيق القديم من قراءة سبب التحديث.
+      security: []
+      x-source:
+        new: إعداد منصة (القاعدة المركزية) بدل config/powercollect.php
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: معلومات الإصدار
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppVersion' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: الدخول وإصدار توكن الجهاز
+      description: |
+        نفس منطق `MobileSessionController@store` و`App\Support\UserDeviceAccess::issueMobile`:
+        - إن أرسل التطبيق توكناً صالحاً لنفس المستخدم ومسموحاً، يُمدَّد ويُعاد **نفس** التوكن.
+        - غير ذلك يُفسَح مكان ضمن `users.max_devices` (تُحذف أقدم الأجهزة) ويصدر توكن جديد.
+        - مدة التوكن 30 يوماً مع `remember=true`، و12 ساعة بدونه (`MobileAccessToken::issue`).
+        - حساب "مدقق فقط" (`User::isAuditOnly()`) يُرفض بـ403 `audit_only` في 5أ (انظر GAPS G9).
+
+        **امتداد على النموذج** (لا تبديل لنظام المصادقة): أعمدة جديدة في `mobile_access_tokens`:
+        `device_id`، `device_name`، `platform`، `app_build`، `view_branch_id`. السبب في عدم الانتقال
+        إلى Sanctum: النموذج الحالي مربوط بحد الأجهزة المشترك مع جلسات الويب (`UserDeviceAccess`)،
+        ويُخزّن التوكن مجزّأ بـ SHA-256، ونقل التوكنات الحية إلى نظام آخر يُخرج كل المحصّلين دون فائدة.
+      security: []
+      x-source:
+        v1: MobileSessionController@store
+        form_request: StoreMobileSessionRequest
+        support: App\Support\UserDeviceAccess::issueMobile
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/DeviceId'
+        - name: Authorization
+          in: header
+          required: false
+          description: التوكن الحالي إن وُجد، ليُمدَّد بدل إصدار جديد
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+                remember: { type: boolean, default: false }
+                device_name:
+                  type: string
+                  maxLength: 100
+                  description: اسم يعرضه الويب في "أجهزتي" (مثل طراز الهاتف). x-new-rule
+      responses:
+        '200':
+          description: تم الدخول
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at, me]
+                properties:
+                  token: { type: string, description: 'نص صريح 64 حرفاً؛ يُخزَّن في المخزن الآمن فقط' }
+                  expires_at: { type: string, format: date-time }
+                  me: { $ref: '#/components/schemas/Me' }
+        '403':
+          description: حساب مدقق فقط أو حساب معطّل
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: 'بيانات الدخول غير صحيحة (`code: invalid_credentials`، رسالة `auth.failed` العربية)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: إلغاء توكن هذا الجهاز
+      description: يحذف التوكن الحالي (`MobileSessionController@destroy`). مستثنى من فحص الحد الأدنى للبناء وحد الأجهزة كما اليوم.
+      x-source:
+        v1: MobileSessionController@destroy
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '204': { description: تم الخروج }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: المستخدم، فرع العمل، الصلاحيات، ميزات الخطة، الشاشات المسموحة
+      description: |
+        يُبنى من مصدر واحد مع قائمة الويب: `App\Support\Navigation\ScreenCatalog` (مقترح، انظر
+        SCREENS.md القسم 0 وGAPS G1). يحل محل أعلام `can_*` في `SessionUserResource` (تبقى في v1).
+        `permissions` هي مفاتيح `PermissionKey` الفعّالة للمستخدم (المدير العام يأخذها كلها).
+      x-source:
+        v1: MobileSessionController@show (SessionUserResource)
+        support: App\Support\Navigation\ScreenCatalog (جديد)، PlanFeatures (جديد)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: المستخدم الحالي
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+
+  /me/work-branch:
+    put:
+      tags: [auth]
+      operationId: setWorkBranch
+      summary: اختيار فرع العمل (للمدير العام)
+      description: |
+        نظير `PUT /branch-view` على الويب (`BranchViewController`، `SwitchBranchViewRequest`). على الويب
+        الاختيار في الجلسة (`branch_view.{userId}`)؛ في الـ API يُخزَّن على التوكن (`mobile_access_tokens.view_branch_id`)
+        ويُقرأ في `BranchViewContext` (انظر GAPS G3). `null` = كل الفروع.
+      x-source:
+        web: BranchViewController
+        form_request: SwitchBranchViewRequest
+        authorize: BranchViewContext::available()
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id]
+              properties:
+                branch_id: { type: [integer, 'null'] }
+      responses:
+        '200':
+          description: تم التبديل؛ يرجع `Me` المحدّث
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /diagnostics:
+    post:
+      tags: [system]
+      operationId: sendDiagnostics
+      summary: إرسال سجل أخطاء التطبيق (يدوياً من شاشة الحساب)
+      x-source:
+        v1: MobileDiagnosticsController@store
+        form_request: StoreMobileDiagnosticsRequest
+      x-rate-limit: v2-diagnostics
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [log]
+              properties:
+                log: { type: string, maxLength: 65536 }
+      responses:
+        '202': { description: استُلم }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ───────────────────────────── readings ─────────────────────────────
+  /reading-assignments:
+    get:
+      tags: [readings]
+      operationId: listReadingAssignments
+      summary: جدول قراءات القارئ (يُخزَّن على الجهاز للعمل دون اتصال)
+      description: |
+        نفس `MobileReadingAssignmentController@index`. **له آثار جانبية مقصودة** (تُوثَّق ولا تُزال):
+        يجهّز الدورة القادمة (`RecurringReadingDistribution::prepare`) ويسجّل أن الجهاز نزّل كل إسناد
+        (`downloaded_at`، `downloaded_version`)، وهذا ما يمنع نقل طبلون نزّله قارئ دون تأكيد.
+      x-source:
+        v1: MobileReadingAssignmentController@index
+        authorize: hasPermission(PermissionKey::RecordMeterReadings)
+        support: App\Http\Resources\Mobile\ReadingAssignmentResource، FieldReadingAuthorization
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الجدول
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssignmentsResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+
+  /reading-assignments/sync:
+    post:
+      tags: [readings]
+      operationId: syncReadings
+      summary: رفع دفعة قراءات من الطابور المحلي
+      description: |
+        نفس `FieldReadingSync::submit`. كل قراءة تحمل `operation_id` الخاص بها وتوقيع الإسناد
+        `authorization`. النتيجة لكل قراءة على حدة؛ رفض قراءة لا يُفشل الدفعة. الإعادة بنفس
+        `operation_id` ترجع القرار الأصلي. 422 على الدفعة كلها يعني خطأ في الشكل: التطبيق يعيد
+        إرسالها قراءةً قراءة (سلوك Flutter).
+      x-source:
+        v1: MobileReadingAssignmentController@sync
+        form_request: SyncMobileReadingsRequest
+        support: App\Support\Readings\FieldReadingSync
+      x-rate-limit: v2-sync
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [readings]
+              properties:
+                readings:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { $ref: '#/components/schemas/QueuedReading' }
+      responses:
+        '200':
+          description: نتيجة كل قراءة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/ReadingSyncResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /readings:
+    get:
+      tags: [readings]
+      operationId: listWeeklyReadings
+      summary: القراءات الأسبوعية (عرض)
+      x-source:
+        v1: MobileReadingController@index
+        form_request: ListMobileReadingsRequest
+        authorize: MeterReadingPolicy::viewAny؛ الأسبوع يحتاج browseWeeks
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: week
+          in: query
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Search'
+        - name: subscription_status
+          in: query
+          schema: { type: string, enum: [all, active, suspended, disconnected], default: active }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القراءات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    required: [week_start, week_end, week_options]
+                    properties:
+                      week_start: { type: string, format: date }
+                      week_end: { type: string, format: date }
+                      week_options:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            value: { type: string, format: date }
+                            label: { type: string }
+                            end: { type: string, format: date }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/WeeklyReading' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+    post:
+      tags: [readings]
+      operationId: recordReading
+      summary: قراءة واحدة غير مُسندة (توافق مع v1)
+      description: |
+        يبقى للتوافق مع `POST /api/mobile/readings` (يرسله Flutter للقراءات التي لا إسناد لها).
+        الجدول اليوم إسنادي فقط (`assignment_roster_version = 1`) فقد لا يُستخدم عملياً؛ يُراقَب
+        استخدامه ويُوقَف إن بقي صفراً (GAPS G12).
+      x-source:
+        v1: MobileReadingController@store
+        form_request: StoreMobileMeterReadingRequest (يرث StoreMeterReadingRequest)
+        support: App\Support\Readings\RecordReading
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, subscription_id, week_start, current_reading]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                subscription_id: { type: integer }
+                week_start: { type: string, format: date }
+                current_reading: { $ref: '#/components/schemas/ReadingValue' }
+                notes: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201':
+          description: سُجّلت (أو إعادة لنفس العملية)
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordedReading' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /reading-distribution:
+    get:
+      tags: [readings]
+      operationId: getReadingDistribution
+      summary: لوحة توزيع الطبلونات على القرّاء للدورة الحالية
+      x-source:
+        v1: MobileReadingDistributionController@index
+        form_request: ViewMobileReadingDistributionRequest
+        authorize: hasAnyPermission(ManageReadingAssignments, ApproveReadingAssignments) + ReadingCyclePolicy::view
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: branch_id
+          in: query
+          description: للمدير العام فقط؛ غيره يُفرض عليه فرع عمله
+          schema: { type: integer }
+      responses:
+        '200':
+          description: اللوحة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Distribution' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reading-cycles/{cycle}/assignments:
+    post:
+      tags: [readings]
+      operationId: assignReadingBoxes
+      summary: نقل طبلونات إلى قارئ أو ورقة أو "متاح"
+      description: |
+        نفس الويب `reading-cycles.assignments.store` ونفس v1 `reading-distribution/{cycle}/assign`.
+        إن رجع `confirmation_box_ids` غير فارغ فالقارئ نزّل هذه الطبلونات: يسأل التطبيق ثم يعيد
+        الطلب لها مع `confirm_downloaded: true` و`operation_id` **جديد**.
+      x-source:
+        web: ReadingAssignmentController@store
+        v1: MobileReadingDistributionController@store
+        form_request: AllocateReadingBoxesRequest
+        support: App\Support\Readings\ReadingAllocation::allocate
+      parameters:
+        - $ref: '#/components/parameters/Cycle'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, box_ids, target]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                box_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: integer }, uniqueItems: true }
+                target: { type: string, enum: [available, mobile, paper] }
+                user_id: { type: [integer, 'null'], description: 'إلزامي إذا target=mobile' }
+                versions:
+                  type: object
+                  description: 'رقم نسخة كل طبلون كما رآه المستخدم: { "<box_id>": version }'
+                  additionalProperties: { type: integer, minimum: 0 }
+                confirm_downloaded: { type: boolean, default: false }
+                recurring: { type: boolean, default: false, description: 'يحتاج صلاحية approve' }
+                publish: { type: boolean, default: false, description: 'يحتاج صلاحية approve' }
+      responses:
+        '200':
+          description: النتيجة
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [moved, conflicts, confirmation_box_ids]
+                properties:
+                  moved: { type: integer }
+                  conflicts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        box_id: { type: integer }
+                        label: { type: string }
+                        reason: { type: string }
+                  confirmation_box_ids: { type: array, items: { type: integer } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /reading-cycles/{cycle}/assignments/approve:
+    post:
+      tags: [readings]
+      operationId: approveReadingAssignments
+      summary: اعتماد التوزيع (نشره للقرّاء)
+      x-source:
+        web: ReadingAssignmentController@approve
+        v1: MobileReadingDistributionController@approve
+        form_request: ApproveReadingAssignmentRequest (ReadingCyclePolicy::approve)
+        support: App\Support\Readings\ReadingAllocation::approve
+      parameters:
+        - $ref: '#/components/parameters/Cycle'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                user_id: { type: [integer, 'null'], description: 'اعتماد طبلونات قارئ واحد فقط' }
+                paper: { type: boolean, default: false, description: 'اعتماد أوراق القراءة' }
+      responses:
+        '200':
+          description: تم
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approved: { type: integer }
+                  skipped: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422':
+          description: 'الدورة مغلقة (`code: cycle_closed`) أو خطأ تحقق'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /meter-readings:
+    get:
+      tags: [readings]
+      operationId: listMeterReadingsForApproval
+      summary: قراءات الأسبوع مع حالتها (لاعتمادها) — 5ب
+      description: |
+        يُبنى من `App\Support\Readings\MeterReadingPage` (نفس صفحة الويب `MeterReadings/Index`) لكن
+        بصفوف `MeterReadingRow` بدل props العرض. يتطلب استخراج بناء الصفوف من `index()` (GAPS G4).
+      x-source:
+        web: MeterReadingController@index
+        form_request: ListMeterReadingsRequest (MeterReadingPolicy::viewAny)
+        support: App\Support\Readings\MeterReadingPage، ReadingSheetQuery
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: week
+          in: query
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, approved, missing, unusual], default: pending }
+        - name: subscription_status
+          in: query
+          schema: { type: string, enum: [all, active, suspended, disconnected] }
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القراءات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      week_start: { type: string, format: date }
+                      summary:
+                        type: object
+                        properties:
+                          pending: { type: integer }
+                          approved: { type: integer }
+                          missing: { type: integer }
+                          unusual: { type: integer }
+                      abilities:
+                        type: object
+                        properties:
+                          approve: { type: boolean }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/MeterReadingRow' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /meter-readings/approve:
+    post:
+      tags: [readings]
+      operationId: approveMeterReadings
+      summary: اعتماد قراءات (محددة أو كل الأسبوع)
+      description: 'القراءات غير المعتادة تحتاج `confirm_unusual: true` وإلا 422 على `confirm_unusual`.'
+      x-source:
+        web: MeterReadingController@approve
+        form_request: ApproveMeterReadingsRequest (MeterReadingPolicy::approveAny)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                all: { type: boolean, default: false }
+                week: { type: string, format: date, description: 'إلزامي إذا all=true' }
+                reading_ids: { type: array, maxItems: 500, items: { type: integer }, uniqueItems: true, description: 'إلزامي إذا all=false' }
+                confirm_unusual: { type: boolean }
+      responses:
+        '200':
+          description: تم
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approved: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /reading-cycles/{cycle}/submissions:
+    get:
+      tags: [readings]
+      operationId: listReadingSubmissions
+      summary: القراءات الميدانية التي تحتاج مراجعة — 5ب
+      x-source:
+        web: ReadingSubmissionController@index
+        authorize: ReadingCyclePolicy::view؛ canReview = ReadingCyclePolicy::review
+      parameters:
+        - $ref: '#/components/parameters/Cycle'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: status
+          in: query
+          schema: { type: string, enum: [needs_review, accepted, rejected], default: needs_review }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القراءات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      can_review: { type: boolean }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ReadingSubmission' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /reading-submissions/{submission}/review:
+    post:
+      tags: [readings]
+      operationId: reviewReadingSubmission
+      summary: قبول أو رفض قراءة ميدانية
+      x-source:
+        web: ReadingSubmissionController@review
+        form_request: ReviewReadingSubmissionRequest (ReadingCyclePolicy::review)
+      parameters:
+        - name: submission
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, decision]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                decision: { type: string, enum: [accept, reject] }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: تم
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadingSubmission' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  # ───────────────────────────── collections ─────────────────────────────
+  /subscriptions:
+    get:
+      tags: [collections]
+      operationId: searchSubscriptions
+      summary: بحث وتصفح المشتركين
+      description: |
+        يوحّد `GET /api/mobile/v1/collections/subscriptions` (بحث التحصيل) وتصفّح الويب (`Subscriptions/Index`).
+        بدون فلاتر = سلوك v1 بالضبط (غير المؤرشفين ضمن `Subscription::visibleTo`). الفلاتر الإضافية لـ 5ب.
+        `meta.total` موجود دائماً (v1 لا يرسله، GAPS G8).
+      x-source:
+        v1: MobileCollectionController@subscriptions
+        form_request: ListMobileSubscriptionsRequest
+        web: SubscriptionController@index (للفلاتر)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Search'
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, suspended, disconnected] }
+        - name: balance
+          in: query
+          description: 'تصفية بالرصيد: owing (عليه)، credit (له)، zero'
+          schema: { type: string, enum: [owing, credit, zero] }
+        - name: meter_box_id
+          in: query
+          schema: { type: integer }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: المشتركون
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/SubscriptionListItem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /subscriptions/{subscription}:
+    get:
+      tags: [collections]
+      operationId: getSubscription
+      summary: صفحة المشترك (البيانات، آخر قراءة، آخر دفعة، آخر 10 حركات، ما يحق للمستخدم)
+      x-source:
+        v1: MobileCollectionController@show
+        support: App\Support\Ledger\MobileCollectionData::show
+        authorize: recordAnyPayment أو viewAny(Subscription) أو hasAnyPermission(AddCharges, AddDiscounts, AddClearings)
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: المشترك
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubscriptionDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /subscriptions/{subscription}/transactions:
+    get:
+      tags: [collections]
+      operationId: listSubscriptionTransactions
+      summary: الحركات المالية للمشترك (مختصرة، مرقّمة)
+      x-source:
+        v1: MobileCollectionController@transactions
+        form_request: ListMobileTransactionsRequest
+        authorize: SubscriptionPolicy::view
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: الحركات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      balance: { $ref: '#/components/schemas/Money' }
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/StatementLine' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /subscriptions/{subscription}/statement:
+    get:
+      tags: [statement]
+      operationId: getSubscriptionStatement
+      summary: كشف الحساب الكامل (خيار «أ» على الويب) — 5ب
+      description: |
+        من `App\Support\Ledger\StatementBuilder::subscriptionStatement` نفسه. يحتاج Resource يفصل البيانات
+        عن العرض: الويب يرسل اليوم نصوصاً منسّقة وروابط `route()` للويب و`actionEffects` (GAPS G5).
+      x-source:
+        web: SubscriptionStatementController@show
+        authorize: SubscriptionPolicy::view
+        support: App\Support\Ledger\StatementBuilder
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الكشف
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Statement' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /subscriptions/{subscription}/phone:
+    patch:
+      tags: [collections]
+      operationId: updateSubscriptionPhone
+      summary: تعديل رقم جوال المشترك — 5ب
+      x-source:
+        web: SubscriptionPhoneController@update
+        form_request: UpdateSubscriptionPhoneRequest (SubscriptionPolicy::update)
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, phone]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                phone:
+                  type: string
+                  pattern: '^05[69][0-9]{7}$'
+                  description: 'الأرقام العربية تُحوَّل في الخادم كما يفعل الطلب اليوم'
+      responses:
+        '200':
+          description: تم
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  phone: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /subscriptions/{subscription}/payments:
+    post:
+      tags: [collections]
+      operationId: recordPayment
+      summary: تسجيل دفعة (نقداً أو تحويل بنكي)
+      description: |
+        نفس قواعد `StoreSubscriptionPaymentRequest::paymentRules()` و`allowedMethodRule()` و`checkOverpayment()`
+        التي يستخدمها الويب وv1، ونفس الخدمة `RecordPayment::handle`.
+        - `exchange_rate` يُتجاهل ويُفرض من `CurrencyRate::forPayment()` (كما v1).
+        - مبلغ أكبر بكثير من المستحق ← 422 على `confirm_overpayment`؛ يعيد التطبيق الطلب مع `true` و`operation_id` جديد.
+        - رقم مرجعي مكرر ← 422 على `reference_number`؛ يعيد مع `confirm_duplicate_reference: true`.
+        - `collected_at` (اختياري): وقت التحصيل الفعلي بالساعة الموثوقة إن سُجّل متأخراً (v1 يقبله).
+      x-source:
+        v1: MobileCollectionController@store
+        web: SubscriptionPaymentController@store
+        form_request: StoreMobileCollectionRequest (قواعد StoreSubscriptionPaymentRequest)
+        authorize: SubscriptionPolicy::recordPayment
+        support: App\Support\Ledger\RecordPayment، ClosingLedgerSync::syncOriginalTime
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '201':
+          description: سُجّلت (أو إعادة لنفس العملية)
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordedPayment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /subscriptions/{subscription}/payments/{transaction}/receipt:
+    get:
+      tags: [statement]
+      operationId: getPaymentReceipt
+      summary: بيانات الوصل للعرض والمشاركة — 5ب
+      description: نفس بيانات `Subscriptions/PaymentReceipt` بلا قالب الطباعة؛ التطبيق يرسم الوصل ويشاركه صورةً/PDF.
+      x-source:
+        web: SubscriptionPaymentController@receipt
+        authorize: فحص داخل المتحكم (view أو recordPayment، والمدقق ضمن فروعه) — يُنقل إلى Policy (GAPS G6)
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - name: transaction
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الوصل
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /subscriptions/{subscription}/charges:
+    post:
+      tags: [collections]
+      operationId: addCharge
+      summary: تحميل (غرامة، رسم قطع، رسم اشتراك، حد أدنى)
+      description: |
+        يفصل `action=charge` من v1 `/adjustments` إلى مسار مثل الويب. قواعد `StoreSubscriptionChargeRequest::chargeRules()`
+        وفحص الحد الأدنى في `after()`؛ التنفيذ عبر `RecordMobileAdjustment` تحت قفل الفرع.
+      x-source:
+        v1: MobileAdjustmentController@store (action=charge)
+        web: SubscriptionChargeController@store
+        form_request: StoreSubscriptionChargeRequest
+        authorize: SubscriptionPolicy::addCharge
+        support: App\Support\Ledger\RecordMobileAdjustment
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, type, amount]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                type: { type: string, enum: [penalty, disconnection_fee, subscription_fee, minimum_charge] }
+                amount: { $ref: '#/components/schemas/MoneyInput' }
+                notes: { type: [string, 'null'], maxLength: 1000, description: 'إلزامي للغرامة' }
+                override_minimum_amount: { type: boolean }
+      responses:
+        '201': { $ref: '#/components/responses/RecordedAdjustment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /subscriptions/{subscription}/discounts:
+    post:
+      tags: [collections]
+      operationId: addDiscount
+      summary: خصم لمرة واحدة (بالشيكل)
+      x-source:
+        v1: MobileAdjustmentController@store (action=discount)
+        web: SubscriptionDiscountController@store
+        form_request: StoreSubscriptionDiscountRequest (discountRules + checkAgainstBalance)
+        authorize: SubscriptionPolicy::addDiscount
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, method, value]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                method: { type: string, enum: [shekel] }
+                value: { $ref: '#/components/schemas/MoneyInput' }
+                notes: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201': { $ref: '#/components/responses/RecordedAdjustment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /subscriptions/{subscription}/clearings:
+    post:
+      tags: [collections]
+      operationId: addClearing
+      summary: مقاصة (خدمة قدّمها المشترك)
+      x-source:
+        v1: MobileAdjustmentController@store (action=clearing)
+        web: SubscriptionClearingController@store
+        form_request: StoreSubscriptionClearingRequest (clearingRules + checkAgainstBalance)
+        authorize: SubscriptionPolicy::addClearing
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, amount, notes]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                amount: { $ref: '#/components/schemas/MoneyInput' }
+                notes: { type: string, maxLength: 1000 }
+                manual_voucher_number: { type: [string, 'null'], maxLength: 50 }
+                confirm_over_balance: { type: boolean }
+      responses:
+        '201': { $ref: '#/components/responses/RecordedAdjustment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /payments/reference-status:
+    get:
+      tags: [collections]
+      operationId: checkPaymentReference
+      summary: هل الرقم المرجعي مستخدم على دفعة أخرى؟
+      description: |
+        موجود في v1 ولا يستدعيه Flutter. في RN يُستدعى بعد قراءة الإيصال (OCR) أو عند إدخال المرجع،
+        فيُنبَّه المحصّل قبل الإرسال بدل انتظار رفض الخادم. بيانات التعارض تُخفى إلا إن سمح
+        `PaymentReferences::mayDiscloseReferenceTo`.
+      x-source:
+        v1: MobileCollectionController@referenceStatus
+        form_request: CheckMobileReferenceRequest
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: reference_number
+          in: query
+          required: true
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: الحالة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, message]
+                properties:
+                  available: { type: boolean }
+                  message: { type: string }
+                  conflict:
+                    type: [object, 'null']
+                    properties:
+                      voucher_number: { type: [string, 'null'] }
+                      subscription_name: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /split-payments:
+    post:
+      tags: [collections]
+      operationId: recordSplitPayment
+      summary: حوالة واحدة موزّعة على عدة مشتركين
+      x-source:
+        v1: MobileSplitPaymentController@store
+        web: SplitPaymentController@store
+        form_request: StoreMobileSplitPaymentRequest (يرث StoreSplitPaymentRequest)
+        authorize: SubscriptionPolicy::recordSplitPayment + recordPayment لكل جزء
+        support: App\Models\SplitPayment::record
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SplitPaymentInput' }
+      responses:
+        '201':
+          description: سُجّلت
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecordedSplitPayment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /collections/today:
+    get:
+      tags: [collections]
+      operationId: listTodayCollections
+      summary: دفعات المحصّل اليوم (يوم عمل الفرع)
+      x-source:
+        v1: MobileCollectionController@index
+        authorize: hasPermission(PermissionKey::RecordCollections)
+        support: App\Support\Closing\ClosingPeriods
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: دفعات اليوم
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, payment_methods, data]
+                properties:
+                  total: { $ref: '#/components/schemas/Money' }
+                  payment_methods: { type: array, items: { type: string, enum: [cash, bank_transfer] } }
+                  cash_total: { $ref: '#/components/schemas/Money' }
+                  bank_transfer_total: { $ref: '#/components/schemas/Money' }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Collection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /collections/summary:
+    get:
+      tags: [collections]
+      operationId: getCollectorSummary
+      summary: ملخص التحصيل للمحصّل (اليوم والأيام الأخيرة والصندوق الحالي) — 5ب
+      x-source:
+        web: PaymentController@summary
+        authorize: SubscriptionPolicy::viewOwnCashBoxes
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الملخص
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  today: { $ref: '#/components/schemas/DayTotals' }
+                  recent_days: { type: array, items: { $ref: '#/components/schemas/DayTotals' } }
+                  current_box: { $ref: '#/components/schemas/CashBox' }
+                  needs_action: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ───────────────────────────── messages ─────────────────────────────
+  /messages/subscribers:
+    get:
+      tags: [messages]
+      operationId: listMessageSubscribers
+      summary: مشتركون لإرسال رسالة لهم
+      x-source:
+        v1: MobileSubscriberMessageController@index
+        form_request: ListMobileSubscriberMessagesRequest (MessageBatchPolicy::viewAny)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: المشتركون
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      messaging: { $ref: '#/components/schemas/MessagingAbilities' }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            full_name: { type: string }
+                            account_number: { type: string }
+                            phone: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /subscriptions/{subscription}/messages:
+    get:
+      tags: [messages]
+      operationId: listSubscriptionMessages
+      summary: سجل رسائل المشترك
+      description: |
+        v1 يعيد هنا متحكم الويب كما هو (مفاتيح camelCase ومرقِّم Laravel كامل تحت `messages`). v2 يوحّد
+        الشكل (snake_case + `Paginated`) فوق نفس الاستعلام (GAPS G8).
+      x-source:
+        v1: SubscriptionMessageController@index (متحكم الويب)
+        form_request: ListSubscriptionMessagesRequest
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: kind
+          in: query
+          schema: { type: string, enum: [weekly_reading, balance_reminder, custom, disconnection_warning] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, sent, failed, unconfirmed] }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: الرسائل
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      operationId: sendSubscriptionMessage
+      summary: إرسال رسالة SMS لمشترك
+      description: |
+        نفس المعرّف بنص مختلف ← 409 `operation_conflict` (سلوك اليوم: "تغيّر نص الرسالة. افتح رسالة جديدة.").
+        لا رقم هاتف ← 422 على `phone`؛ SMS غير مفعّل ← 422 على `sms`.
+      x-source:
+        v1: MobileSubscriberMessageController@store
+        form_request: StoreMobileSubscriberMessageRequest (MessageBatchPolicy::create)
+        support: App\Jobs\SendSubscriptionMessage، App\Support\Messaging\SmsGateway
+      x-rate-limit: v2-sms
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, body]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                body: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: أُضيفت للإرسال
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  status: { type: string, enum: [pending, sent, failed, unconfirmed] }
+                  phone: { type: string }
+                  error: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ───────────────────────────── cash boxes ─────────────────────────────
+  /cash-boxes/mine:
+    get:
+      tags: [cash-boxes]
+      operationId: listMyCashBoxes
+      summary: صناديقي ودفعاتها وديوني وملاحظات التدقيق
+      description: |
+        v1 يرسل نماذج Eloquent خاماً (`open_key`، `decisions`، `collector_counts`...). v2 يرسل حقول العرض فقط
+        عبر Resource صريح (GAPS G8، S7).
+      x-source:
+        v1: MobileCashBoxController@index
+        authorize: SubscriptionPolicy::viewOwnCashBoxes + فرع عمل
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الصناديق
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [started, boxes, debts, notes]
+                properties:
+                  started: { type: boolean, description: 'هل بدأ الفرع العمل بالصناديق' }
+                  boxes: { type: array, items: { $ref: '#/components/schemas/CashBox' } }
+                  debts: { type: array, items: { $ref: '#/components/schemas/CollectorDebt' } }
+                  notes: { type: array, items: { $ref: '#/components/schemas/AuditNote' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /cash-boxes/{box}/confirm:
+    post:
+      tags: [cash-boxes]
+      operationId: confirmMyCashBox
+      summary: المحصّل يؤكد صندوقه — 5ب
+      x-source:
+        v1: MobileCashBoxController@action (action=confirm)
+        web: BranchClosingController@action (confirm)
+        authorize: SubscriptionPolicy::viewOwnCashBoxes + ملكية الصندوق
+        support: App\Support\Closing\CashBoxReceiving::confirmBox
+      parameters:
+        - $ref: '#/components/parameters/Box'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /audit-notes/{note}/reply:
+    post:
+      tags: [cash-boxes]
+      operationId: replyToAuditNote
+      summary: رد المحصّل على ملاحظة تدقيق — 5ب
+      x-source:
+        v1: MobileCashBoxController@reply
+        web: CashBoxController@replyToAuditNote
+        form_request: ReplyToAuditNoteRequest (viewOwnCashBoxes) — بدل ReplyToMobileAuditNoteRequest الذي authorize() فيه true
+        support: App\Support\Closing\CashBoxReceiving::collectorReply
+      parameters:
+        - name: note
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, body]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                body: { type: string, maxLength: 3000 }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /branches/{branch}/cash-boxes:
+    get:
+      tags: [cash-boxes]
+      operationId: listBranchCashBoxes
+      summary: صناديق الفرع للأسبوع (للمستلم/المعتمد/المدقق) — 5ب
+      description: |
+        من `App\Support\Closing\CashBoxPage::branchCashBoxes`. ملاحظة: الويب يستدعي `BranchClosingWorkflow::refresh`
+        داخل GET (كتابة)؛ في v2 يُنقل التحديث إلى ما بعد الكتابات أو إلى مهمة مجدولة (GAPS S3).
+      x-source:
+        web: CashBoxController@cashBoxes
+        form_request: ViewCashBoxesRequest (BranchClosingAccess::view)
+        support: App\Support\Closing\CashBoxPage، BranchBoxes
+      parameters:
+        - $ref: '#/components/parameters/Branch'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: week
+          in: query
+          schema: { type: string, format: date }
+        - name: transfer_state
+          in: query
+          schema: { type: string, enum: [differences, unreviewed, draft, missing, short, over, matched] }
+        - name: transfer_search
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: الصناديق
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BranchCashBoxes' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/cash-boxes/actions/{action}:
+    post:
+      tags: [cash-boxes]
+      operationId: branchCashBoxAction
+      summary: إجراء على صناديق الفرع (استلام صندوق، اعتماد نوع، مراجعة تحويل، بدء العمل) — 5ب
+      description: |
+        نفس `BranchClosingController@action`. الويب يرجع إعادة توجيه (Inertia)؛ v2 يرجع JSON.
+        `record` مطلوب لـ `receive` (معرّف الصندوق) و`electronic` (معرّف قيد الصندوق).
+        `confirm` لا يُقبل هنا (له مساره `/cash-boxes/{box}/confirm`).
+      x-source:
+        web: BranchClosingController@action
+        form_request: BranchClosingActionRequest (authorize = is_active فقط؛ الصلاحية الفعلية في المتحكم، GAPS G6)
+        authorize: receive/receive-type/electronic ← BranchClosingAccess::receive؛ start ← BranchClosingAccess::manage
+        support: App\Support\Closing\BranchClosingWorkflow، CashBoxReceiving
+      parameters:
+        - $ref: '#/components/parameters/Branch'
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [receive, receive-type, electronic, start] }
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                record: { type: [integer, 'null'] }
+                type: { type: string, enum: [cash, bank_transfer, clearing], description: 'لـ receive-type' }
+                box_ids: { type: array, minItems: 1, items: { type: integer }, uniqueItems: true, description: 'لـ receive-type' }
+                status: { type: string, enum: [confirmed, missing, rejected], description: 'لـ electronic' }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /cash-boxes/{box}/audit:
+    post:
+      tags: [cash-boxes]
+      operationId: approveCashBoxAudit
+      summary: المدقق يعتمد صندوقاً — 5ب
+      x-source:
+        web: CashBoxAuditController@store
+        form_request: ApproveCashBoxAuditRequest (BankTransferAuditing::allowed(ApproveBoxes))
+      parameters:
+        - $ref: '#/components/parameters/Box'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, confirmed]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                confirmed: { type: boolean, const: true }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /period-audits:
+    post:
+      tags: [cash-boxes]
+      operationId: approvePeriodAudit
+      summary: المدقق يعتمد فترة أسبوعية كاملة — 5ب
+      description: '`snapshot` بصمة (64 حرفاً) لما رآه المدقق؛ إن تغيّرت البيانات بعدها يُرفض الاعتماد (422).'
+      x-source:
+        web: PeriodAuditController@store
+        form_request: StorePeriodAuditRequest (ApprovePeriods + ApproveBoxes)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, branch_id, week, box_ids, snapshot, confirmed]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                branch_id: { type: integer }
+                week: { type: string, format: date }
+                box_ids: { type: array, minItems: 1, items: { type: integer }, uniqueItems: true }
+                snapshot: { type: string, minLength: 64, maxLength: 64 }
+                confirmed: { type: boolean, const: true }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /cash-box-entries/{entry}/bank-audit:
+    get:
+      tags: [cash-boxes]
+      operationId: getBankTransferAudit
+      summary: تفاصيل تدقيق حوالة بنكية — 5ب
+      x-source:
+        web: BankTransferAuditController@show
+        authorize: داخل BankTransferAuditing::details (لا فحص في المتحكم، GAPS G6)
+      parameters:
+        - $ref: '#/components/parameters/Entry'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: التفاصيل
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankTransferAudit' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [cash-boxes]
+      operationId: storeBankTransferAudit
+      summary: تسجيل ما وصل البنك فعلاً لحوالة (وأجزاء الحوالة الموزّعة) — 5ب
+      x-source:
+        web: BankTransferAuditController@store
+        form_request: StoreBankTransferAuditRequest (BankTransferAuditing::allowed)
+      parameters:
+        - $ref: '#/components/parameters/Entry'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, bank_amount]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                bank_amount: { type: string, pattern: '^\d{1,7}(\.\d{1,2})?$' }
+                reason: { type: [string, 'null'], maxLength: 1000 }
+                revision: { type: [string, 'null'], minLength: 64, maxLength: 64 }
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [transaction_id, bank_amount]
+                    properties:
+                      transaction_id: { type: integer }
+                      bank_amount: { type: string, pattern: '^\d{1,7}(\.\d{1,2})?$' }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  # ───────────────────────────── management (5b) ─────────────────────────────
+  /dashboard:
+    get:
+      tags: [management]
+      operationId: getDashboard
+      summary: لوحة المؤشرات (الأقسام التي يحق للمستخدم رؤيتها فقط)
+      description: |
+        من `App\Support\Reports\DashboardOverview` نفسه. كل قسم يظهر فقط إن سمحت صلاحيته (انظر SCREENS M01)،
+        وغيابه من `sections` يعني "لا يُعرض". بناء النطاق (الفرع/المحافظة) يُستخرج من `DashboardController` (GAPS G4).
+      x-source:
+        web: DashboardController@index
+        form_request: ViewDashboardRequest
+        support: App\Support\Reports\DashboardOverview، BranchScope، DailySeries
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
+        - name: branch
+          in: query
+          schema: { type: integer }
+        - name: governorate
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: اللوحة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /dashboard/debts:
+    get:
+      tags: [management]
+      operationId: getDashboardDebts
+      summary: قسم الديون في اللوحة (مؤجَّل على الويب بـ Inertia::defer)
+      x-source:
+        web: DashboardController@index (debts)
+        authorize: SubscriptionTransactionPolicy::viewDebtAging
+        support: DashboardOverview::debts
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
+        - name: branch
+          in: query
+          schema: { type: integer }
+        - name: governorate
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: الديون
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Section' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /dashboard/latest-payments:
+    get:
+      tags: [management]
+      operationId: getDashboardLatestPayments
+      summary: آخر الدفعات في اللوحة
+      x-source:
+        web: DashboardController@index (latestPayments)
+        authorize: SubscriptionTransactionPolicy::viewAny
+        support: DashboardOverview::latestPayments
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: method
+          in: query
+          schema: { type: string, enum: [cash, transfer] }
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: الدفعات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ledger:
+    get:
+      tags: [management]
+      operationId: getLedger
+      summary: السجل المالي (القيود حسب التاريخ والفرع) — عرض
+      x-source:
+        web: LedgerController@index (دون ?format=csv)
+        form_request: ViewLedgerRequest (SubscriptionTransactionPolicy::viewAny)
+        support: App\Support\Ledger\LedgerPage
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: date_basis
+          in: query
+          schema: { type: string, enum: [recorded, paid], default: recorded }
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القيود
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      totals: { $ref: '#/components/schemas/LedgerTotals' }
+                      opening_balance: { $ref: '#/components/schemas/Money' }
+                      data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /receivables:
+    get:
+      tags: [management]
+      operationId: getReceivables
+      summary: أعمار الديون
+      x-source:
+        web: ReceivableController@index
+        authorize: SubscriptionTransactionPolicy::viewDebtAging
+        support: App\Support\Reports\ReceivablesPage، DebtAging
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: bucket
+          in: query
+          schema: { type: string }
+          description: شريحة العمر كما في `buckets` بالاستجابة
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: المدينون
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      summary: { $ref: '#/components/schemas/Section' }
+                      buckets:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            key: { type: string }
+                            label: { type: string }
+                            amount: { $ref: '#/components/schemas/Money' }
+                            count: { type: integer }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            subscription_id: { type: integer }
+                            full_name: { type: string }
+                            account_number: { type: string }
+                            balance: { $ref: '#/components/schemas/Money' }
+                            oldest_unpaid_on: { type: [string, 'null'], format: date }
+                            bucket: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /transaction-audit:
+    get:
+      tags: [management]
+      operationId: getTransactionAudit
+      summary: سجل تدقيق الحركات (تصحيح، حذف، استرداد، تعديل)
+      x-source:
+        web: TransactionAuditController@index
+        authorize: SubscriptionTransactionPolicy::viewTransactionAudit
+        support: App\Support\Ledger\TransactionAuditPage
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Period'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: action
+          in: query
+          schema: { type: string }
+          description: نوع الحدث كما في عوامل التصفية على الويب
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: الأحداث
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      counts: { type: object, additionalProperties: { type: integer } }
+                      data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/summary:
+    get:
+      tags: [management]
+      operationId: getFinancialReportSummary
+      summary: التقرير المالي (ملخص الفترة مع مقارنة بالفترة السابقة)
+      description: |
+        القسم `overview` فقط من `ReportController@index`. المقارنة بين الفترتين وبناء الأعمدة اليوم في المتحكم
+        (`ReportController.php:44-180`) فيجب نقلها إلى `App\Support\Reports` أولاً (GAPS G4). التصدير يبقى ويب.
+      x-source:
+        web: ReportController@index (section=overview)
+        form_request: ViewFinancialReportRequest (FinancialReportAccess::view)
+        support: App\Support\Reports\BranchReport، FinancialReportAccess
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: branch
+          in: query
+          schema: { type: string, description: 'معرّف فرع أو all؛ all يحتاج ViewAllFinancialReports' }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: التقرير
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportSummary' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /branch-performance:
+    get:
+      tags: [management]
+      operationId: getBranchPerformance
+      summary: ترتيب أداء الفروع (المدير العام) أو أداء فرعي
+      description: 'غير المدير العام يُعاد له فرعه (الويب يعيد التوجيه؛ v2 يرجع 303 إلى `/branch-performance/{branch}`).'
+      x-source:
+        web: BranchPerformanceController@index
+        authorize: SubscriptionTransactionPolicy::viewBranchPerformance
+        support: App\Support\Reports\BranchPerformancePage
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: sort
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: الفروع
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { $ref: '#/components/schemas/Section' }
+                  branches:
+                    type: array
+                    items: { $ref: '#/components/schemas/BranchPerformanceRow' }
+        '303':
+          description: لغير المدير العام، إلى صفحة فرعه
+          headers:
+            Location: { schema: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /branch-performance/{branch}:
+    get:
+      tags: [management]
+      operationId: getBranchPerformanceDetail
+      summary: أداء فرع واحد
+      x-source:
+        web: BranchPerformanceController@show
+        authorize: SubscriptionTransactionPolicy::viewForBranch
+      parameters:
+        - $ref: '#/components/parameters/Branch'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: الفرع
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  branch: { $ref: '#/components/schemas/BranchPerformanceRow' }
+                  daily_charges: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
+                  daily_registrations: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
+                  team:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        user_id: { type: integer }
+                        name: { type: string }
+                        collected: { $ref: '#/components/schemas/Money' }
+                        entries: { type: integer }
+                  can_compare_branches: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── disconnections (5b) ─────────────────────────────
+  /disconnection-lists:
+    get:
+      tags: [disconnections]
+      operationId: listDisconnectionLists
+      summary: قوائم القطع
+      x-source:
+        web: DisconnectionListController@index
+        authorize: DisconnectionListPolicy::viewAny
+        support: App\Support\Disconnections\DisconnectionListPage::index
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القوائم
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/DisconnectionList' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /disconnection-lists/{list}:
+    get:
+      tags: [disconnections]
+      operationId: getDisconnectionList
+      summary: بنود قائمة القطع مع ما يحق للمستخدم (إنذار/تنفيذ/تغيير الرسم)
+      x-source:
+        web: DisconnectionListController@show
+        authorize: DisconnectionListPolicy::view
+        support: App\Support\Disconnections\DisconnectionListPage
+      parameters:
+        - $ref: '#/components/parameters/DisconnectionListId'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: status
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القائمة وبنودها
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      list: { $ref: '#/components/schemas/DisconnectionList' }
+                      abilities:
+                        type: object
+                        properties:
+                          warn: { type: boolean }
+                          execute: { type: boolean }
+                          change_fee: { type: boolean }
+                      usual_fee: { $ref: '#/components/schemas/Money' }
+                      sms_available: { type: boolean }
+                      data: { type: array, items: { $ref: '#/components/schemas/DisconnectionItem' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /disconnection-lists/{list}/items/preview:
+    post:
+      tags: [disconnections]
+      operationId: previewDisconnectionItems
+      summary: معاينة البنود المختارة (الرسوم المقترحة) قبل التأكيد — لا تكتب
+      x-source:
+        web: DisconnectionItemController@preview
+        form_request: PreviewDisconnectionItemsRequest (DisconnectionListPolicy::view)
+      parameters:
+        - $ref: '#/components/parameters/DisconnectionListId'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                all: { type: boolean, default: false }
+                ids: { type: array, minItems: 1, items: { type: integer } }
+      responses:
+        '200':
+          description: المعاينة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/DisconnectionItem' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /disconnection-lists/{list}/items/warn:
+    post:
+      tags: [disconnections]
+      operationId: warnDisconnectionItems
+      summary: إرسال إنذار قطع لبنود
+      x-source:
+        web: DisconnectionItemController@warn
+        form_request: WarnDisconnectionItemsRequest (DisconnectionListPolicy::warn؛ يحمل operation_id اليوم)
+        support: App\Support\Disconnections\DisconnectionItemPage
+      x-rate-limit: v2-sms
+      parameters:
+        - $ref: '#/components/parameters/DisconnectionListId'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, ids, channel, body]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                ids: { type: array, minItems: 1, maxItems: 2000, items: { type: integer }, uniqueItems: true }
+                channel: { type: string, enum: [sms, whatsapp] }
+                body: { type: string, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /disconnection-lists/{list}/items/confirm:
+    post:
+      tags: [disconnections]
+      operationId: confirmDisconnectionItems
+      summary: تأكيد تنفيذ القطع مع رسم كل بند
+      description: '`ConfirmDisconnectionItemsRequest` اليوم بلا `operation_id`؛ يُضاف في v2 (GAPS G2). `fees` تُحترم فقط مع `ChangeDisconnectionFee`.'
+      x-source:
+        web: DisconnectionItemController@confirm
+        form_request: ConfirmDisconnectionItemsRequest (DisconnectionListPolicy::execute)
+      x-new-rule: operation_id
+      parameters:
+        - $ref: '#/components/parameters/DisconnectionListId'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, ids, fees, confirmed]
+              properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
+                ids: { type: array, minItems: 1, maxItems: 500, items: { type: integer }, uniqueItems: true }
+                fees:
+                  type: object
+                  description: '{ "<item_id>": "رسم القطع" } (0 للإعفاء، حتى 10000)'
+                  additionalProperties: { type: string, pattern: '^\d{1,5}(\.\d{1,2})?$' }
+                confirmed: { type: boolean, const: true }
+      responses:
+        '200': { $ref: '#/components/responses/Saved' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  # ───────────────────────────── system ─────────────────────────────
+  /notifications:
+    get:
+      tags: [system]
+      operationId: listNotifications
+      summary: إشعارات المستخدم (جرس الويب)
+      x-source:
+        web: HandleInertiaRequests (activity)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: الإشعارات
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      unread_count: { type: integer }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string }
+                            title: { type: string }
+                            body: { type: [string, 'null'] }
+                            screen: { type: [string, 'null'], description: 'مفتاح شاشة من screens[] للانتقال إليها' }
+                            params: { type: object, additionalProperties: true }
+                            read_at: { type: [string, 'null'], format: date-time }
+                            created_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /notifications/read:
+    post:
+      tags: [system]
+      operationId: markNotificationsRead
+      summary: تعليم الإشعارات مقروءة
+      x-source:
+        web: ReadNotificationController@store
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: { type: array, items: { type: string }, description: 'فارغ = الكل' }
+      responses:
+        '204': { description: تم }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: توكن `MobileAccessToken` (64 حرفاً، يُخزَّن مجزّأً SHA-256 في قاعدة الشركة).
+
+  headers:
+    IdempotentReplayed:
+      description: '`true` إن كانت الاستجابة إعادة لعملية سُجّلت سابقاً بنفس operation_id'
+      schema: { type: string, enum: ['true'] }
+
+  parameters:
+    AppBuild:
+      name: X-App-Build
+      in: header
+      required: true
+      schema: { type: integer, minimum: 1 }
+    AppPlatform:
+      name: X-App-Platform
+      in: header
+      required: true
+      schema: { type: string, enum: [android, ios] }
+    DeviceId:
+      name: X-Device-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      description: 'الافتراضي 25، والحد الأقصى 100 ما لم يُذكر غير ذلك'
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Search:
+      name: search
+      in: query
+      description: 'نص بحث؛ يُطبَّع عربياً في الخادم (App\Support\ArabicSearch)'
+      schema: { type: string, maxLength: 100 }
+    Period:
+      name: period
+      in: query
+      schema: { type: string, enum: [today, week, month, custom], default: month }
+    From:
+      name: from
+      in: query
+      description: 'إلزامي إذا period=custom'
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      description: 'إلزامي إذا period=custom'
+      schema: { type: string, format: date }
+    Subscription:
+      name: subscription
+      in: path
+      required: true
+      schema: { type: integer }
+    Cycle:
+      name: cycle
+      in: path
+      required: true
+      schema: { type: integer }
+    Branch:
+      name: branch
+      in: path
+      required: true
+      schema: { type: integer }
+    Box:
+      name: box
+      in: path
+      required: true
+      schema: { type: integer }
+    Entry:
+      name: entry
+      in: path
+      required: true
+      schema: { type: integer }
+    DisconnectionListId:
+      name: list
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    Unauthenticated:
+      description: 'لا توكن، أو انتهى، أو الحساب معطّل (`unauthenticated`)، أو خرج الجهاز بسبب حد الأجهزة (`device_limit`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: 'لا صلاحية (`forbidden`)، حساب مدقق فقط (`audit_only`)، الميزة خارج الخطة (`plan_feature_missing`)، أو عملية مستخدم آخر (`operation_not_yours`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: 'غير موجود أو خارج فرع المستخدم (`not_found`)؛ لا يُذكر اسم النموذج'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    OperationConflict:
+      description: 'نفس operation_id بمحتوى مختلف (`operation_conflict`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Validation:
+      description: 'خطأ تحقق (`validation_failed`)؛ رسائل الحقول عربية في `errors`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TenantLocked:
+      description: 'الشركة في فترة السماح والكتابة ممنوعة (`tenant_read_only`)، أو موقوفة (`tenant_suspended`)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UpgradeRequired:
+      description: 'البناء أقل من الحد الأدنى (`upgrade_required`)؛ يحمل `update` بروابط التحديث'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: 'تجاوز حد الطلبات (`rate_limited`)'
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Saved:
+      description: تم الحفظ
+      headers:
+        Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, message]
+            properties:
+              status: { type: string, enum: [saved] }
+              message: { type: string, description: 'رسالة نجاح عربية (نفس ما يعرضه الويب)' }
+    RecordedAdjustment:
+      description: سُجّل التحميل/الخصم/المقاصة (أو إعادة لنفس العملية)
+      headers:
+        Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, type, amount, balance_after]
+            properties:
+              id: { type: integer }
+              type: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+              voucher_number: { type: [string, 'null'] }
+              balance_after: { $ref: '#/components/schemas/Money' }
+
+  schemas:
+    Error:
+      type: object
+      required: [message, code]
+      properties:
+        message: { type: string, description: رسالة عربية للعرض مباشرة }
+        code:
+          type: string
+          enum:
+            - unauthenticated
+            - device_limit
+            - forbidden
+            - audit_only
+            - plan_feature_missing
+            - plan_limit_reached
+            - not_found
+            - operation_conflict
+            - operation_not_yours
+            - invalid_credentials
+            - validation_failed
+            - cycle_closed
+            - tenant_read_only
+            - tenant_suspended
+            - upgrade_required
+            - rate_limited
+            - server_error
+            - method_not_allowed
+            - operation_in_progress
+            - reference_duplicate
+            - overpayment_needs_confirmation
+        errors:
+          type: object
+          description: 'أخطاء الحقول: { "field": ["رسالة"] }'
+          additionalProperties: { type: array, items: { type: string } }
+        retry_after: { type: integer }
+        update: { $ref: '#/components/schemas/AppVersion' }
+        request_id: { type: string }
+
+    Paginated:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: {} }
+        meta:
+          type: object
+          required: [current_page, last_page, per_page, total]
+          properties:
+            current_page: { type: integer }
+            last_page: { type: integer }
+            per_page: { type: integer }
+            total: { type: integer }
+
+    OperationId:
+      type: string
+      format: uuid
+      description: معرّف العملية (UUID v4) يولّده التطبيق مرة واحدة ويعيده عند كل إعادة محاولة
+
+    Money:
+      type: string
+      pattern: '^-?\d+\.\d{2}$'
+      description: مبلغ بالشيكل نصاً بخانتين عشريتين (كما يرسله الخادم اليوم) لتجنب أخطاء الأعداد العشرية
+
+    MoneyInput:
+      type: string
+      pattern: '^\d{1,7}(\.\d{1,2})?$'
+      description: 'مبلغ مُدخل (gt:0، max:1000000، decimal:0,2)؛ نص لا رقم عشري'
+
+    ReadingValue:
+      type: string
+      pattern: '^\d{1,10}(\.\d{1,2})?$'
+      description: 'قراءة العداد (min:0، max:9999999999.99، decimal:0,2)'
+
+    TenantResolution:
+      type: object
+      required: [code, status]
+      description: 'الشركة الموقوفة: code وstatus فقط'
+      properties:
+        code: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [trial, active, grace, suspended] }
+        api_base_url: { type: string, format: uri, example: 'https://ma.superpowers.example/api/v2' }
+        web_url: { type: string, format: uri }
+        brand_url: { type: string, format: uri }
+
+    AppVersion:
+      type: object
+      required: [min_build, latest_build]
+      properties:
+        min_build: { type: integer, description: 'أقل بناء مقبول للمنصة المذكورة في X-App-Platform' }
+        latest_build: { type: integer }
+        latest_version: { type: [string, 'null'], example: '2.3.0' }
+        store_url: { type: [string, 'null'], format: uri }
+        message: { type: [string, 'null'], description: 'رسالة عربية تُعرض في شاشة التحديث' }
+        runtime_version: { type: string, description: 'نسخة runtime لـ expo-updates؛ تحديث OTA يصل فقط للبناء بنفس القيمة' }
+
+    Brand:
+      type: object
+      required: [fingerprint, company, logos, fonts, colors]
+      properties:
+        fingerprint: { type: string, description: 'SHA-256 لباقي الحمولة' }
+        company:
+          type: object
+          properties:
+            name: { type: string }
+            short_name: { type: string }
+            tagline: { type: [string, 'null'] }
+        logos:
+          type: object
+          properties:
+            main: { type: string, format: uri }
+            light: { type: string, format: uri }
+            icon: { type: string, format: uri }
+        fonts:
+          type: object
+          properties:
+            body: { $ref: '#/components/schemas/FontKey' }
+            heading: { $ref: '#/components/schemas/FontKey' }
+        colors:
+          type: object
+          properties:
+            light: { $ref: '#/components/schemas/BrandColors' }
+            dark: { $ref: '#/components/schemas/BrandColors' }
+        powered_by:
+          type: object
+          description: 'سطر "يعمل على Super Powers" (القسم 9)'
+          properties:
+            label: { type: string }
+            logo: { type: string, format: uri }
+
+    FontKey:
+      type: string
+      enum: [zain, plex, alexandria, cairo, tajawal, kufi, messiri]
+
+    BrandColors:
+      type: object
+      description: قيم hex `#RRGGBB` (MobileBrand::payload)
+      additionalProperties: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+      properties:
+        page: { type: string }
+        surface: { type: string }
+        raised: { type: string }
+        field: { type: string }
+        line: { type: string }
+        line_soft: { type: string }
+        ink: { type: string }
+        ink2: { type: string }
+        muted: { type: string }
+        faint: { type: string }
+        brand: { type: string }
+        brand_strong: { type: string }
+        brand_tint: { type: string }
+        brand_fill: { type: string }
+        brand_fill_ink: { type: string }
+        action: { type: string }
+        action_hover: { type: string }
+        action_ink: { type: string }
+        success: { type: string }
+        warning: { type: string }
+        danger: { type: string }
+        info: { type: string }
+        hero_from: { type: string }
+        hero_via: { type: string }
+        hero_to: { type: string }
+
+    Me:
+      type: object
+      required: [user, work_branch, permissions, plan, screens, payment, server_time, business_date]
+      properties:
+        user:
+          type: object
+          required: [id, name, username, role]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            username: { type: string }
+            role: { type: string, enum: [super_admin, branch_admin, collector, data_entry, accountant, financial_auditor] }
+            role_label: { type: string, description: 'اسم نوع المستخدم (UserType) أو الدور' }
+            is_super_admin: { type: boolean }
+            audit_only: { type: boolean }
+        work_branch:
+          type: object
+          properties:
+            current: { $ref: '#/components/schemas/BranchRef' }
+            can_switch: { type: boolean, description: 'BranchViewContext::available()' }
+            options: { type: array, items: { $ref: '#/components/schemas/BranchRef' } }
+        permissions:
+          type: array
+          description: 'مفاتيح PermissionKey الفعّالة (مثل meter_readings.record). المتقاعدة (isRetired) لا تُرسل'
+          items: { type: string }
+        plan:
+          type: object
+          properties:
+            name: { type: [string, 'null'] }
+            features: { type: array, items: { type: string }, description: 'مفاتيح PlanFeatures (SCREENS.md)' }
+            limits: { type: object, additionalProperties: { type: [integer, 'null'] } }
+            status: { type: string, enum: [trial, active, grace] }
+            ends_at: { type: [string, 'null'], format: date-time }
+        screens:
+          type: array
+          items: { $ref: '#/components/schemas/Screen' }
+        payment:
+          type: object
+          description: 'ما يحتاجه نموذج الدفع دون اتصال: نفس حقول SessionUserResource'
+          properties:
+            methods: { type: array, items: { type: string, enum: [cash, bank_transfer] } }
+            transfer_banks: { type: array, items: { $ref: '#/components/schemas/Bank' } }
+            sender_banks: { type: array, items: { $ref: '#/components/schemas/Bank' } }
+            currencies:
+              type: array
+              items:
+                type: object
+                properties:
+                  code: { type: string, enum: [ILS, JOD, USD, EUR] }
+                  label: { type: string }
+                  rate: { type: [string, 'null'] }
+            charge_types:
+              type: array
+              items:
+                type: object
+                properties:
+                  value: { type: string }
+                  label: { type: string }
+                  usual_amount: { type: [string, 'null'] }
+                  needs_reason: { type: boolean }
+        server_time: { type: string, format: date-time, description: 'للساعة الموثوقة (إضافة إلى رأس Date)' }
+        business_date: { type: string, format: date, description: 'تاريخ اليوم بتوقيت الشركة (business_timezone)' }
+        business_timezone: { type: string, example: Asia/Gaza }
+
+    Screen:
+      type: object
+      required: [key, phase]
+      properties:
+        key: { type: string, example: readings.entry }
+        phase: { type: string, enum: ['5a', '5b'] }
+        group: { type: string, enum: [field, collections, finance, reports, account] }
+        title: { type: string }
+        icon: { type: string }
+        offline: { type: boolean }
+
+    BranchRef:
+      type: [object, 'null']
+      properties:
+        id: { type: integer }
+        name: { type: string }
+
+    Bank:
+      type: object
+      properties:
+        name: { type: string }
+        logo: { type: [string, 'null'], format: uri }
+
+    AssignmentsResponse:
+      type: object
+      required: [server_time, business_date, assignments]
+      properties:
+        server_time: { type: string, format: date-time }
+        business_date: { type: string, format: date }
+        next_reading:
+          type: [object, 'null']
+          properties:
+            reading_date: { type: string, format: date }
+            boxes:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  name: { type: [string, 'null'] }
+                  number: { type: string }
+                  location: { type: [string, 'null'] }
+                  sub_area_id: { type: [integer, 'null'] }
+                  sub_area_name: { type: [string, 'null'] }
+                  subscribers: { type: integer }
+        assignments:
+          type: array
+          items: { $ref: '#/components/schemas/ReadingAssignment' }
+
+    ReadingAssignment:
+      type: object
+      required: [id, version, authorization, cycle, meter_box, subscriptions]
+      properties:
+        id: { type: integer }
+        version: { type: integer }
+        authorization: { type: string, description: 'توقيع "payload.sig" من FieldReadingAuthorization::issue؛ يُرسل كما هو مع كل قراءة' }
+        cycle:
+          type: object
+          properties:
+            id: { type: integer }
+            week_start: { type: string, format: date }
+            week_end: { type: string, format: date }
+            reading_date: { type: string, format: date }
+            entry_open: { type: boolean }
+            entry_starts_at: { type: string, format: date-time }
+            entry_ends_at: { type: string, format: date-time }
+            sync_deadline: { type: string, format: date-time }
+        meter_box:
+          type: object
+          properties:
+            id: { type: integer }
+            number: { type: string }
+            name: { type: [string, 'null'] }
+            location: { type: [string, 'null'] }
+            sub_area_id: { type: [integer, 'null'] }
+            sub_area_name: { type: [string, 'null'] }
+        subscriptions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              account_number: { type: string }
+              previous_reading: { type: [number, 'null'] }
+              already_read: { type: boolean }
+              current_reading: { type: [number, 'null'] }
+              reading_status: { type: [string, 'null'], enum: [pending, approved, needs_review, null] }
+              recent_readings:
+                type: array
+                maxItems: 3
+                items:
+                  type: object
+                  properties:
+                    week_start: { type: string, format: date }
+                    current_reading: { type: number }
+                    consumption: { type: number }
+
+    QueuedReading:
+      type: object
+      required: [operation_id, assignment_id, authorization, subscription_id, current_reading, captured_at]
+      properties:
+        operation_id: { $ref: '#/components/schemas/OperationId' }
+        assignment_id: { type: integer }
+        authorization: { type: string, maxLength: 1000 }
+        subscription_id: { type: integer }
+        current_reading: { $ref: '#/components/schemas/ReadingValue' }
+        captured_at: { type: string, format: date-time, description: 'بالساعة الموثوقة (توقيت الخادم المقدَّر) بصيغة UTC' }
+        device_id: { type: [string, 'null'], maxLength: 100, description: 'نفس X-Device-Id؛ Flutter لا يرسله اليوم' }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+
+    ReadingSyncResult:
+      type: object
+      required: [operation_id, status]
+      properties:
+        operation_id: { type: string, format: uuid }
+        status: { type: string, enum: [accepted, needs_review, rejected] }
+        issue:
+          type: [string, 'null']
+          description: 'ReadingSubmission::ISSUES'
+          enum: [not_your_assignment, invalid_authorization, not_on_box, assignment_changed, outside_reading_day, untrusted_clock, late_sync, cycle_closed, week_locked, already_read, later_week_read, reentry_pending, below_previous, impossible_consumption, null]
+        message: { type: [string, 'null'] }
+        meter_reading_id: { type: [integer, 'null'] }
+
+    RecordedReading:
+      type: object
+      properties:
+        id: { type: integer }
+        operation_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, approved] }
+        current_reading: { type: number }
+        unusual_consumption: { type: boolean }
+
+    WeeklyReading:
+      type: object
+      properties:
+        id: { type: integer }
+        full_name: { type: string }
+        subscription_status: { type: string, enum: [active, suspended, disconnected] }
+        subscription_status_label: { type: string }
+        account_number: { type: string }
+        meter_box_number: { type: [string, 'null'] }
+        previous_reading: { type: [number, 'null'] }
+        current_reading: { type: [number, 'null'] }
+        consumption: { type: [number, 'null'] }
+        amount_due: { type: [string, 'null'] }
+        status: { type: [string, 'null'], enum: [pending, approved, null] }
+
+    MeterReadingRow:
+      allOf:
+        - $ref: '#/components/schemas/WeeklyReading'
+        - type: object
+          properties:
+            subscription_id: { type: integer }
+            unusual_consumption: { type: boolean }
+            recorded_by: { type: [string, 'null'] }
+            recorded_source: { type: string, enum: [app, web] }
+            can_approve: { type: boolean }
+
+    ReadingSubmission:
+      type: object
+      properties:
+        id: { type: integer }
+        subscription_id: { type: integer }
+        full_name: { type: string }
+        account_number: { type: string }
+        reader: { type: string }
+        current_reading: { type: string }
+        previous_reading: { type: [string, 'null'] }
+        captured_at: { type: string, format: date-time }
+        status: { type: string, enum: [accepted, needs_review, rejected] }
+        issue: { type: [string, 'null'] }
+        message: { type: [string, 'null'] }
+        reviewed_by: { type: [string, 'null'] }
+        review_note: { type: [string, 'null'] }
+
+    Distribution:
+      type: object
+      required: [branches, branch, cycle, readers, boxes]
+      properties:
+        branches: { type: array, items: { $ref: '#/components/schemas/BranchRef' }, description: 'للمدير العام فقط' }
+        branch: { $ref: '#/components/schemas/BranchRef' }
+        cycle:
+          type: [object, 'null']
+          properties:
+            id: { type: integer }
+            week_start: { type: string, format: date }
+            week_end: { type: string, format: date }
+            reading_date: { type: string, format: date }
+            available_on: { type: [string, 'null'], format: date }
+            closed: { type: boolean }
+        abilities:
+          type: object
+          properties:
+            manage: { type: boolean }
+            approve: { type: boolean }
+        readers: { type: array, items: { $ref: '#/components/schemas/BranchRef' } }
+        boxes:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: [string, 'null'] }
+              number: { type: string }
+              sub_area_id: { type: [integer, 'null'] }
+              sub_area_name: { type: string }
+              subscribers: { type: integer }
+              version: { type: integer }
+              column: { type: string, description: 'available أو paper أو reader:{user_id}' }
+              status: { type: [string, 'null'], enum: [draft, approved, null] }
+              recurring_user_id: { type: [integer, 'null'] }
+              recurring_channel: { type: [string, 'null'], enum: [mobile, paper, null] }
+
+    SubscriptionListItem:
+      type: object
+      properties:
+        id: { type: integer }
+        full_name: { type: string }
+        account_number: { type: string }
+        meter_box_number: { type: [string, 'null'] }
+        balance: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [active, suspended, disconnected] }
+        status_label: { type: string }
+        phone: { type: [string, 'null'] }
+
+    SubscriptionDetail:
+      type: object
+      required: [subscription, permissions, messaging]
+      properties:
+        subscription:
+          type: object
+          properties:
+            id: { type: integer }
+            full_name: { type: string }
+            subscriber_name: { type: [string, 'null'] }
+            subscription_name: { type: [string, 'null'] }
+            national_id: { type: [string, 'null'] }
+            personal_phone: { type: [string, 'null'] }
+            account_number: { type: string }
+            meter_box_number: { type: [string, 'null'] }
+            meter_box_name: { type: [string, 'null'] }
+            meter_box_location: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+            address: { type: [string, 'null'] }
+            area_name: { type: [string, 'null'] }
+            sub_area_name: { type: [string, 'null'] }
+            balance: { $ref: '#/components/schemas/Money' }
+            status: { type: string }
+            status_label: { type: string }
+            accounting_type: { type: string, enum: [weekly, monthly] }
+            accounting_type_label: { type: string }
+            subscription_date: { type: [string, 'null'], format: date }
+            tariff_name: { type: [string, 'null'] }
+            kilowatt_price: { type: [string, 'null'] }
+            minimum_payment: { type: [string, 'null'] }
+            circuit_breaker_ampere: { type: [string, 'null'] }
+            initial_reading: { type: [number, 'null'] }
+        last_reading:
+          type: [object, 'null']
+          properties:
+            id: { type: integer }
+            week_start: { type: string, format: date }
+            week_end: { type: string, format: date }
+            previous_reading: { type: [number, 'null'] }
+            current_reading: { type: number }
+            consumption: { type: number }
+            status: { type: string }
+            status_label: { type: string }
+        last_payment:
+          oneOf:
+            - $ref: '#/components/schemas/Collection'
+            - type: 'null'
+        transactions:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/StatementLine' }
+        permissions:
+          type: object
+          properties:
+            view_history: { type: boolean }
+            record_payment: { type: boolean }
+            record_split_payment: { type: boolean }
+            add_charge: { type: boolean }
+            add_discount: { type: boolean }
+            add_clearing: { type: boolean }
+            update_phone: { type: boolean }
+            view_statement: { type: boolean }
+            payment_methods: { type: array, items: { type: string, enum: [cash, bank_transfer] } }
+        charge_types:
+          type: array
+          items:
+            type: object
+            properties:
+              value: { type: string }
+              label: { type: string }
+              usual_amount: { type: [string, 'null'] }
+              needs_reason: { type: boolean }
+        messaging: { $ref: '#/components/schemas/MessagingAbilities' }
+
+    MessagingAbilities:
+      type: object
+      properties:
+        can_send: { type: boolean }
+        can_view_history: { type: boolean }
+        sms_available: { type: boolean }
+
+    StatementLine:
+      type: object
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        recorded_at: { type: string, description: "'Y-m-d H:i' بتوقيت الشركة" }
+        bank_received_on: { type: [string, 'null'], format: date }
+        type: { type: string }
+        type_label: { type: string }
+        description: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        voucher_number: { type: [string, 'null'] }
+        reference_number: { type: [string, 'null'] }
+        amount: { $ref: '#/components/schemas/Money' }
+        is_credit: { type: boolean }
+        is_cancelled: { type: boolean }
+        balance_after: { $ref: '#/components/schemas/Money' }
+
+    Statement:
+      type: object
+      description: 'من StatementBuilder::subscriptionStatement؛ حقول العرض فقط، دون روابط الويب'
+      properties:
+        subscription:
+          type: object
+          properties:
+            id: { type: integer }
+            full_name: { type: string }
+            account_number: { type: string }
+            subscriber_number: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+            branch_name: { type: string }
+            tariff_category_label: { type: string }
+            tariff_segment_name: { type: [string, 'null'] }
+            meter_box_number: { type: [string, 'null'] }
+            kilo_price: { type: [string, 'null'] }
+            minimum_payment: { type: [string, 'null'] }
+            status: { type: string }
+            status_label: { type: string }
+            archived_at: { type: [string, 'null'], format: date-time }
+            standing_discount: { type: [object, 'null'], additionalProperties: true }
+        related_subscriptions:
+          type: array
+          description: 'اشتراكات نفس الشخص المرئية للمستخدم (profileSubscriptions)'
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              account_number: { type: string }
+              balance: { $ref: '#/components/schemas/Money' }
+        summary:
+          type: object
+          properties:
+            balance: { $ref: '#/components/schemas/Money' }
+            charged: { $ref: '#/components/schemas/Money' }
+            paid: { $ref: '#/components/schemas/Money' }
+            payments_count: { type: integer }
+            discounted: { $ref: '#/components/schemas/Money' }
+            discounts_count: { type: integer }
+            cleared: { $ref: '#/components/schemas/Money' }
+            clearings_count: { type: integer }
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/StatementEntry' }
+        abilities:
+          type: object
+          properties:
+            record_payment: { type: boolean }
+            record_split_payment: { type: boolean }
+            add_charge: { type: boolean }
+            add_discount: { type: boolean }
+            add_clearing: { type: boolean }
+            update: { type: boolean }
+            print: { type: boolean }
+
+    StatementEntry:
+      type: object
+      description: 'StatementBuilder::statementEntry دون receiptUrl/actionEffects (تخص الويب)'
+      properties:
+        id: { type: integer }
+        line_number: { type: integer }
+        group_id: { type: [integer, 'null'] }
+        date: { type: string, format: date }
+        type: { type: string }
+        type_label: { type: string }
+        description: { type: [string, 'null'] }
+        details: { type: [string, 'null'] }
+        amount: { $ref: '#/components/schemas/Money' }
+        is_credit: { type: boolean }
+        balance: { $ref: '#/components/schemas/Money' }
+        status: { type: string }
+        payment_method: { type: [string, 'null'] }
+        payment_method_label: { type: [string, 'null'] }
+        currency_label: { type: [string, 'null'] }
+        exchange_rate: { type: [string, 'null'] }
+        bank_name: { type: [string, 'null'] }
+        sender_bank_name: { type: [string, 'null'] }
+        sender_name: { type: [string, 'null'] }
+        bank_received_on: { type: [string, 'null'], format: date }
+        reference_number: { type: [string, 'null'] }
+        voucher_number: { type: [string, 'null'] }
+        manual_voucher_number: { type: [string, 'null'] }
+        recorded_by_name: { type: [string, 'null'] }
+        meter_reading_id: { type: [integer, 'null'] }
+        reading_discount: { type: [string, 'null'] }
+        split_payment_id: { type: [integer, 'null'] }
+        has_receipt: { type: boolean }
+
+    PaymentInput:
+      type: object
+      description: 'قواعد StoreSubscriptionPaymentRequest::paymentRules() (exclude_unless حسب طريقة الدفع)'
+      required: [operation_id, collector_confirmed, amount, currency, payment_method]
+      properties:
+        operation_id: { $ref: '#/components/schemas/OperationId' }
+        collector_confirmed: { type: boolean, const: true }
+        collected_at: { type: [string, 'null'], format: date-time }
+        amount: { $ref: '#/components/schemas/MoneyInput' }
+        currency: { type: string, enum: [ILS, JOD, USD, EUR] }
+        payment_method: { type: string, enum: [cash, bank_transfer] }
+        bank_name: { type: string, description: 'للتحويل: أحد Bank::receiverNames()' }
+        sender_bank_name: { type: [string, 'null'], description: 'للتحويل: أحد Bank::senderNames()' }
+        bank_received_on: { type: [string, 'null'], format: date, description: 'للتحويل؛ لا يتجاوز اليوم بتوقيت الشركة' }
+        sender_name: { type: string, maxLength: 255, description: 'إلزامي للتحويل' }
+        reference_number: { type: [string, 'null'], maxLength: 100, description: 'للتحويل فقط' }
+        cash_box: { type: [string, 'null'], maxLength: 20, description: 'للنقد فقط' }
+        manual_voucher_number: { type: [string, 'null'], maxLength: 50, description: 'للنقد فقط' }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        confirm_overpayment: { type: boolean }
+        confirm_duplicate_reference: { type: boolean }
+
+    Collection:
+      type: object
+      description: CollectionResource (v1) كما هو
+      properties:
+        id: { type: integer }
+        subscription: { type: string }
+        amount: { type: string }
+        currency: { type: string, enum: [ILS, JOD, USD, EUR] }
+        exchange_rate: { type: string }
+        amount_in_shekels: { $ref: '#/components/schemas/Money' }
+        payment_method: { type: string, enum: [cash, bank_transfer] }
+        bank_name: { type: [string, 'null'] }
+        bank_received_on: { type: [string, 'null'], format: date }
+        sender_bank_name: { type: [string, 'null'] }
+        status: { type: string, enum: [recorded] }
+        recorded_at: { type: string, format: date-time }
+        voucher_number: { type: [string, 'null'] }
+        reference_number: { type: [string, 'null'] }
+        sender_name: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+
+    RecordedPayment:
+      allOf:
+        - $ref: '#/components/schemas/Collection'
+        - type: object
+          required: [balance_after]
+          properties:
+            balance_after: { $ref: '#/components/schemas/Money' }
+
+    Receipt:
+      type: object
+      properties:
+        company: { type: object, properties: { name: { type: string }, logo: { type: string, format: uri } } }
+        subscription:
+          type: object
+          properties:
+            full_name: { type: string }
+            account_number: { type: string }
+        payment: { $ref: '#/components/schemas/RecordedPayment' }
+        recorded_by: { type: [string, 'null'] }
+        branch_name: { type: string }
+
+    SplitPaymentInput:
+      type: object
+      description: 'قواعد StoreSplitPaymentRequest (الأجزاء 2–20 ومجموعها = total_amount، كلها في فرع واحد، بالشيكل)'
+      required: [operation_id, collector_confirmed, total_amount, bank_name, sender_name, reference_number, parts]
+      properties:
+        operation_id: { $ref: '#/components/schemas/OperationId' }
+        collector_confirmed: { type: boolean, const: true }
+        total_amount: { $ref: '#/components/schemas/MoneyInput' }
+        bank_name: { type: string }
+        sender_bank_name: { type: [string, 'null'] }
+        bank_received_on: { type: [string, 'null'], format: date }
+        sender_name: { type: string, maxLength: 255 }
+        reference_number: { type: string, maxLength: 100 }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        confirm_overpayment: { type: boolean }
+        confirm_duplicate_reference: { type: boolean }
+        parts:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            type: object
+            required: [subscription_id, amount]
+            properties:
+              subscription_id: { type: integer }
+              amount: { $ref: '#/components/schemas/MoneyInput' }
+
+    RecordedSplitPayment:
+      type: object
+      properties:
+        id: { type: integer }
+        status: { type: string, enum: [recorded] }
+        total_amount: { $ref: '#/components/schemas/Money' }
+        reference_number: { type: string }
+        bank_name: { type: string }
+        sender_bank_name: { type: [string, 'null'] }
+        sender_name: { type: string }
+        notes: { type: [string, 'null'] }
+        bank_received_on: { type: [string, 'null'], format: date }
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              subscription_id: { type: integer }
+              subscription: { type: string }
+              amount: { type: string }
+              balance_after: { $ref: '#/components/schemas/Money' }
+              voucher_number: { type: [string, 'null'] }
+
+    Message:
+      type: object
+      properties:
+        id: { type: integer }
+        body: { type: string }
+        phone: { type: [string, 'null'] }
+        kind: { type: [string, 'null'] }
+        kind_label: { type: string }
+        channel: { type: [string, 'null'], enum: [sms, whatsapp, null] }
+        channel_label: { type: string }
+        status: { type: string, enum: [pending, sent, failed, unconfirmed] }
+        status_label: { type: string }
+        created_at: { type: string, format: date-time }
+        sent_at: { type: [string, 'null'], format: date-time }
+        created_by: { type: [string, 'null'] }
+        sent_by: { type: [string, 'null'] }
+        error: { type: [string, 'null'] }
+
+    CashBox:
+      type: [object, 'null']
+      description: 'حقول العرض فقط (بدل نموذج Eloquent الخام في v1)'
+      properties:
+        id: { type: integer }
+        number: { type: string }
+        type: { type: string, enum: [cash, bank_transfer, clearing] }
+        status: { type: string }
+        stage: { type: string }
+        opened_at: { type: [string, 'null'], format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+        totals: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+        can_confirm: { type: boolean }
+        payments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              amount: { type: string }
+              currency: { type: string }
+              method: { type: string }
+              status: { type: string }
+              occurred_at: { type: string, format: date-time }
+              is_late: { type: boolean }
+              subscription:
+                type: [object, 'null']
+                properties:
+                  id: { type: integer }
+                  full_name: { type: string }
+                  account_number: { type: string }
+              voucher_number: { type: [string, 'null'] }
+              reference_number: { type: [string, 'null'] }
+
+    CollectorDebt:
+      type: object
+      properties:
+        id: { type: integer }
+        cash_box_id: { type: integer }
+        currency: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        remaining: { $ref: '#/components/schemas/Money' }
+        created_at: { type: string, format: date-time }
+
+    AuditNote:
+      type: object
+      properties:
+        id: { type: integer }
+        cash_box_id: { type: integer }
+        body: { type: string }
+        differences: { type: [object, 'null'], additionalProperties: true }
+        status: { type: string }
+        can_reply: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    BranchCashBoxes:
+      type: object
+      properties:
+        branch: { $ref: '#/components/schemas/BranchRef' }
+        started: { type: boolean }
+        week: { type: string, format: date }
+        periods: { type: array, items: { type: object, properties: { value: { type: string, format: date }, label: { type: string } } } }
+        access:
+          type: object
+          properties:
+            receive: { type: boolean }
+            manage: { type: boolean }
+            audit: { type: boolean }
+            approve_period: { type: boolean }
+            review_transfers: { type: boolean }
+        boxes: { type: array, items: { $ref: '#/components/schemas/CashBox' } }
+        period_audit:
+          type: [object, 'null']
+          properties:
+            snapshot: { type: string }
+            box_ids: { type: array, items: { type: integer } }
+            approved: { type: boolean }
+        counts: { type: object, additionalProperties: { type: integer } }
+
+    BankTransferAudit:
+      type: object
+      properties:
+        entry_id: { type: integer }
+        revision: { type: string }
+        recorded_amount: { $ref: '#/components/schemas/Money' }
+        bank_amount: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        reference_number: { type: [string, 'null'] }
+        bank_name: { type: [string, 'null'] }
+        sender_name: { type: [string, 'null'] }
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              transaction_id: { type: integer }
+              subscription: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+              bank_amount: { type: [string, 'null'] }
+        can_save: { type: boolean }
+
+    DayTotals:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        total: { $ref: '#/components/schemas/Money' }
+        cash: { $ref: '#/components/schemas/Money' }
+        bank_transfer: { $ref: '#/components/schemas/Money' }
+        count: { type: integer }
+
+    Dashboard:
+      type: object
+      required: [scope, filters, sections]
+      properties:
+        greeting: { type: string }
+        scope:
+          type: object
+          properties:
+            company: { type: boolean }
+            label: { type: [string, 'null'] }
+            branches: { type: integer }
+            governorates: { type: integer }
+            today: { type: string, format: date }
+        filters:
+          type: object
+          properties:
+            days: { type: integer, enum: [7, 30, 90] }
+            branch: { type: [integer, 'null'] }
+            governorate: { type: [integer, 'null'] }
+        branch_options: { type: [array, 'null'], items: { $ref: '#/components/schemas/BranchRef' } }
+        governorate_options: { type: [array, 'null'], items: { $ref: '#/components/schemas/BranchRef' } }
+        sections:
+          type: object
+          description: 'يظهر القسم فقط إن سمحت صلاحيته (DashboardOverview)'
+          properties:
+            collections: { $ref: '#/components/schemas/Section' }
+            subscriptions: { $ref: '#/components/schemas/Section' }
+            meterBoxes: { $ref: '#/components/schemas/Section' }
+            readings: { $ref: '#/components/schemas/Section' }
+            disconnections: { $ref: '#/components/schemas/Section' }
+            boxes: { $ref: '#/components/schemas/Section' }
+        has_debts: { type: boolean, description: 'هل يُستدعى /dashboard/debts' }
+        has_latest_payments: { type: boolean }
+        abilities:
+          type: object
+          properties:
+            create_subscription: { type: boolean }
+
+    Section:
+      type: object
+      description: 'قسم مؤشرات: عناوين وأرقام وسلسلة يومية. الشكل الداخلي من DashboardOverview/ReceivablesPage ويُثبَّت بـ Resource في المرحلة 4'
+      properties:
+        figures:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              label: { type: string }
+              value: { type: string }
+              tone: { type: [string, 'null'], enum: [pay, owe, disc, clr, warn, null] }
+        series: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
+      additionalProperties: true
+
+    SeriesPoint:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        value: { type: string }
+
+    LedgerEntry:
+      type: object
+      properties:
+        id: { type: integer }
+        subscription_id: { type: integer }
+        subscriber: { type: string }
+        account_number: { type: string }
+        voucher_number: { type: [string, 'null'] }
+        branch_name: { type: [string, 'null'] }
+        recorded_by: { type: [string, 'null'] }
+        type: { type: string }
+        type_label: { type: string }
+        payment_method: { type: [string, 'null'] }
+        amount: { $ref: '#/components/schemas/Money' }
+        is_credit: { type: boolean }
+        recorded_at: { type: string, format: date-time }
+        paid_on: { type: [string, 'null'], format: date }
+
+    LedgerTotals:
+      type: object
+      properties:
+        charges: { $ref: '#/components/schemas/Money' }
+        payments: { $ref: '#/components/schemas/Money' }
+        discounts: { $ref: '#/components/schemas/Money' }
+        clearings: { $ref: '#/components/schemas/Money' }
+        net: { $ref: '#/components/schemas/Money' }
+
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: integer }
+        action: { type: string }
+        action_label: { type: string }
+        occurred_at: { type: string, format: date-time }
+        user: { type: [string, 'null'] }
+        subscription_id: { type: integer }
+        subscriber: { type: string }
+        account_number: { type: string }
+        before: { type: [object, 'null'], additionalProperties: true }
+        after: { type: [object, 'null'], additionalProperties: true }
+        impact: { $ref: '#/components/schemas/Money' }
+        reason: { type: [string, 'null'] }
+
+    ReportSummary:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        scope_label: { type: string }
+        totals: { $ref: '#/components/schemas/LedgerTotals' }
+        comparison:
+          type: object
+          description: 'الفرق ونسبته عن الفترة السابقة لكل بند (يُحسب بالقروش)'
+          additionalProperties:
+            type: object
+            properties:
+              previous: { $ref: '#/components/schemas/Money' }
+              difference: { $ref: '#/components/schemas/Money' }
+              percent: { type: [string, 'null'] }
+        branches:
+          type: array
+          items:
+            type: object
+            properties:
+              branch: { $ref: '#/components/schemas/BranchRef' }
+              totals: { $ref: '#/components/schemas/LedgerTotals' }
+        can_export: { type: boolean, description: 'التصدير على الويب فقط' }
+
+    BranchPerformanceRow:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        rank: { type: [integer, 'null'] }
+        charges_total: { $ref: '#/components/schemas/Money' }
+        collected_total: { $ref: '#/components/schemas/Money' }
+        owed: { $ref: '#/components/schemas/Money' }
+        subscriptions: { type: integer }
+        active_subscriptions: { type: integer }
+        week_entries: { type: integer }
+        today_entries: { type: integer }
+        staff: { type: integer }
+
+    DisconnectionList:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        branch: { $ref: '#/components/schemas/BranchRef' }
+        status: { type: string }
+        items_count: { type: integer }
+        warned_count: { type: integer }
+        disconnected_count: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    DisconnectionItem:
+      type: object
+      properties:
+        id: { type: integer }
+        subscription_id: { type: integer }
+        full_name: { type: string }
+        account_number: { type: string }
+        meter_box_number: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        balance: { $ref: '#/components/schemas/Money' }
+        status: { type: string }
+        status_label: { type: string }
+        scheduled_on: { type: [string, 'null'], format: date }
+        warned_at: { type: [string, 'null'], format: date-time }
+        proposed_fee: { type: [string, 'null'] }

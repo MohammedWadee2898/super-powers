@@ -32,6 +32,9 @@ class RouteAuthenticationTest extends TestCase
         'POST api/mobile/login',
         'GET api/mobile/v1/brand',
         'POST api/mobile/v1/login',
+        'GET api/v2/app/version',
+        'GET api/v2/brand',
+        'POST api/v2/auth/login',
     ];
 
     /**
@@ -94,7 +97,7 @@ class RouteAuthenticationTest extends TestCase
 
     private function isMobile(Route $route): bool
     {
-        return str_starts_with($route->uri(), 'api/mobile/');
+        return str_starts_with($route->uri(), 'api/mobile/') || str_starts_with($route->uri(), 'api/v2/');
     }
 
     private function describe(Route $route): string
