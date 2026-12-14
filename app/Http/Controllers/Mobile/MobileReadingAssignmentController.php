@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Enums\PermissionKey;
 use App\Enums\ReadingAssignmentChannel;
 use App\Enums\ReadingAssignmentStatus;
+use App\Enums\ReadingSubmissionStatus;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SyncMobileReadingsRequest;
@@ -15,6 +16,7 @@ use App\Models\ReadingAssignment;
 use App\Models\ReadingCycle;
 use App\Models\ReadingDistribution;
 use App\Models\ReadingEntrySetting;
+use App\Models\ReadingSubmission;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Readings\FieldReadingSync;
@@ -24,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -79,8 +82,44 @@ class MobileReadingAssignmentController extends Controller
             'server_time' => now()->toIso8601String(),
             'business_date' => $today->toDateString(),
             'next_reading' => $branch === null ? null : $this->nextReading($reader, $branch, $distribution),
-            'assignments' => $assignments->map(fn (ReadingAssignment $assignment): ReadingAssignmentResource => new ReadingAssignmentResource($assignment, $today->toDateString()))->values(),
+            'assignments' => $this->resources($assignments, $today->toDateString()),
         ]);
+    }
+
+    /**
+     * Each assignment with its box's active subscriptions (and their last
+     * readings up to the cycle's week) and its readings held for review,
+     * loaded once per cycle rather than once per box.
+     *
+     * @param  Collection<int, ReadingAssignment>  $assignments
+     * @return Collection<int, ReadingAssignmentResource>
+     */
+    private function resources(Collection $assignments, string $today): Collection
+    {
+        $held = ReadingSubmission::query()->whereIn('reading_assignment_id', $assignments->modelKeys())
+            ->where('status', ReadingSubmissionStatus::NeedsReview)->latest('id')->get()->groupBy('reading_assignment_id');
+        $subscriptions = $assignments->groupBy(fn (ReadingAssignment $assignment): string => $assignment->reading_cycle_id.':'.$assignment->branch_id)
+            ->map(function (Collection $sameCycle): Collection {
+                $first = $sameCycle->first();
+                $weekStart = $first->cycle->week_start->toDateString();
+
+                return Subscription::query()
+                    ->where('branch_id', $first->branch_id)
+                    ->whereIn('meter_box_id', $sameCycle->pluck('meter_box_id')->unique()->values())
+                    ->where('status', SubscriptionStatus::Active)
+                    ->whereNull('archived_at')
+                    ->with(['meterReadings' => fn ($query) => $query->whereDate('week_start', '<=', $weekStart)->orderByDesc('week_start')->limit(4)])
+                    ->orderBy('account_number')
+                    ->get()
+                    ->groupBy('meter_box_id');
+            });
+
+        return $assignments->map(fn (ReadingAssignment $assignment): ReadingAssignmentResource => new ReadingAssignmentResource(
+            $assignment,
+            $today,
+            $subscriptions->get($assignment->reading_cycle_id.':'.$assignment->branch_id)?->get($assignment->meter_box_id) ?? collect(),
+            $held->get($assignment->id) ?? collect(),
+        ))->values();
     }
 
     /**
