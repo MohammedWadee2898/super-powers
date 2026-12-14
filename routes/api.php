@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V2\CashBoxController;
 use App\Http\Controllers\Api\V2\CollectionController;
 use App\Http\Controllers\Api\V2\MeController;
 use App\Http\Controllers\Api\V2\MessageController;
+use App\Http\Controllers\Api\V2\MeterReadingController;
 use App\Http\Controllers\Api\V2\ReadingController;
 use App\Http\Controllers\Api\V2\ReadingDistributionController;
 use App\Http\Controllers\Api\V2\SessionController;
@@ -91,6 +92,10 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 Route::post('/reading-assignments/sync', [MobileReadingAssignmentController::class, 'sync'])->middleware('throttle:v2-sync')->name('reading-assignments.sync');
                 Route::get('/readings', [ReadingController::class, 'index'])->middleware('throttle:v2-read')->name('readings.index');
                 Route::post('/readings', [ReadingController::class, 'store'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('readings.store');
+                Route::get('/meter-readings', [MeterReadingController::class, 'index'])->middleware('throttle:v2-read')->name('meter-readings.index');
+                Route::post('/meter-readings/approve', [MeterReadingController::class, 'approve'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('meter-readings.approve');
+                Route::get('/reading-cycles/{readingCycle}/submissions', [MeterReadingController::class, 'submissions'])->whereNumber('readingCycle')->middleware('throttle:v2-read')->name('reading-cycles.submissions');
+                Route::post('/reading-submissions/{readingSubmission}/review', [MeterReadingController::class, 'review'])->whereNumber('readingSubmission')->middleware(['throttle:v2-write', 'v2.idempotent'])->name('reading-submissions.review');
             });
 
             Route::middleware('v2.feature:reading_distribution')->group(function (): void {
