@@ -1,5 +1,13 @@
 <?php
 
+use App\Http\Controllers\LandingController;
+use App\Http\Controllers\MobileAppDownloadController;
+use App\Http\Controllers\Platform\AuditLogController;
+use App\Http\Controllers\Platform\CompanyController;
+use App\Http\Controllers\Platform\IdentityController;
+use App\Http\Controllers\Platform\PlanController;
+use App\Http\Controllers\Platform\PlatformSessionController;
+use App\Http\Controllers\Platform\SignupRequestController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -8,13 +16,65 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | Served only on the central domains (TENANCY_CENTRAL_DOMAINS), outside any
-| company, with the `central` middleware group. The company routes
-| (web.php, api.php) answer 404 there.
+| company, with the `central` middleware group: the landing page at / and
+| the platform panel under /panel (the `platform` guard). The company
+| routes (web.php, api.php) answer 404 there, and these answer 404 on a
+| company's address. The first central domain is the platform's main
+| address, whose routes are named; the others answer the same pages.
 |
 */
 
-foreach (config('tenancy.central_domains') as $domain) {
-    Route::domain($domain)->middleware('central')->group(function (): void {
-        //
+foreach (config('tenancy.central_domains') as $index => $domain) {
+    Route::domain($domain)->middleware('central')->name($index === 0 ? '' : "central-{$index}.")->group(function (): void {
+        Route::get('/', [LandingController::class, 'show'])->name('landing.show');
+        Route::post('/requests', [LandingController::class, 'store'])->name('landing.requests.store');
+        Route::get('/app/download', [MobileAppDownloadController::class, 'download'])->middleware('throttle:12,1')->name('landing.app.download');
+
+        Route::prefix('panel')->name('platform.')->group(function (): void {
+            Route::middleware('guest:platform')->group(function (): void {
+                Route::get('/login', [PlatformSessionController::class, 'create'])->name('login');
+                // Five wrong tries per email and address (PlatformLoginRequest), and no more than twenty tries a minute from one address.
+                Route::post('/login', [PlatformSessionController::class, 'store'])->middleware('throttle:20,1')->name('login.store');
+            });
+
+            Route::middleware('auth:platform')->group(function (): void {
+                Route::post('/logout', [PlatformSessionController::class, 'destroy'])->name('logout');
+
+                Route::get('/', [CompanyController::class, 'index'])->name('companies.index');
+                Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+
+                // Before the company's own page, which would take «create» for a company code.
+                Route::middleware('platform.area:companies')->group(function (): void {
+                    Route::get('/companies/create', [CompanyController::class, 'create'])->name('companies.create');
+                    Route::post('/companies', [CompanyController::class, 'store'])->name('companies.store');
+                    Route::get('/provisionings/{provisioning}', [CompanyController::class, 'provisioning'])->name('provisionings.show');
+                    Route::put('/companies/{tenant}/status', [CompanyController::class, 'updateStatus'])->name('companies.status');
+                });
+
+                Route::get('/companies/{tenant}', [CompanyController::class, 'show'])->name('companies.show');
+
+                Route::put('/companies/{tenant}/plan', [CompanyController::class, 'updatePlan'])->middleware('platform.area:billing')->name('companies.plan');
+
+                Route::middleware('platform.area:plans')->group(function (): void {
+                    Route::get('/plans/create', [PlanController::class, 'create'])->name('plans.create');
+                    Route::post('/plans', [PlanController::class, 'store'])->name('plans.store');
+                    Route::get('/plans/{plan}/edit', [PlanController::class, 'edit'])->name('plans.edit');
+                    Route::put('/plans/{plan}', [PlanController::class, 'update'])->name('plans.update');
+                    Route::delete('/plans/{plan}', [PlanController::class, 'destroy'])->name('plans.destroy');
+                });
+
+                Route::middleware('platform.area:requests')->group(function (): void {
+                    Route::get('/requests', [SignupRequestController::class, 'index'])->name('requests.index');
+                    Route::put('/requests/{signupRequest}', [SignupRequestController::class, 'update'])->name('requests.update');
+                });
+
+                Route::middleware('platform.area:identity')->group(function (): void {
+                    Route::get('/identity', [IdentityController::class, 'edit'])->name('identity.edit');
+                    Route::post('/identity', [IdentityController::class, 'update'])->name('identity.update');
+                });
+
+                Route::get('/audit', [AuditLogController::class, 'index'])->middleware('platform.area:audit')->name('audit.index');
+            });
+        });
     });
 }

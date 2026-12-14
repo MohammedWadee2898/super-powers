@@ -70,7 +70,7 @@ class MobileAppDownloadController extends Controller
     }
 
     /** @return array{version: string, size: int, sha256: string, download_url: string}|null */
-    private function release(): ?array
+    public function release(): ?array
     {
         $metadata = $this->directory().'/release.json';
         if (! is_file($metadata)) {

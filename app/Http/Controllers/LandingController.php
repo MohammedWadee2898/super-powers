@@ -3,41 +3,40 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreSignupRequest;
-use App\Support\Landing\PlaceholderPlans;
+use App\Models\Plan;
+use App\Models\SignupRequest;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The platform's public landing page and the subscription request sent from it.
+ * The platform's public landing page, on its central domains, and the
+ * subscription request sent from it.
  */
 class LandingController extends Controller
 {
-    /**
-     * The landing page, in the platform's identity, with the plans on offer.
-     */
-    public function show(): Response
-    {
-        $platform = json_decode((string) file_get_contents(resource_path('brand/platform.json')), true);
+    /** The most plans the landing page shows. */
+    public const MAX_PLANS = 4;
 
+    /**
+     * The landing page, in the platform's identity (shared as `platform`),
+     * with the plans the owner marked to show and the app's download.
+     */
+    public function show(MobileAppDownloadController $app): Response
+    {
         return Inertia::render('Landing/Index', [
-            'platform' => [...$platform['company'], 'logos' => $platform['logos']],
-            'plans' => PlaceholderPlans::all(),
+            'plans' => Plan::query()->where('show_on_landing', true)->ordered()->limit(self::MAX_PLANS)->get()->map->forLanding(),
             'whatsappNumber' => config('landing.whatsapp_number') ?: null,
+            'appDownloadUrl' => $app->release() === null ? null : route('landing.app.download'),
         ]);
     }
 
     /**
-     * Receive a company's request to join.
-     *
-     * Seam: a later phase stores the request in `signup_requests` and notifies
-     * the platform dashboard (SYSTEM-DESIGN.md, section 12). Until then it is
-     * only written to the log.
+     * Keep a company's request to join for the panel's inbox.
      */
     public function store(StoreSignupRequest $request): RedirectResponse
     {
-        Log::info('Landing subscription request received.', $request->validated());
+        SignupRequest::query()->create([...$request->validated(), 'plan_id' => $request->validated('plan'), 'ip_address' => $request->ip()]);
 
         Inertia::flash('signupRequestSent', true);
 

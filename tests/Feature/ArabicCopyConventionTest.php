@@ -22,8 +22,6 @@ class ArabicCopyConventionTest extends TestCase
         'Support/Messaging/MessageComposer.php',
         'Support/Disconnections/DisconnectionItemPage.php',
         'Support/Readings/ReadingPrintData.php',
-        // Stand-ins for the plans the owner writes, until the platform's plans table replaces them.
-        'Support/Landing/PlaceholderPlans.php',
     ];
 
     public function test_models_and_support_classes_word_their_copy_through_lang_files(): void

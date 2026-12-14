@@ -4,6 +4,7 @@ use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBranchDomainAccess;
 use App\Http\Middleware\EnsureFinancialAuditorAccess;
+use App\Http\Middleware\EnsurePlatformArea;
 use App\Http\Middleware\EnsureSupportedMobileApp;
 use App\Http\Middleware\EnsureUserDeviceAccess;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -33,7 +34,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'mobile.auth' => AuthenticateMobileToken::class,
             'mobile.supported' => EnsureSupportedMobileApp::class,
+            'platform.area' => EnsurePlatformArea::class,
         ]);
+        // The platform panel has its own sign-in, apart from the company's.
+        $middleware->redirectGuestsTo(fn (Request $request): string => $request->routeIs('platform.*', 'central-*') ? route('platform.login') : route('login'));
+        $middleware->redirectUsersTo(fn (Request $request): string => $request->routeIs('platform.*', 'central-*') ? route('platform.companies.index') : route('dashboard'));
         // Every response, the API's and the error pages' too, carries the security headers.
         $middleware->append(SecurityHeaders::class);
         $middleware->prepend(ResolveBranchDomain::class);
