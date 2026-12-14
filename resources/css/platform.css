@@ -184,7 +184,8 @@
 }
 
 /* A field fills its column. */
-.sp-panel .sp-field > :is(input:not(.sr-only), textarea, .gl-choice) {
+.sp-panel .sp-field > :is(input:not(.sr-only), textarea, .gl-choice),
+.sp-panel .sp-field .gl-choice-trigger {
     width: 100%;
 }
 
@@ -251,6 +252,11 @@
     /* Positioned, so the screen-reader labels in its header scroll with it instead of widening the page. */
     position: relative;
     overflow-x: auto;
+}
+
+/* A track of choices wider than a phone starts at its first choice, so the overflow scrolls instead of being cut at both ends. */
+.sp-panel .sp-seg-scroll {
+    justify-content: flex-start;
 }
 
 /* Long cells (a plan's features, a request's note) wrap, so a table fits its card on a desktop. */

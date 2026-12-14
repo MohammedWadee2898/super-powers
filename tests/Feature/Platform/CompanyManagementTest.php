@@ -184,7 +184,7 @@ class CompanyManagementTest extends TestCase
             ? sys_get_temp_dir().'/sp-panel-'.Str::lower(Str::random(6)).'-'
             : DB::connection(config('tenancy.database.central_connection'))->getDatabaseName().'_'.Str::lower(Str::random(6)).'_';
         config(['tenancy.database.prefix' => $prefix]);
-        $this->beforeApplicationDestroyed(fn () => File::delete(File::glob(sys_get_temp_dir().'/sp-panel-*')));
+        $this->beforeApplicationDestroyed(fn () => File::delete(File::glob($prefix.'*')));
     }
 
     private function dropAfterwards(Tenant $tenant): Tenant

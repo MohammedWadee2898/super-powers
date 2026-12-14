@@ -22,7 +22,7 @@ class SignupRequestController extends Controller
         $status = SignupRequestStatus::tryFrom((string) $request->query('status')) ?? SignupRequestStatus::New;
 
         return Inertia::render('Platform/Requests/Index', [
-            'status' => $status->value,
+            'filter' => $status->value,
             'statuses' => SignupRequestStatus::options(),
             'counts' => SignupRequest::query()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
             'requests' => SignupRequest::query()->with('plan:id,name')->where('status', $status)->latest('id')->paginate(25)->withQueryString()

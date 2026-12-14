@@ -27,7 +27,7 @@ class SignupRequestInboxTest extends TestCase
         $this->get($this->panel('/requests'))->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Platform/Requests/Index')
             ->where('newRequests', 1)
-            ->where('status', 'new')
+            ->where('filter', 'new')
             ->where('counts', ['contacted' => 1, 'new' => 1])
             ->has('requests.data', 1)
             ->where('requests.data.0.id', $new->id));

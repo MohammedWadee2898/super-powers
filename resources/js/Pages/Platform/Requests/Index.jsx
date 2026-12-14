@@ -7,7 +7,7 @@ import { AddKey, ChoiceSelect, ListBody, ListCell, ListColumn, ListHeader, ListR
  * The requests sent from the landing page, by status (new first). Each is
  * moved on as it is handled, or made into a company with the form filled from it.
  */
-export default function RequestsIndex({ status, statuses, counts, requests }) {
+export default function RequestsIndex({ filter, statuses, counts, requests }) {
     const { admin } = usePage().props;
 
     function setStatus(request, next) {
@@ -18,10 +18,10 @@ export default function RequestsIndex({ status, statuses, counts, requests }) {
         <PlatformLayout title="طلبات الاشتراك" description="ما يصل من نموذج صفحة الهبوط.">
             <SegmentedChoice
                 label="حالة الطلبات"
-                value={status}
+                value={filter}
                 onChange={(value) => router.get('/panel/requests', { status: value }, { preserveScroll: true })}
                 options={statuses.map((option) => ({ value: option.value, label: `${option.label} (${counts[option.value] ?? 0})` }))}
-                className="mb-4"
+                className="sp-seg-scroll mb-4"
             />
             <div className="sp-card sp-table-wrap">
                 <ListTable aria-label="طلبات الاشتراك">
