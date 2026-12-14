@@ -16,7 +16,6 @@ enum PlanFeature: string
     case MobileApp = 'mobile_app';
     case Messages = 'messages';
     case AdvancedReports = 'advanced_reports';
-    case Brand = 'brand';
     case CustomDomains = 'custom_domains';
 
     public function label(): string
@@ -25,7 +24,6 @@ enum PlanFeature: string
             self::MobileApp => 'Plan feature: mobile app',
             self::Messages => 'Plan feature: messages',
             self::AdvancedReports => 'Plan feature: advanced reports',
-            self::Brand => 'Plan feature: brand',
             self::CustomDomains => 'Plan feature: custom domains',
         };
     }
@@ -41,7 +39,7 @@ enum PlanFeature: string
             self::Messages => [PermissionKey::ViewMessages, PermissionKey::SendMessages],
             self::AdvancedReports => [PermissionKey::ViewBranchPerformance, PermissionKey::ViewDebtAging, PermissionKey::ViewTransactionAudit],
             self::CustomDomains => [PermissionKey::ManageBranchDomains],
-            self::MobileApp, self::Brand => [],
+            self::MobileApp => [],
         };
     }
 
