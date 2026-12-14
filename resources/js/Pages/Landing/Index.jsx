@@ -1,5 +1,6 @@
 import '../../../css/landing.css';
 import { useEffect, useState } from 'react';
+import { I18nProvider } from '@heroui/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import FaqSection from '@/Components/Landing/FaqSection';
 import FeaturesSection from '@/Components/Landing/FeaturesSection';
@@ -44,26 +45,29 @@ export default function LandingIndex({ platform, plans = [], whatsappNumber = nu
     }
 
     return (
-        <div id="top" className="sp-landing" lang={language} dir={copy.dir}>
-            <Head title={`${platform.nameEnglish} — ${language === 'ar' ? platform.tagline : copy.hero.eyebrow}`} />
-            <LandingHeader
-                copy={copy}
-                platform={platform}
-                dark={dark}
-                onToggleTheme={() => changePreference(dark ? 'light' : 'dark')}
-                onToggleLanguage={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
-            />
-            <main>
-                <Hero copy={copy.hero} />
-                <ProblemSection copy={copy.problem} />
-                <FeaturesSection copy={copy.features} />
-                <ScreensSection copy={copy.screens} />
-                <PricingSection copy={copy.pricing} plans={plans} onChoosePlan={choosePlan} />
-                <FaqSection copy={copy.faq} />
-                <RequestSection copy={copy.contact} form={form} plans={plans} whatsappNumber={whatsappNumber} sent={Boolean(flash?.signupRequestSent)} />
-            </main>
-            <LandingFooter copy={copy} platform={platform} />
-        </div>
+        // HeroUI's parts take their direction and keys from the locale, so they follow the chosen language too.
+        <I18nProvider locale={language === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-US'}>
+            <div id="top" className="sp-landing" lang={language} dir={copy.dir}>
+                <Head title={`${platform.nameEnglish} — ${language === 'ar' ? platform.tagline : copy.hero.eyebrow}`} />
+                <LandingHeader
+                    copy={copy}
+                    platform={platform}
+                    dark={dark}
+                    onToggleTheme={() => changePreference(dark ? 'light' : 'dark')}
+                    onToggleLanguage={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
+                />
+                <main>
+                    <Hero copy={copy.hero} />
+                    <ProblemSection copy={copy.problem} />
+                    <FeaturesSection copy={copy.features} />
+                    <ScreensSection copy={copy.screens} />
+                    <PricingSection copy={copy.pricing} plans={plans} onChoosePlan={choosePlan} />
+                    <FaqSection copy={copy.faq} />
+                    <RequestSection copy={copy.contact} form={form} plans={plans} whatsappNumber={whatsappNumber} sent={Boolean(flash?.signupRequestSent)} />
+                </main>
+                <LandingFooter copy={copy} platform={platform} />
+            </div>
+        </I18nProvider>
     );
 }
 

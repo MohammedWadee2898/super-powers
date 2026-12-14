@@ -16,4 +16,4 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/landing', [LandingController::class, 'show'])->name('landing.show');
-Route::post('/landing/requests', [LandingController::class, 'store'])->middleware('throttle:10,10')->name('landing.requests.store');
+Route::post('/landing/requests', [LandingController::class, 'store'])->name('landing.requests.store');

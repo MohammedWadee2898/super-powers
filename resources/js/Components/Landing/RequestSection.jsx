@@ -54,13 +54,22 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
                     </ol>
                 </div>
 
-                <form onSubmit={submit} className="sp-card sp-request" aria-labelledby="contact-title">
+                <form onSubmit={submit} data-errors-inline className="sp-card sp-request" aria-labelledby="contact-title">
                     {sent && (
                         <Alert status="success" className="sp-request-sent">
                             <Alert.Indicator />
                             <Alert.Content>
                                 <Alert.Title>{copy.sentTitle}</Alert.Title>
                                 <Alert.Description>{copy.sentText}</Alert.Description>
+                            </Alert.Content>
+                        </Alert>
+                    )}
+
+                    {form.errors.form && (
+                        <Alert status="danger" className="sp-request-sent">
+                            <Alert.Indicator />
+                            <Alert.Content>
+                                <Alert.Description>{form.errors.form}</Alert.Description>
                             </Alert.Content>
                         </Alert>
                     )}
@@ -72,7 +81,7 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
                         <Field form={form} name="subscriber_count" label={fields.subscribers} dir="ltr" inputMode="numeric" pattern="[0-9]*" maxLength={7} />
                         <div className="sp-field sp-field-wide">
                             <label htmlFor="sp-plan" className="sp-label">{fields.plan}</label>
-                            <ChoiceSelect id="sp-plan" name="plan" value={form.data.plan} onChange={(event) => form.setData('plan', event.target.value)} className="sp-select">
+                            <ChoiceSelect id="sp-plan" name="plan" aria-label={fields.plan} value={form.data.plan} onChange={(event) => form.setData('plan', event.target.value)} className="sp-select">
                                 <option value="">{fields.planNone}</option>
                                 {plans.map((plan) => (
                                     <option key={plan.id} value={plan.id}>{plan.name}</option>

@@ -78,14 +78,18 @@ class LandingPageTest extends TestCase
             ]);
     }
 
-    public function test_requests_from_one_visitor_are_rate_limited(): void
+    public function test_requests_from_one_visitor_are_limited_and_the_visitor_stays_on_the_page(): void
     {
         Log::spy();
 
         for ($attempt = 0; $attempt < 10; $attempt++) {
-            $this->post('/landing/requests', self::VALID_REQUEST)->assertRedirect('/landing');
+            $this->post('/landing/requests', self::VALID_REQUEST)->assertSessionHasNoErrors();
         }
 
-        $this->post('/landing/requests', self::VALID_REQUEST)->assertTooManyRequests();
+        $this->from('/landing')->post('/landing/requests', self::VALID_REQUEST)
+            ->assertRedirect('/landing')
+            ->assertSessionHasErrors(['form' => 'أُرسلت طلبات كثيرة من هذا الجهاز. حاول بعد 10 دقيقة، أو تواصل عبر واتساب.']);
+
+        Log::shouldHaveReceived('info')->times(10);
     }
 }
