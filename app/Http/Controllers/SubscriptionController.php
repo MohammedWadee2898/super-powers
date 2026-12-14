@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PlanLimit;
 use App\Enums\SubscriptionStatus;
 use App\Http\Requests\StoreSubscriptionRequest;
 use App\Http\Requests\UpdateSubscriptionRequest;
@@ -14,6 +15,7 @@ use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchScope;
 use App\Support\Ledger\StatementBuilder;
 use App\Support\Navigation\DashboardReturn;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Queries\SubscriptionListQuery;
 use App\Support\Readings\ReadingWeeks;
@@ -106,8 +108,9 @@ class SubscriptionController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreSubscriptionRequest $request): RedirectResponse
+    public function store(StoreSubscriptionRequest $request, PlanFeatures $plan): RedirectResponse
     {
+        $plan->ensureCanAdd(PlanLimit::Subscriptions);
         $actor = auth()->user();
         $data = $request->safe()->except(['charge_subscription_fee', 'source_subscription_id']);
         $chargeSubscriptionFee = $request->boolean('charge_subscription_fee');

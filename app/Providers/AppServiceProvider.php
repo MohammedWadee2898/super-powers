@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\PlanFeature;
 use App\Models\CashBox;
 use App\Models\CashBoxPayment;
 use App\Models\DisconnectionListItem;
@@ -19,6 +20,7 @@ use App\Support\Messaging\LogSmsGateway;
 use App\Support\Messaging\SmsGateway;
 use App\Support\Messaging\SmsGatewayFactory;
 use App\Support\OperationsAlert;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\ReportCache;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +44,9 @@ class AppServiceProvider extends ServiceProvider
 
         // The company's identity is read once per request: every page, its head and its printouts show it.
         $this->app->scoped(Brand::class);
+
+        // The company's plan is read once per request or job, and again in each company a process enters.
+        $this->app->scoped(PlanFeatures::class);
 
         // SMS go out through the provider set up in the dashboard while it is on, else the gateway named in
         // services.sms.driver; until one is set up they're only logged. The server's account is the adopted install's
@@ -109,7 +114,8 @@ class AppServiceProvider extends ServiceProvider
         }
         Password::defaults(fn (): Password => Password::min(8));
 
-        // The company's identity and look: the Super Admin's, unless the server keeps it (powercollect.brand_editor_enabled).
-        Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin() && config('powercollect.brand_editor_enabled'));
+        // The company's identity and look: the Super Admin's, unless the server keeps it (powercollect.brand_editor_enabled)
+        // or the company's plan leaves it out.
+        Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin() && config('powercollect.brand_editor_enabled') && app(PlanFeatures::class)->allows(PlanFeature::Brand));
     }
 }

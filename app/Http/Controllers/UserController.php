@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PlanLimit;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
@@ -12,6 +13,7 @@ use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchDomainContext;
 use App\Support\Branches\BranchFormOptions;
 use App\Support\Navigation\DashboardReturn;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\RecordDeletion;
 use App\Support\UserDeviceAccess;
@@ -77,8 +79,9 @@ class UserController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreUserRequest $request): RedirectResponse
+    public function store(StoreUserRequest $request, PlanFeatures $plan): RedirectResponse
     {
+        $plan->ensureCanAdd(PlanLimit::Users);
         $actor = auth()->user();
         $data = $request->validated();
         $companyWide = $actor->isSuperAdmin() && $request->boolean('company_wide');

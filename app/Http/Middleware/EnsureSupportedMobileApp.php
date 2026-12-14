@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\PlanFeature;
+use App\Support\Platform\PlanFeatures;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,11 +22,17 @@ class EnsureSupportedMobileApp
      * with a 426 that says to update and where to download the app, so an
      * old app is never sent replies it no longer understands. Signing out
      * stays open to any build. With no minimum set, every build is served.
+     * A company whose plan leaves the app out is refused first.
      *
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
+        // The field app is a feature of the company's plan; signing out stays open.
+        if (! $request->routeIs('mobile.logout', 'mobile.v1.logout') && ! app(PlanFeatures::class)->allows(PlanFeature::MobileApp)) {
+            return response()->json(['message' => 'تطبيق الهاتف غير متاح في خطة شركتك. تواصل مع إدارة الشركة.'], Response::HTTP_FORBIDDEN);
+        }
+
         $minimumBuild = (int) config('powercollect.mobile_app_min_build');
 
         if ($minimumBuild > 0 && ! $request->routeIs('mobile.logout', 'mobile.v1.logout') && $this->build($request) < $minimumBuild) {

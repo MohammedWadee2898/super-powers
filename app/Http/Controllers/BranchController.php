@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionKey;
+use App\Enums\PlanLimit;
 use App\Http\Requests\StoreBranchRequest;
 use App\Http\Requests\UpdateBranchRequest;
 use App\Models\Area;
@@ -12,6 +13,7 @@ use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchDomainContext;
 use App\Support\Branches\BranchFormOptions;
 use App\Support\Navigation\DashboardReturn;
+use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\RecordDeletion;
 use Illuminate\Http\RedirectResponse;
@@ -68,8 +70,9 @@ class BranchController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreBranchRequest $request): RedirectResponse
+    public function store(StoreBranchRequest $request, PlanFeatures $plan): RedirectResponse
     {
+        $plan->ensureCanAdd(PlanLimit::Branches);
         $branch = Branch::create($request->validated());
         $request->user()->notify(new ActionCompleted('branch-created', $branch->name));
 
