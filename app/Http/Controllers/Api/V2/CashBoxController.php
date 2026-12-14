@@ -113,7 +113,7 @@ class CashBoxController extends Controller
     {
         $actions->run($request->user(), $action, $branch, $request->validated('record'), $request->validated());
 
-        return response()->json(['status' => 'saved']);
+        return response()->json(['status' => 'saved', 'message' => 'تم حفظ الإجراء بنجاح.']);
     }
 
     /**
@@ -127,7 +127,7 @@ class CashBoxController extends Controller
         $own = CashBox::query()->where('branch_id', $actor->workBranchId())->where('user_id', $actor->id)->findOrFail($box);
         $actions->run($actor, 'confirm', $own->branch_id, $own->id, []);
 
-        return response()->json(['status' => 'saved']);
+        return response()->json(['status' => 'saved', 'message' => 'تم حفظ الإجراء بنجاح.']);
     }
 
     /**
@@ -142,14 +142,14 @@ class CashBoxController extends Controller
             $receiving->collectorReply(CashBoxPresenter::waitingAuditNotes($actor)->findOrFail($note), $actor, $body);
         });
 
-        return response()->json(['status' => 'saved']);
+        return response()->json(['status' => 'saved', 'message' => 'تم إرسال ردك على ملاحظة التدقيق.']);
     }
 
     public function audit(ApproveCashBoxAuditRequest $request, BankTransferAuditing $auditing, CashBox $cashBox): JsonResponse
     {
         $auditing->complete($cashBox, $request->user());
 
-        return response()->json(['status' => 'saved']);
+        return response()->json(['status' => 'saved', 'message' => 'تم اعتماد الصندوق وتثبيت نتيجة تدقيقه.']);
     }
 
     public function periodAudit(StorePeriodAuditRequest $request, BankTransferAuditing $auditing): JsonResponse
@@ -157,7 +157,7 @@ class CashBoxController extends Controller
         $data = $request->validated();
         $auditing->completePeriod((int) $data['branch_id'], $data['week'], $request->user(), array_map(intval(...), $data['box_ids']), $data['snapshot']);
 
-        return response()->json(['status' => 'saved']);
+        return response()->json(['status' => 'saved', 'message' => 'تم اعتماد جميع صناديق الفترة وتثبيت فروق التدقيق.']);
     }
 
     /**

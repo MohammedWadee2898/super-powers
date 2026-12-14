@@ -28,7 +28,7 @@ class StatementResource extends JsonResource
                 'id' => $subscription['id'],
                 'full_name' => $subscription['fullName'],
                 'account_number' => $subscription['accountNumber'],
-                'subscriber_number' => $subscription['subscriberNumber'],
+                'subscriber_number' => $subscription['subscriberNumber'] === null ? null : (string) $subscription['subscriberNumber'],
                 'phone' => $subscription['phone'],
                 'branch_name' => $subscription['branchName'],
                 'tariff_category_label' => $subscription['tariffCategoryLabel'],

@@ -1003,5 +1003,19 @@
     "Financial transactions": "الحركات المالية",
     "Send a message": "إرسال رسالة",
     "Message history": "سجل الرسائل",
-    "My cash boxes": "صناديقي"
+    "My cash boxes": "صناديقي",
+    "Account statement": "كشف الحساب",
+    "Receipt": "الوصل",
+    "Approve readings": "اعتماد القراءات",
+    "Readings to review": "قراءات تحتاج مراجعة",
+    "Branch cash boxes": "صناديق الفرع",
+    "Confirm my boxes": "تأكيد صناديقي",
+    "Audit approvals": "موافقات التدقيق",
+    "Transaction audit": "سجل تدقيق الحركات",
+    "Financial log": "السجل المالي",
+    "Debt aging": "أعمار الديون",
+    "Financial report": "التقرير المالي",
+    "Branch performance": "أداء الفروع",
+    "My collection summary": "ملخص تحصيلي",
+    "Disconnections": "قوائم القطع"
 }

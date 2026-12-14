@@ -690,12 +690,12 @@ paths:
       operationId: listMeterReadingsForApproval
       summary: قراءات الأسبوع مع حالتها (لاعتمادها) — 5ب
       description: |
-        يُبنى من `App\Support\Readings\MeterReadingPage` (نفس صفحة الويب `MeterReadings/Index`) لكن
-        بصفوف `MeterReadingRow` بدل props العرض. يتطلب استخراج بناء الصفوف من `index()` (GAPS G4).
+        استعلام ورقة الويب نفسه (`ReadingSheetQuery`): المشتركون ضمن فرع المستخدم وقراءة كل منهم للأسبوع.
+        `id` هو المشترك و`reading_id` قراءة الأسبوع (null إن لم تُدخل). `recorded_by`/`approved_by` لمن يرى سجل التدقيق فقط.
       x-source:
         web: MeterReadingController@index
-        form_request: ListMeterReadingsRequest (MeterReadingPolicy::viewAny)
-        support: App\Support\Readings\MeterReadingPage، ReadingSheetQuery
+        form_request: Api\V2\ListMeterReadingsRequest (MeterReadingPolicy::viewAny)
+        support: App\Support\Queries\ReadingSheetQuery، MeterReadingPage::statusSummary
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
@@ -707,7 +707,11 @@ paths:
           schema: { type: string, enum: [all, pending, approved, missing, unusual], default: pending }
         - name: subscription_status
           in: query
-          schema: { type: string, enum: [all, active, suspended, disconnected] }
+          schema: { type: string, enum: [all, active, suspended, disconnected], default: active }
+        - name: branch
+          in: query
+          description: للمدير العام فقط
+          schema: { type: integer }
         - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -720,11 +724,14 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [week_start, summary, abilities]
                     properties:
                       week_start: { type: string, format: date }
                       summary:
                         type: object
+                        required: [total, pending, approved, missing, unusual]
                         properties:
+                          total: { type: integer }
                           pending: { type: integer }
                           approved: { type: integer }
                           missing: { type: integer }
@@ -738,16 +745,20 @@ paths:
                         items: { $ref: '#/components/schemas/MeterReadingRow' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /meter-readings/approve:
     post:
       tags: [readings]
       operationId: approveMeterReadings
-      summary: اعتماد قراءات (محددة أو كل الأسبوع)
-      description: 'القراءات غير المعتادة تحتاج `confirm_unusual: true` وإلا 422 على `confirm_unusual`.'
+      summary: اعتماد قراءات (محددة أو كل الأسبوع) — 5ب
+      description: |
+        `App\Support\Readings\ApproveMeterReadings` (نفسه على الويب). القراءة غير المعتادة تُعتمد فقط إن اختيرت بنفسها مع
+        `confirm_unusual: true`، ولا تُعتمد أبداً ضمن `all`؛ تُعدّ في `held_back`. لا شيء اعتُمد ← 422 على `reading_ids`.
+        مع `all` تُطبَّق نفس فلاتر `GET /meter-readings` (`search`، `subscription_status`، `branch`).
       x-source:
         web: MeterReadingController@approve
-        form_request: ApproveMeterReadingsRequest (MeterReadingPolicy::approveAny)
+        form_request: Api\V2\ApproveMeterReadingsRequest (ApproveMeterReadingsRequest، MeterReadingPolicy::approveAny)
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
@@ -764,15 +775,22 @@ paths:
                 week: { type: string, format: date, description: 'إلزامي إذا all=true' }
                 reading_ids: { type: array, maxItems: 500, items: { type: integer }, uniqueItems: true, description: 'إلزامي إذا all=false' }
                 confirm_unusual: { type: boolean }
+                search: { type: [string, 'null'], maxLength: 100 }
+                subscription_status: { type: string, enum: [all, active, suspended, disconnected] }
+                branch: { type: integer }
       responses:
         '200':
           description: تم
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
           content:
             application/json:
               schema:
                 type: object
+                required: [approved, held_back]
                 properties:
                   approved: { type: integer }
+                  held_back: { type: integer, description: 'غير معتادة لم تُعتمد لأنها لم تُؤكَّد' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/OperationConflict' }
@@ -783,17 +801,17 @@ paths:
     get:
       tags: [readings]
       operationId: listReadingSubmissions
-      summary: القراءات الميدانية التي تحتاج مراجعة — 5ب
+      summary: القراءات الميدانية لدورة (المحجوزة للمراجعة افتراضياً) — 5ب
       x-source:
         web: ReadingSubmissionController@index
-        authorize: ReadingCyclePolicy::view؛ canReview = ReadingCyclePolicy::review
+        authorize: ReadingCyclePolicy::view؛ can_review = ReadingCyclePolicy::review
       parameters:
         - $ref: '#/components/parameters/Cycle'
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
         - name: status
           in: query
-          schema: { type: string, enum: [needs_review, accepted, rejected], default: needs_review }
+          schema: { type: string, enum: [needs_review, accepted, rejected, all], default: needs_review }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
       responses:
@@ -805,6 +823,7 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [can_review]
                     properties:
                       can_review: { type: boolean }
                       data:
@@ -813,12 +832,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /reading-submissions/{submission}/review:
     post:
       tags: [readings]
       operationId: reviewReadingSubmission
-      summary: قبول أو رفض قراءة ميدانية
+      summary: قبول أو رفض قراءة ميدانية — 5ب
+      description: '`App\Support\Readings\ReviewReadingSubmission` (نفسه على الويب). ما لا يمكن حفظه أو سبقت مراجعته ← 422 على `decision`.'
       x-source:
         web: ReadingSubmissionController@review
         form_request: ReviewReadingSubmissionRequest (ReadingCyclePolicy::review)
@@ -843,6 +864,8 @@ paths:
       responses:
         '200':
           description: تم
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReadingSubmission' }
@@ -959,14 +982,14 @@ paths:
     get:
       tags: [statement]
       operationId: getSubscriptionStatement
-      summary: كشف الحساب الكامل (خيار «أ» على الويب) — 5ب
+      summary: كشف الحساب الكامل — 5ب
       description: |
-        من `App\Support\Ledger\StatementBuilder::subscriptionStatement` نفسه. يحتاج Resource يفصل البيانات
-        عن العرض: الويب يرسل اليوم نصوصاً منسّقة وروابط `route()` للويب و`actionEffects` (GAPS G5).
+        من `StatementBuilder::subscriptionStatement` نفسه عبر `StatementResource`: البيانات فقط، دون روابط الويب ونماذجه
+        وقوائم التصحيح (GAPS G5). مشترك خارج فروع المستخدم ← 404.
       x-source:
         web: SubscriptionStatementController@show
         authorize: SubscriptionPolicy::view
-        support: App\Support\Ledger\StatementBuilder
+        support: App\Support\Ledger\StatementBuilder، App\Http\Resources\Api\V2\StatementResource
       parameters:
         - $ref: '#/components/parameters/Subscription'
         - $ref: '#/components/parameters/AppBuild'
@@ -986,9 +1009,10 @@ paths:
       tags: [collections]
       operationId: updateSubscriptionPhone
       summary: تعديل رقم جوال المشترك — 5ب
+      description: 'يتغير الرقم الذي تعرضه القائمة: رقم الاشتراك إن وُجد وإلا الرقم الشخصي (`App\Support\Subscriptions\SubscriptionPhone`، نفسه على الويب).'
       x-source:
         web: SubscriptionPhoneController@update
-        form_request: UpdateSubscriptionPhoneRequest (SubscriptionPolicy::update)
+        form_request: Api\V2\UpdateSubscriptionPhoneRequest (UpdateSubscriptionPhoneRequest، SubscriptionPolicy::update)
       parameters:
         - $ref: '#/components/parameters/Subscription'
         - $ref: '#/components/parameters/AppBuild'
@@ -1004,17 +1028,20 @@ paths:
                 operation_id: { $ref: '#/components/schemas/OperationId' }
                 phone:
                   type: string
-                  pattern: '^05[69][0-9]{7}$'
-                  description: 'الأرقام العربية تُحوَّل في الخادم كما يفعل الطلب اليوم'
+                  description: 'بعد إزالة المسافات والشرطات وتحويل الأرقام العربية: ^05[69][0-9]{7}$'
       responses:
         '200':
           description: تم
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
           content:
             application/json:
               schema:
                 type: object
+                required: [id, phone]
                 properties:
-                  phone: { type: string }
+                  id: { type: integer }
+                  phone: { type: [string, 'null'] }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1070,11 +1097,11 @@ paths:
     get:
       tags: [statement]
       operationId: getPaymentReceipt
-      summary: بيانات الوصل للعرض والمشاركة — 5ب
-      description: نفس بيانات `Subscriptions/PaymentReceipt` بلا قالب الطباعة؛ التطبيق يرسم الوصل ويشاركه صورةً/PDF.
+      summary: بيانات وصل دفعة أو مقاصة للعرض والمشاركة — 5ب
+      description: نفس بيانات `Subscriptions/PaymentReceipt` بلا قالب الطباعة؛ التطبيق يرسم الوصل ويشاركه. حركة ليست دفعة أو مقاصة، أو لمشترك آخر ← 404.
       x-source:
         web: SubscriptionPaymentController@receipt
-        authorize: فحص داخل المتحكم (view أو recordPayment، والمدقق ضمن فروعه) — يُنقل إلى Policy (GAPS G6)
+        authorize: SubscriptionPolicy::viewReceipt (نُقل من المتحكم، GAPS G6)
       parameters:
         - $ref: '#/components/parameters/Subscription'
         - name: transaction
@@ -1311,10 +1338,11 @@ paths:
     get:
       tags: [collections]
       operationId: getCollectorSummary
-      summary: ملخص التحصيل للمحصّل (اليوم والأيام الأخيرة والصندوق الحالي) — 5ب
+      summary: ملخص التحصيل للمحصّل (اليوم والأيام السبعة الأخيرة وصناديقه المفتوحة) — 5ب
       x-source:
         web: PaymentController@summary
-        authorize: SubscriptionPolicy::viewOwnCashBoxes
+        authorize: SubscriptionPolicy::viewOwnCashBoxes، في فرع عمل
+        support: App\Support\Ledger\PaymentPage
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
@@ -1325,11 +1353,50 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [today, recent_days, started, current_boxes, needs_action, pending_count]
                 properties:
-                  today: { $ref: '#/components/schemas/DayTotals' }
-                  recent_days: { type: array, items: { $ref: '#/components/schemas/DayTotals' } }
-                  current_box: { $ref: '#/components/schemas/CashBox' }
-                  needs_action: { type: integer }
+                  today:
+                    type: object
+                    properties:
+                      date: { type: string, format: date }
+                      count: { type: integer }
+                      total: { $ref: '#/components/schemas/Money' }
+                      cash: { $ref: '#/components/schemas/Money' }
+                      transfers: { $ref: '#/components/schemas/Money' }
+                      payments:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            subscription_id: { type: integer }
+                            full_name: { type: string }
+                            amount: { type: string }
+                            method_label: { type: [string, 'null'] }
+                            bank_name: { type: [string, 'null'] }
+                            voucher_number: { type: [string, 'null'] }
+                            time: { type: string }
+                  recent_days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        cash: { $ref: '#/components/schemas/Money' }
+                        transfers: { $ref: '#/components/schemas/Money' }
+                  started: { type: boolean, description: 'هل بدأ الفرع العمل بالصناديق' }
+                  current_boxes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        number: { type: string }
+                        type: { type: string, enum: [cash, bank_transfer, clearing] }
+                        totals: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+                        payment_count: { type: [integer, 'null'] }
+                  needs_action: { type: integer, description: 'صناديق تنتظر تأكيد المحصّل' }
+                  pending_count: { type: integer, description: 'ما ينتظر المحصّل: صناديق للتأكيد وملاحظات تدقيق' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1492,12 +1559,12 @@ paths:
     post:
       tags: [cash-boxes]
       operationId: confirmMyCashBox
-      summary: المحصّل يؤكد صندوقه — 5ب
+      summary: المحصّل يؤكد صندوقه بعد أن يستلمه الفرع — 5ب
+      description: 'صندوق ليس للمستخدم في فرعه ← 404؛ صندوق لا ينتظر التأكيد ← 422 على `action`.'
       x-source:
-        v1: MobileCashBoxController@action (action=confirm)
         web: BranchClosingController@action (confirm)
         authorize: SubscriptionPolicy::viewOwnCashBoxes + ملكية الصندوق
-        support: App\Support\Closing\CashBoxReceiving::confirmBox
+        support: App\Support\Closing\BranchClosingActions، CashBoxReceiving::confirmBox
       parameters:
         - $ref: '#/components/parameters/Box'
         - $ref: '#/components/parameters/AppBuild'
@@ -1517,18 +1584,19 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
 
   /audit-notes/{note}/reply:
     post:
       tags: [cash-boxes]
       operationId: replyToAuditNote
-      summary: رد المحصّل على ملاحظة تدقيق — 5ب
+      summary: رد المحصّل على ملاحظة تدقيق تنتظره — 5ب
+      description: 'ملاحظة لا تنتظر رد المستخدم في فرعه ← 404.'
       x-source:
-        v1: MobileCashBoxController@reply
         web: CashBoxController@replyToAuditNote
-        form_request: ReplyToAuditNoteRequest (viewOwnCashBoxes) — بدل ReplyToMobileAuditNoteRequest الذي authorize() فيه true
-        support: App\Support\Closing\CashBoxReceiving::collectorReply
+        form_request: ReplyToAuditNoteRequest (viewOwnCashBoxes)
+        support: CashBoxPresenter::waitingAuditNotes، CashBoxReceiving::collectorReply
       parameters:
         - name: note
           in: path
@@ -1558,14 +1626,16 @@ paths:
     get:
       tags: [cash-boxes]
       operationId: listBranchCashBoxes
-      summary: صناديق الفرع للأسبوع (للمستلم/المعتمد/المدقق) — 5ب
+      summary: صناديق الفرع (المغلقة لأسبوع، أو المفتوحة لموظفي الفرع) — 5ب
       description: |
-        من `App\Support\Closing\CashBoxPage::branchCashBoxes`. ملاحظة: الويب يستدعي `BranchClosingWorkflow::refresh`
-        داخل GET (كتابة)؛ في v2 يُنقل التحديث إلى ما بعد الكتابات أو إلى مهمة مجدولة (GAPS S3).
+        من `BranchBoxes` نفسه (صفحة `Payments/BranchCashBoxes`). المدقق دون صلاحية الاستلام يرى المغلقة فقط.
+        `period_audit` لمن يعتمد الفترات: بصمة ما يراه المدقق تُرسل كما هي إلى `POST /period-audits`.
+        ملاحظة: كالويب، يُحدَّث سير الصناديق (`BranchClosingWorkflow::refresh`) داخل هذا الطلب (GAPS G13).
+        البحث في الحوالات (`transfer_search`) يبقى ويب فقط.
       x-source:
         web: CashBoxController@cashBoxes
-        form_request: ViewCashBoxesRequest (BranchClosingAccess::view)
-        support: App\Support\Closing\CashBoxPage، BranchBoxes
+        authorize: BranchClosingAccess::view؛ الفرع من BranchBoxes::branch (غيره ← 404)
+        support: App\Support\Closing\BranchBoxes
       parameters:
         - $ref: '#/components/parameters/Branch'
         - $ref: '#/components/parameters/AppBuild'
@@ -1573,12 +1643,9 @@ paths:
         - name: week
           in: query
           schema: { type: string, format: date }
-        - name: transfer_state
+        - name: place
           in: query
-          schema: { type: string, enum: [differences, unreviewed, draft, missing, short, over, matched] }
-        - name: transfer_search
-          in: query
-          schema: { type: string, maxLength: 100 }
+          schema: { type: string, enum: [open, closed], default: closed }
       responses:
         '200':
           description: الصناديق
@@ -1588,21 +1655,21 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /branches/{branch}/cash-boxes/actions/{action}:
     post:
       tags: [cash-boxes]
       operationId: branchCashBoxAction
-      summary: إجراء على صناديق الفرع (استلام صندوق، اعتماد نوع، مراجعة تحويل، بدء العمل) — 5ب
+      summary: إجراء على صناديق الفرع (استلام صندوق، استلام نوع، مراجعة حركة إلكترونية، بدء العمل) — 5ب
       description: |
-        نفس `BranchClosingController@action`. الويب يرجع إعادة توجيه (Inertia)؛ v2 يرجع JSON.
-        `record` مطلوب لـ `receive` (معرّف الصندوق) و`electronic` (معرّف قيد الصندوق).
-        `confirm` لا يُقبل هنا (له مساره `/cash-boxes/{box}/confirm`).
+        `App\Support\Closing\BranchClosingActions` (نفسه على الويب)، والصلاحية تُفحص قبل التنفيذ (GAPS G6).
+        `record` مطلوب لـ `receive` (معرّف الصندوق) و`electronic` (معرّف قيد الصندوق) وممنوع لغيرهما.
+        فرع غير فرع المستخدم ← 404. `confirm` له مساره `/cash-boxes/{box}/confirm`.
       x-source:
         web: BranchClosingController@action
-        form_request: BranchClosingActionRequest (authorize = is_active فقط؛ الصلاحية الفعلية في المتحكم، GAPS G6)
+        form_request: Api\V2\BranchCashBoxActionRequest (BranchClosingActions::allowed)
         authorize: receive/receive-type/electronic ← BranchClosingAccess::receive؛ start ← BranchClosingAccess::manage
-        support: App\Support\Closing\BranchClosingWorkflow، CashBoxReceiving
       parameters:
         - $ref: '#/components/parameters/Branch'
         - name: action
@@ -1620,7 +1687,7 @@ paths:
               required: [operation_id]
               properties:
                 operation_id: { $ref: '#/components/schemas/OperationId' }
-                record: { type: [integer, 'null'] }
+                record: { type: integer }
                 type: { type: string, enum: [cash, bank_transfer, clearing], description: 'لـ receive-type' }
                 box_ids: { type: array, minItems: 1, items: { type: integer }, uniqueItems: true, description: 'لـ receive-type' }
                 status: { type: string, enum: [confirmed, missing, rejected], description: 'لـ electronic' }
@@ -1637,10 +1704,12 @@ paths:
     post:
       tags: [cash-boxes]
       operationId: approveCashBoxAudit
-      summary: المدقق يعتمد صندوقاً — 5ب
+      summary: المدقق يعتمد صندوقاً مغلقاً ويثبّت فروق حوالاته — 5ب
+      description: 'صندوق خارج فروع تدقيق المستخدم ← 404. اعتماد صندوق معتمد من قبل لا يكرر شيئاً.'
       x-source:
         web: CashBoxAuditController@store
         form_request: ApproveCashBoxAuditRequest (BankTransferAuditing::allowed(ApproveBoxes))
+        support: BankTransferAuditing::complete
       parameters:
         - $ref: '#/components/parameters/Box'
         - $ref: '#/components/parameters/AppBuild'
@@ -1667,11 +1736,12 @@ paths:
     post:
       tags: [cash-boxes]
       operationId: approvePeriodAudit
-      summary: المدقق يعتمد فترة أسبوعية كاملة — 5ب
-      description: '`snapshot` بصمة (64 حرفاً) لما رآه المدقق؛ إن تغيّرت البيانات بعدها يُرفض الاعتماد (422).'
+      summary: المدقق يعتمد كل صناديق أسبوع في فرع — 5ب
+      description: '`box_ids` و`snapshot` كما أرسلها `period_audit` في `GET /branches/{branch}/cash-boxes`؛ إن تغيّرت البيانات بعدها ← 422.'
       x-source:
         web: PeriodAuditController@store
         form_request: StorePeriodAuditRequest (ApprovePeriods + ApproveBoxes)
+        support: BankTransferAuditing::completePeriod
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
@@ -1693,6 +1763,7 @@ paths:
         '200': { $ref: '#/components/responses/Saved' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
 
@@ -1700,10 +1771,10 @@ paths:
     get:
       tags: [cash-boxes]
       operationId: getBankTransferAudit
-      summary: تفاصيل تدقيق حوالة بنكية — 5ب
+      summary: تدقيق حوالة بنكية كما هو (وكل أجزاء الحوالة الموزّعة) — 5ب
       x-source:
         web: BankTransferAuditController@show
-        authorize: داخل BankTransferAuditing::details (لا فحص في المتحكم، GAPS G6)
+        authorize: BankTransferAuditing::details (المدقق وفروعه، قبل أي قراءة)
       parameters:
         - $ref: '#/components/parameters/Entry'
         - $ref: '#/components/parameters/AppBuild'
@@ -1717,13 +1788,16 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
     post:
       tags: [cash-boxes]
       operationId: storeBankTransferAudit
       summary: تسجيل ما وصل البنك فعلاً لحوالة (وأجزاء الحوالة الموزّعة) — 5ب
+      description: 'مسودة؛ يثبت أثرها المالي عند اعتماد الصندوق (`posted`).'
       x-source:
         web: BankTransferAuditController@store
         form_request: StoreBankTransferAuditRequest (BankTransferAuditing::allowed)
+        support: BankTransferAuditing::record
       parameters:
         - $ref: '#/components/parameters/Entry'
         - $ref: '#/components/parameters/AppBuild'
@@ -1739,7 +1813,7 @@ paths:
                 operation_id: { $ref: '#/components/schemas/OperationId' }
                 bank_amount: { type: string, pattern: '^\d{1,7}(\.\d{1,2})?$' }
                 reason: { type: [string, 'null'], maxLength: 1000 }
-                revision: { type: [string, 'null'], minLength: 64, maxLength: 64 }
+                revision: { type: [string, 'null'], minLength: 64, maxLength: 64, description: 'للحوالة الموزّعة: revision من GET' }
                 parts:
                   type: array
                   minItems: 1
@@ -1751,7 +1825,21 @@ paths:
                       transaction_id: { type: integer }
                       bank_amount: { type: string, pattern: '^\d{1,7}(\.\d{1,2})?$' }
       responses:
-        '200': { $ref: '#/components/responses/Saved' }
+        '200':
+          description: حُفظت المراجعة
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, bank_amount, difference, posted]
+                properties:
+                  entry_id: { type: integer }
+                  bank_amount: { $ref: '#/components/schemas/Money' }
+                  difference: { $ref: '#/components/schemas/Money' }
+                  reason: { type: [string, 'null'] }
+                  posted: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1763,14 +1851,15 @@ paths:
     get:
       tags: [management]
       operationId: getDashboard
-      summary: لوحة المؤشرات (الأقسام التي يحق للمستخدم رؤيتها فقط)
+      summary: لوحة المؤشرات (الأقسام التي يحق للمستخدم رؤيتها فقط) — 5ب
       description: |
-        من `App\Support\Reports\DashboardOverview` نفسه. كل قسم يظهر فقط إن سمحت صلاحيته (انظر SCREENS M01)،
-        وغيابه من `sections` يعني "لا يُعرض". بناء النطاق (الفرع/المحافظة) يُستخرج من `DashboardController` (GAPS G4).
+        من `App\Support\Reports\DashboardOverview` نفسه، ونطاق الفروع من `DashboardOverview::scope` (نفسه على الويب).
+        كل قسم يظهر فقط إن سمحت صلاحيته (SCREENS M01)، وغيابه من `sections` يعني "لا يُعرض". حقول الأقسام كما يبنيها
+        `DashboardOverview` بأسماء snake_case. `branch`/`governorate` لمن يرى الشركة فقط.
       x-source:
         web: DashboardController@index
         form_request: ViewDashboardRequest
-        support: App\Support\Reports\DashboardOverview، BranchScope، DailySeries
+        support: App\Support\Reports\DashboardOverview
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
@@ -1796,7 +1885,7 @@ paths:
     get:
       tags: [management]
       operationId: getDashboardDebts
-      summary: قسم الديون في اللوحة (مؤجَّل على الويب بـ Inertia::defer)
+      summary: قسم الديون في اللوحة (مؤجَّل على الويب) — 5ب
       x-source:
         web: DashboardController@index (debts)
         authorize: SubscriptionTransactionPolicy::viewDebtAging
@@ -1818,15 +1907,34 @@ paths:
           description: الديون
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Section' }
+              schema:
+                type: object
+                required: [total, count, older, older_share, top]
+                properties:
+                  total: { $ref: '#/components/schemas/Money' }
+                  count: { type: integer }
+                  older: { $ref: '#/components/schemas/Money', description: 'ما هو أقدم من 90 يوماً' }
+                  older_share: { type: integer }
+                  top:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        subscription_id: { type: integer }
+                        name: { type: string }
+                        account_number: { type: [string, 'null'] }
+                        balance: { $ref: '#/components/schemas/Money' }
+                        oldest_days: { type: integer }
+                        last_payment_days: { type: [integer, 'null'] }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /dashboard/latest-payments:
     get:
       tags: [management]
       operationId: getDashboardLatestPayments
-      summary: آخر الدفعات في اللوحة
+      summary: آخر الدفعات في الفترة (8 في الصفحة كما على الويب) — 5ب
       x-source:
         web: DashboardController@index (latestPayments)
         authorize: SubscriptionTransactionPolicy::viewAny
@@ -1834,6 +1942,9 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
+        - name: days
+          in: query
+          schema: { type: integer, enum: [7, 30, 90], default: 30 }
         - name: method
           in: query
           schema: { type: string, enum: [cash, transfer] }
@@ -1848,29 +1959,58 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [sum]
                     properties:
-                      data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+                      sum: { $ref: '#/components/schemas/Money', description: 'مجموع غير الملغاة' }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: integer }
+                            subscription_id: { type: integer }
+                            subscriber: { type: string }
+                            account_number: { type: [string, 'null'] }
+                            voucher_number: { type: [string, 'null'] }
+                            branch_name: { type: [string, 'null'] }
+                            recorded_by: { type: [string, 'null'] }
+                            is_cash: { type: boolean }
+                            bank_name: { type: [string, 'null'] }
+                            amount: { $ref: '#/components/schemas/Money' }
+                            recorded_at: { type: string, format: date-time }
+                            cancelled: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /ledger:
     get:
       tags: [management]
       operationId: getLedger
-      summary: السجل المالي (القيود حسب التاريخ والفرع) — عرض
+      summary: السجل المالي (القيود حسب الفترة) — عرض، 5ب
+      description: 'من `LedgerPage` نفسه. `branch` لمن له وصول التدقيق المالي فقط (كالويب). التصدير يبقى ويب.'
       x-source:
         web: LedgerController@index (دون ?format=csv)
-        form_request: ViewLedgerRequest (SubscriptionTransactionPolicy::viewAny)
+        form_request: Api\V2\ViewLedgerRequest (ViewLedgerRequest، SubscriptionTransactionPolicy::viewAny)
         support: App\Support\Ledger\LedgerPage
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
-        - $ref: '#/components/parameters/Period'
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, yesterday, '7', '30', '90', month, custom, all], default: '30' }
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
         - name: date_basis
           in: query
           schema: { type: string, enum: [recorded, paid], default: recorded }
+        - name: type
+          in: query
+          description: 'debit، credit، أو نوع حركة'
+          schema: { type: string }
+        - name: branch
+          in: query
+          schema: { type: integer }
         - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -1883,7 +2023,15 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [period, date_basis, date_range, totals, opening_balance]
                     properties:
+                      period: { type: string }
+                      date_basis: { type: string, enum: [recorded, paid] }
+                      date_range:
+                        type: object
+                        properties:
+                          from: { type: [string, 'null'], format: date }
+                          to: { type: string, format: date }
                       totals: { $ref: '#/components/schemas/LedgerTotals' }
                       opening_balance: { $ref: '#/components/schemas/Money' }
                       data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
@@ -1895,18 +2043,25 @@ paths:
     get:
       tags: [management]
       operationId: getReceivables
-      summary: أعمار الديون
+      summary: أعمار الديون — 5ب
       x-source:
         web: ReceivableController@index
-        authorize: SubscriptionTransactionPolicy::viewDebtAging
+        form_request: Api\V2\ListReceivablesRequest (SubscriptionTransactionPolicy::viewDebtAging)
         support: App\Support\Reports\ReceivablesPage، DebtAging
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
-        - name: bucket
+        - name: age
           in: query
-          schema: { type: string }
-          description: شريحة العمر كما في `buckets` بالاستجابة
+          description: 'ديون أقدم من عدد الأيام'
+          schema: { type: string, enum: ['30', '60', '90'] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, suspended, disconnected] }
+        - name: branch
+          in: query
+          description: للمدير العام فقط
+          schema: { type: integer }
         - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -1919,8 +2074,15 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [summary, buckets, collection]
                     properties:
-                      summary: { $ref: '#/components/schemas/Section' }
+                      summary:
+                        type: object
+                        properties:
+                          total: { $ref: '#/components/schemas/Money' }
+                          count: { type: integer }
+                          average: { $ref: '#/components/schemas/Money' }
+                          largest: { $ref: '#/components/schemas/Money' }
                       buckets:
                         type: array
                         items:
@@ -1930,6 +2092,14 @@ paths:
                             label: { type: string }
                             amount: { $ref: '#/components/schemas/Money' }
                             count: { type: integer }
+                            share: { type: integer }
+                      collection:
+                        type: object
+                        properties:
+                          charged_30: { $ref: '#/components/schemas/Money' }
+                          collected_30: { $ref: '#/components/schemas/Money' }
+                          collection_rate: { type: [integer, 'null'] }
+                          dso: { type: [integer, 'null'] }
                       data:
                         type: array
                         items:
@@ -1937,32 +2107,46 @@ paths:
                           properties:
                             subscription_id: { type: integer }
                             full_name: { type: string }
-                            account_number: { type: string }
+                            account_number: { type: [string, 'null'] }
+                            phone: { type: [string, 'null'] }
+                            status: { type: string }
+                            status_label: { type: string }
+                            branch_name: { type: string }
                             balance: { $ref: '#/components/schemas/Money' }
+                            buckets: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
                             oldest_unpaid_on: { type: [string, 'null'], format: date }
-                            bucket: { type: string }
+                            oldest_days: { type: integer }
+                            last_payment_on: { type: [string, 'null'], format: date }
+                            last_payment_days: { type: [integer, 'null'] }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /transaction-audit:
     get:
       tags: [management]
       operationId: getTransactionAudit
-      summary: سجل تدقيق الحركات (تصحيح، حذف، استرداد، تعديل)
+      summary: سجل تدقيق الحركات (تعديل، إلغاء، تصحيح، إرجاع، حذف نهائي) — 5ب
       x-source:
         web: TransactionAuditController@index
-        authorize: SubscriptionTransactionPolicy::viewTransactionAudit
+        form_request: Api\V2\ListTransactionAuditRequest (SubscriptionTransactionPolicy::viewTransactionAudit)
         support: App\Support\Ledger\TransactionAuditPage
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
-        - $ref: '#/components/parameters/Period'
-        - $ref: '#/components/parameters/From'
-        - $ref: '#/components/parameters/To'
-        - name: action
+        - name: period
           in: query
-          schema: { type: string }
-          description: نوع الحدث كما في عوامل التصفية على الويب
+          schema: { type: string, enum: [today, '7', '30', '90', all], default: '30' }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [amendment, cancellation, correction, refund, deletion] }
+        - name: branch
+          in: query
+          schema: { type: integer }
+        - name: user_id
+          in: query
+          schema: { type: integer }
+        - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
       responses:
@@ -1974,30 +2158,42 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [period, counts, kinds, impact_summary]
                     properties:
+                      period: { type: string }
                       counts: { type: object, additionalProperties: { type: integer } }
+                      kinds: { type: array, items: { type: object, properties: { key: { type: string }, label: { type: string } } } }
+                      impact_summary:
+                        type: object
+                        properties:
+                          net: { $ref: '#/components/schemas/Money' }
+                          users: { type: integer }
+                          sensitive: { type: integer }
+                          cancelled: { $ref: '#/components/schemas/Money' }
                       data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /reports/summary:
     get:
       tags: [management]
       operationId: getFinancialReportSummary
-      summary: التقرير المالي (ملخص الفترة مع مقارنة بالفترة السابقة)
+      summary: التقرير المالي (ملخص الفترة مع مقارنة بالفترة السابقة) — 5ب
       description: |
-        القسم `overview` فقط من `ReportController@index`. المقارنة بين الفترتين وبناء الأعمدة اليوم في المتحكم
-        (`ReportController.php:44-180`) فيجب نقلها إلى `App\Support\Reports` أولاً (GAPS G4). التصدير يبقى ويب.
+        القسم `overview` من التقرير المالي: `flow` و`collections` كما يبنيهما `BranchReport` (بأسماء snake_case)،
+        والمقارنة وملخص الفروع من `FinancialReportPage::comparison`/`branchSummary` (نُقلا من المتحكم، GAPS G4).
+        الفترة حتى ثلاثة أشهر ولا تتجاوز اليوم (وإلا 422 على `from`). التصدير والطباعة على الويب.
       x-source:
         web: ReportController@index (section=overview)
         form_request: ViewFinancialReportRequest (FinancialReportAccess::view)
-        support: App\Support\Reports\BranchReport، FinancialReportAccess
+        support: App\Support\Reports\BranchReport، FinancialReportPage
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
         - name: branch
           in: query
-          schema: { type: string, description: 'معرّف فرع أو all؛ all يحتاج ViewAllFinancialReports' }
+          schema: { type: string, description: 'معرّف فرع أو all (لمن يرى كل الفروع)' }
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
       responses:
@@ -2014,18 +2210,18 @@ paths:
     get:
       tags: [management]
       operationId: getBranchPerformance
-      summary: ترتيب أداء الفروع (المدير العام) أو أداء فرعي
-      description: 'غير المدير العام يُعاد له فرعه (الويب يعيد التوجيه؛ v2 يرجع 303 إلى `/branch-performance/{branch}`).'
+      summary: ترتيب أداء الفروع (المدير العام) — 5ب
+      description: 'غير المدير العام يُرسَل إلى فرعه: 303 مع `Location` إلى `/branch-performance/{branch}` و`branch_id` في الجسم.'
       x-source:
         web: BranchPerformanceController@index
         authorize: SubscriptionTransactionPolicy::viewBranchPerformance
-        support: App\Support\Reports\BranchPerformancePage
+        support: App\Support\Reports\BranchPerformancePage::ranking
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
         - name: sort
           in: query
-          schema: { type: string }
+          schema: { type: string, enum: [revenue, subscriptions, activity, collection, debts], default: revenue }
       responses:
         '200':
           description: الفروع
@@ -2033,8 +2229,10 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [sort, summary, branches]
                 properties:
-                  summary: { $ref: '#/components/schemas/Section' }
+                  sort: { type: string }
+                  summary: { type: object, additionalProperties: true }
                   branches:
                     type: array
                     items: { $ref: '#/components/schemas/BranchPerformanceRow' }
@@ -2042,17 +2240,26 @@ paths:
           description: لغير المدير العام، إلى صفحة فرعه
           headers:
             Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branch_id]
+                properties:
+                  branch_id: { type: integer }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /branch-performance/{branch}:
     get:
       tags: [management]
       operationId: getBranchPerformanceDetail
-      summary: أداء فرع واحد
+      summary: أداء فرع واحد — 5ب
       x-source:
         web: BranchPerformanceController@show
         authorize: SubscriptionTransactionPolicy::viewForBranch
+        support: App\Support\Reports\BranchPerformancePage::detail
       parameters:
         - $ref: '#/components/parameters/Branch'
         - $ref: '#/components/parameters/AppBuild'
@@ -2064,19 +2271,20 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [branch, daily_registrations, daily_charges, team, can_compare_branches]
                 properties:
                   branch: { $ref: '#/components/schemas/BranchPerformanceRow' }
                   daily_charges: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
-                  daily_registrations: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
-                  team:
+                  daily_registrations:
                     type: array
                     items:
                       type: object
                       properties:
-                        user_id: { type: integer }
-                        name: { type: string }
-                        collected: { $ref: '#/components/schemas/Money' }
-                        entries: { type: integer }
+                        date: { type: string, format: date }
+                        value: { type: integer }
+                  team: { type: array, items: { type: object, additionalProperties: true } }
+                  work_log: { type: array, items: { type: object, additionalProperties: true } }
+                  latest_registrations: { type: array, items: { type: object, additionalProperties: true } }
                   can_compare_branches: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2087,14 +2295,17 @@ paths:
     get:
       tags: [disconnections]
       operationId: listDisconnectionLists
-      summary: قوائم القطع
+      summary: قوائم القطع — 5ب
       x-source:
         web: DisconnectionListController@index
         authorize: DisconnectionListPolicy::viewAny
-        support: App\Support\Disconnections\DisconnectionListPage::index
+        support: App\Support\Disconnections\DisconnectionListPage::listQuery/listRow/summary
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
+        - name: state
+          in: query
+          schema: { type: string, enum: [open, closed] }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
       responses:
@@ -2106,27 +2317,34 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [summary]
                     properties:
+                      summary: { type: object, additionalProperties: true }
                       data: { type: array, items: { $ref: '#/components/schemas/DisconnectionList' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /disconnection-lists/{list}:
     get:
       tags: [disconnections]
       operationId: getDisconnectionList
-      summary: بنود قائمة القطع مع ما يحق للمستخدم (إنذار/تنفيذ/تغيير الرسم)
+      summary: بنود قائمة القطع مع ما يحق للمستخدم (إنذار/تنفيذ/تغيير الرسم) — 5ب
+      description: 'الهاتف يظهر في البنود لمن يحق له الإنذار فقط.'
       x-source:
         web: DisconnectionListController@show
         authorize: DisconnectionListPolicy::view
-        support: App\Support\Disconnections\DisconnectionListPage
+        support: App\Support\Queries\DisconnectionItemsQuery، DisconnectionItemPresenter
       parameters:
         - $ref: '#/components/parameters/DisconnectionListId'
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
         - name: status
           in: query
-          schema: { type: string }
+          schema: { type: string, enum: [scheduled, disconnected, removed] }
+        - name: timing
+          in: query
+          schema: { type: string, enum: [overdue, today, upcoming] }
         - $ref: '#/components/parameters/Search'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -2139,8 +2357,18 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [list, summary, abilities, usual_fee, sms_available, default_warning]
                     properties:
-                      list: { $ref: '#/components/schemas/DisconnectionList' }
+                      list:
+                        type: object
+                        properties:
+                          id: { type: integer }
+                          title: { type: string }
+                          notes: { type: [string, 'null'] }
+                          branch_name: { type: string }
+                          is_closed: { type: boolean }
+                          created_at: { type: string, format: date-time }
+                      summary: { type: object, additionalProperties: true }
                       abilities:
                         type: object
                         properties:
@@ -2149,19 +2377,22 @@ paths:
                           change_fee: { type: boolean }
                       usual_fee: { $ref: '#/components/schemas/Money' }
                       sms_available: { type: boolean }
+                      default_warning: { type: string }
                       data: { type: array, items: { $ref: '#/components/schemas/DisconnectionItem' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /disconnection-lists/{list}/items/preview:
     post:
       tags: [disconnections]
       operationId: previewDisconnectionItems
-      summary: معاينة البنود المختارة (الرسوم المقترحة) قبل التأكيد — لا تكتب
+      summary: معاينة البنود المختارة (أو كل ما يطابق الفلاتر) قبل الإجراء — لا تكتب، 5ب
       x-source:
         web: DisconnectionItemController@preview
         form_request: PreviewDisconnectionItemsRequest (DisconnectionListPolicy::view)
+        support: DisconnectionItemPage::previewItems
       parameters:
         - $ref: '#/components/parameters/DisconnectionListId'
         - $ref: '#/components/parameters/AppBuild'
@@ -2182,21 +2413,27 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [too_many, max, items]
                 properties:
+                  too_many: { type: boolean }
+                  max: { type: integer }
                   items: { type: array, items: { $ref: '#/components/schemas/DisconnectionItem' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Validation' }
 
   /disconnection-lists/{list}/items/warn:
     post:
       tags: [disconnections]
       operationId: warnDisconnectionItems
-      summary: إرسال إنذار قطع لبنود
+      summary: إرسال إنذار قطع لبنود — 5ب
+      description: |
+        `DisconnectionItemPage::sendWarning` (نفسه على الويب): رسالة لكل بند ينتظر القطع وله هاتف. لا أحد يصلح ← 422
+        على `ids` مع `failed` (السبب لكل بند). `operation_id` هو نفسه معرّف دفعة الرسائل.
       x-source:
         web: DisconnectionItemController@warn
-        form_request: WarnDisconnectionItemsRequest (DisconnectionListPolicy::warn؛ يحمل operation_id اليوم)
-        support: App\Support\Disconnections\DisconnectionItemPage
+        form_request: WarnDisconnectionItemsRequest (DisconnectionListPolicy::warn)
       x-rate-limit: v2-sms
       parameters:
         - $ref: '#/components/parameters/DisconnectionListId'
@@ -2215,9 +2452,23 @@ paths:
                 channel: { type: string, enum: [sms, whatsapp] }
                 body: { type: string, maxLength: 1000 }
       responses:
-        '200': { $ref: '#/components/responses/Saved' }
+        '200':
+          description: أُنشئت الرسائل (تُرسل SMS في الطابور)
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch_id, channel, succeeded, failed]
+                properties:
+                  batch_id: { type: integer }
+                  channel: { type: string, enum: [sms, whatsapp] }
+                  succeeded: { type: integer }
+                  failed: { type: array, items: { $ref: '#/components/schemas/DisconnectionFailure' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -2226,12 +2477,13 @@ paths:
     post:
       tags: [disconnections]
       operationId: confirmDisconnectionItems
-      summary: تأكيد تنفيذ القطع مع رسم كل بند
-      description: '`ConfirmDisconnectionItemsRequest` اليوم بلا `operation_id`؛ يُضاف في v2 (GAPS G2). `fees` تُحترم فقط مع `ChangeDisconnectionFee`.'
+      summary: تأكيد تنفيذ القطع مع رسم كل بند — 5ب
+      description: |
+        `DisconnectionItemPage::confirm` (نفسه على الويب). `fees` تُحترم فقط مع `ChangeDisconnectionFee`، وإلا الرسم المعتاد.
+        لم يُقطع أحد ← 422 على `ids` مع `failed`.
       x-source:
         web: DisconnectionItemController@confirm
         form_request: ConfirmDisconnectionItemsRequest (DisconnectionListPolicy::execute)
-      x-new-rule: operation_id
       parameters:
         - $ref: '#/components/parameters/DisconnectionListId'
         - $ref: '#/components/parameters/AppBuild'
@@ -2252,9 +2504,22 @@ paths:
                   additionalProperties: { type: string, pattern: '^\d{1,5}(\.\d{1,2})?$' }
                 confirmed: { type: boolean, const: true }
       responses:
-        '200': { $ref: '#/components/responses/Saved' }
+        '200':
+          description: قُطع بعضهم أو كلهم
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [succeeded, failed, fees_total]
+                properties:
+                  succeeded: { type: integer }
+                  failed: { type: array, items: { $ref: '#/components/schemas/DisconnectionFailure' } }
+                  fees_total: { $ref: '#/components/schemas/Money' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
@@ -2264,13 +2529,15 @@ paths:
     get:
       tags: [system]
       operationId: listNotifications
-      summary: إشعارات المستخدم (جرس الويب)
+      summary: إشعارات المستخدم (جرس الويب) — 5ب
+      description: '`action` نفس المفتاح الذي يسمّي به الويب رسائله (`resources/js/lib/actionMessages.js`)؛ `subject` ما تخص.'
       x-source:
         web: HandleInertiaRequests (activity)
       parameters:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
         - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
       responses:
         '200':
           description: الإشعارات
@@ -2280,27 +2547,28 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Paginated'
                   - type: object
+                    required: [unread_count]
                     properties:
                       unread_count: { type: integer }
                       data:
                         type: array
                         items:
                           type: object
+                          required: [id, action, read_at, created_at]
                           properties:
                             id: { type: string }
-                            title: { type: string }
-                            body: { type: [string, 'null'] }
-                            screen: { type: [string, 'null'], description: 'مفتاح شاشة من screens[] للانتقال إليها' }
-                            params: { type: object, additionalProperties: true }
+                            action: { type: [string, 'null'] }
+                            subject: { type: [string, 'null'] }
                             read_at: { type: [string, 'null'], format: date-time }
                             created_at: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
 
   /notifications/read:
     post:
       tags: [system]
       operationId: markNotificationsRead
-      summary: تعليم الإشعارات مقروءة
+      summary: تعليم الإشعارات مقروءة — 5ب
       x-source:
         web: ReadNotificationController@store
       parameters:
@@ -2313,10 +2581,11 @@ paths:
             schema:
               type: object
               properties:
-                ids: { type: array, items: { type: string }, description: 'فارغ = الكل' }
+                ids: { type: array, maxItems: 100, items: { type: string, format: uuid }, description: 'غائب = الكل؛ إشعارات المستخدم نفسه فقط' }
       responses:
         '204': { description: تم }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
 
 components:
   securitySchemes:
@@ -2856,27 +3125,32 @@ components:
       allOf:
         - $ref: '#/components/schemas/WeeklyReading'
         - type: object
+          required: [subscription_id, reading_id, unusual_consumption, can_approve]
           properties:
             subscription_id: { type: integer }
+            reading_id: { type: [integer, 'null'], description: 'قراءة الأسبوع، أو null إن لم تُدخل' }
+            usual_consumption: { type: [number, 'null'] }
             unusual_consumption: { type: boolean }
+            requires_reentry: { type: boolean }
             recorded_by: { type: [string, 'null'] }
-            recorded_source: { type: string, enum: [app, web] }
+            approved_by: { type: [string, 'null'] }
             can_approve: { type: boolean }
 
     ReadingSubmission:
       type: object
+      required: [id, subscription_id, status]
       properties:
         id: { type: integer }
         subscription_id: { type: integer }
         full_name: { type: string }
-        account_number: { type: string }
+        account_number: { type: [string, 'null'] }
         reader: { type: string }
-        current_reading: { type: string }
-        previous_reading: { type: [string, 'null'] }
+        current_reading: { type: number }
         captured_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
         status: { type: string, enum: [accepted, needs_review, rejected] }
+        status_label: { type: string }
         issue: { type: [string, 'null'] }
-        message: { type: [string, 'null'] }
         reviewed_by: { type: [string, 'null'] }
         review_note: { type: [string, 'null'] }
 
@@ -3031,26 +3305,36 @@ components:
 
     Statement:
       type: object
-      description: 'من StatementBuilder::subscriptionStatement؛ حقول العرض فقط، دون روابط الويب'
+      required: [subscription, related_subscriptions, summary, entries, abilities]
+      description: 'من StatementBuilder::subscriptionStatement عبر StatementResource؛ حقول العرض فقط، دون روابط الويب ونماذجه'
       properties:
         subscription:
           type: object
           properties:
             id: { type: integer }
             full_name: { type: string }
-            account_number: { type: string }
+            account_number: { type: [string, 'null'] }
             subscriber_number: { type: [string, 'null'] }
             phone: { type: [string, 'null'] }
             branch_name: { type: string }
             tariff_category_label: { type: string }
             tariff_segment_name: { type: [string, 'null'] }
             meter_box_number: { type: [string, 'null'] }
-            kilo_price: { type: [string, 'null'] }
-            minimum_payment: { type: [string, 'null'] }
+            kilo_price: { type: string }
+            minimum_payment: { type: string }
             status: { type: string }
             status_label: { type: string }
             archived_at: { type: [string, 'null'], format: date-time }
-            standing_discount: { type: [object, 'null'], additionalProperties: true }
+            standing_discount:
+              type: [object, 'null']
+              properties:
+                method: { type: string }
+                value: { type: [string, number] }
+                terms: { type: string }
+                segment: { type: [string, 'null'] }
+                notes: { type: [string, 'null'] }
+                granted_by: { type: [string, 'null'] }
+                granted_on: { type: string, format: date }
         related_subscriptions:
           type: array
           description: 'اشتراكات نفس الشخص المرئية للمستخدم (profileSubscriptions)'
@@ -3058,7 +3342,9 @@ components:
             type: object
             properties:
               id: { type: integer }
-              account_number: { type: string }
+              account_number: { type: [string, 'null'] }
+              status: { type: string }
+              status_label: { type: string }
               balance: { $ref: '#/components/schemas/Money' }
         summary:
           type: object
@@ -3087,20 +3373,22 @@ components:
 
     StatementEntry:
       type: object
-      description: 'StatementBuilder::statementEntry دون receiptUrl/actionEffects (تخص الويب)'
+      description: 'StatementBuilder::statementEntry دون receiptUrl/actionEffects وقوائم التصحيح (تخص الويب)؛ أقدم الحركات أولاً'
       properties:
         id: { type: integer }
         line_number: { type: integer }
-        group_id: { type: [integer, 'null'] }
-        date: { type: string, format: date }
+        group_id: { type: integer }
+        date: { type: string, description: "'Y-m-d H:i' بتوقيت الشركة" }
         type: { type: string }
         type_label: { type: string }
         description: { type: [string, 'null'] }
         details: { type: [string, 'null'] }
-        amount: { $ref: '#/components/schemas/Money' }
+        amount: { type: string, description: 'بعملة الحركة' }
         is_credit: { type: boolean }
         balance: { $ref: '#/components/schemas/Money' }
         status: { type: string }
+        is_reversal: { type: boolean }
+        is_cancelled: { type: boolean }
         payment_method: { type: [string, 'null'] }
         payment_method_label: { type: [string, 'null'] }
         currency_label: { type: [string, 'null'] }
@@ -3112,11 +3400,12 @@ components:
         reference_number: { type: [string, 'null'] }
         voucher_number: { type: [string, 'null'] }
         manual_voucher_number: { type: [string, 'null'] }
+        cash_box: { type: [string, 'null'] }
         recorded_by_name: { type: [string, 'null'] }
         meter_reading_id: { type: [integer, 'null'] }
         reading_discount: { type: [string, 'null'] }
         split_payment_id: { type: [integer, 'null'] }
-        has_receipt: { type: boolean }
+        has_receipt: { type: boolean, description: 'GET .../payments/{transaction}/receipt متاح' }
 
     PaymentInput:
       type: object
@@ -3171,16 +3460,58 @@ components:
 
     Receipt:
       type: object
+      required: [subscription, receipt, printed_by]
       properties:
-        company: { type: object, properties: { name: { type: string }, logo: { type: string, format: uri } } }
         subscription:
           type: object
           properties:
+            id: { type: integer }
             full_name: { type: string }
-            account_number: { type: string }
-        payment: { $ref: '#/components/schemas/RecordedPayment' }
-        recorded_by: { type: [string, 'null'] }
-        branch_name: { type: string }
+            account_number: { type: [string, 'null'] }
+            subscriber_number: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+            branch_name: { type: string }
+            meter_box_number: { type: [string, 'null'] }
+        receipt:
+          type: object
+          properties:
+            id: { type: integer }
+            is_clearing: { type: boolean }
+            voucher_number: { type: [string, 'null'] }
+            manual_voucher_number: { type: [string, 'null'] }
+            date: { type: string, format: date }
+            time: { type: string }
+            paid_on: { type: [string, 'null'], format: date }
+            bank_received_on: { type: [string, 'null'], format: date }
+            late_reason: { type: [string, 'null'] }
+            amount: { $ref: '#/components/schemas/Money', description: 'بعملة الدفع' }
+            currency: { type: string, enum: [ILS, JOD, USD, EUR] }
+            currency_label: { type: string }
+            amount_in_shekels: { $ref: '#/components/schemas/Money' }
+            exchange_rate: { type: string }
+            payment_method: { type: [string, 'null'] }
+            payment_method_label: { type: [string, 'null'] }
+            bank_name: { type: [string, 'null'] }
+            sender_bank_name: { type: [string, 'null'] }
+            sender_name: { type: [string, 'null'] }
+            reference_number: { type: [string, 'null'] }
+            split_payment:
+              type: [object, 'null']
+              properties:
+                id: { type: integer }
+                total: { $ref: '#/components/schemas/Money' }
+                parts_count: { type: integer }
+            cash_box: { type: [string, 'null'] }
+            notes: { type: [string, 'null'] }
+            recorded_by: { type: [string, 'null'] }
+            balance_after: { type: [string, 'null'] }
+            cancellation:
+              type: [object, 'null']
+              properties:
+                reason_label: { type: [string, 'null'] }
+                by: { type: [string, 'null'] }
+                date: { type: [string, 'null'], format: date }
+        printed_by: { type: string }
 
     SplitPaymentInput:
       type: object
@@ -3308,11 +3639,22 @@ components:
 
     BranchCashBoxes:
       type: object
+      required: [branch, started, place, week, periods, counts, access, boxes, period_audit]
       properties:
         branch: { $ref: '#/components/schemas/BranchRef' }
         started: { type: boolean }
+        place: { type: string, enum: [open, closed] }
         week: { type: string, format: date }
-        periods: { type: array, items: { type: object, properties: { value: { type: string, format: date }, label: { type: string } } } }
+        periods:
+          type: array
+          items:
+            type: object
+            properties:
+              start: { type: string, format: date }
+              end: { type: string, format: date }
+              count: { type: integer }
+              reviewed: { type: integer }
+        counts: { type: object, additionalProperties: { type: integer } }
         access:
           type: object
           properties:
@@ -3321,35 +3663,114 @@ components:
             audit: { type: boolean }
             approve_period: { type: boolean }
             review_transfers: { type: boolean }
-        boxes: { type: array, items: { $ref: '#/components/schemas/CashBox' } }
+        boxes: { type: array, items: { $ref: '#/components/schemas/BranchCashBox' } }
         period_audit:
           type: [object, 'null']
+          description: 'لمن يعتمد الفترات؛ box_ids وsnapshot تُرسل كما هي إلى POST /period-audits'
           properties:
-            snapshot: { type: string }
             box_ids: { type: array, items: { type: integer } }
-            approved: { type: boolean }
-        counts: { type: object, additionalProperties: { type: integer } }
+            snapshot: { type: string }
+            boxes: { type: integer }
+            transfers: { type: integer }
+            exceptions: { type: integer }
+            automatic_matches: { type: integer }
+            debit: { $ref: '#/components/schemas/Money' }
+            credit: { $ref: '#/components/schemas/Money' }
 
-    BankTransferAudit:
+    BranchCashBox:
       type: object
+      required: [id, number, type, status, stage, totals, can_receive, can_audit, payments]
       properties:
-        entry_id: { type: integer }
-        revision: { type: string }
-        recorded_amount: { $ref: '#/components/schemas/Money' }
-        bank_amount: { type: [string, 'null'] }
-        reason: { type: [string, 'null'] }
-        reference_number: { type: [string, 'null'] }
-        bank_name: { type: [string, 'null'] }
-        sender_name: { type: [string, 'null'] }
-        parts:
+        id: { type: integer }
+        number: { type: string }
+        type: { type: string, enum: [cash, bank_transfer, clearing] }
+        status: { type: string }
+        stage: { type: string }
+        person: { type: [string, 'null'] }
+        opened_at: { type: [string, 'null'], format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+        received_at: { type: [string, 'null'], format: date-time }
+        confirmed_at: { type: [string, 'null'], format: date-time }
+        closed_by: { type: [string, 'null'] }
+        totals: { type: object, additionalProperties: { $ref: '#/components/schemas/Money' } }
+        audited: { type: boolean }
+        audit_summary: { type: object, additionalProperties: true }
+        can_receive: { type: boolean }
+        is_own: { type: boolean }
+        can_audit: { type: boolean }
+        can_review_transfers: { type: boolean }
+        payments:
           type: array
           items:
             type: object
             properties:
-              transaction_id: { type: integer }
-              subscription: { type: string }
-              amount: { $ref: '#/components/schemas/Money' }
-              bank_amount: { type: [string, 'null'] }
+              id: { type: integer }
+              transaction_id: { type: [integer, 'null'] }
+              amount: { type: string }
+              currency: { type: string }
+              method: { type: string }
+              status: { type: string }
+              occurred_at: { type: [string, 'null'], format: date-time }
+              is_late: { type: boolean }
+              transaction_status: { type: [string, 'null'] }
+              subscription:
+                type: [object, 'null']
+                properties:
+                  id: { type: integer }
+                  full_name: { type: string }
+                  account_number: { type: [string, 'null'] }
+              voucher_number: { type: [string, 'null'] }
+              reference_number: { type: [string, 'null'] }
+              bank_name: { type: [string, 'null'] }
+              sender_name: { type: [string, 'null'] }
+              audit:
+                type: [object, 'null']
+                properties:
+                  bank_amount: { type: string }
+                  difference: { type: string }
+                  reason: { type: [string, 'null'] }
+                  posted: { type: boolean }
+
+    BankTransferAudit:
+      type: object
+      required: [entry_id, recorded_amount, currency, posted, subscription, split, can_save]
+      properties:
+        entry_id: { type: integer }
+        recorded_amount: { $ref: '#/components/schemas/Money' }
+        currency: { type: string }
+        bank_amount: { type: [string, 'null'] }
+        difference: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        posted: { type: boolean }
+        subscription:
+          type: object
+          properties:
+            id: { type: integer }
+            full_name: { type: string }
+            account_number: { type: [string, 'null'] }
+        voucher_number: { type: [string, 'null'] }
+        reference_number: { type: [string, 'null'] }
+        bank_name: { type: [string, 'null'] }
+        sender_name: { type: [string, 'null'] }
+        split:
+          type: [object, 'null']
+          description: 'للحوالة الموزّعة: كل أجزائها، و`revision` يُرسل مع POST'
+          properties:
+            revision: { type: string }
+            total: { $ref: '#/components/schemas/Money' }
+            bank_amount: { $ref: '#/components/schemas/Money' }
+            reason: { type: string }
+            parts:
+              type: array
+              items:
+                type: object
+                properties:
+                  transaction_id: { type: integer }
+                  subscription: { type: string }
+                  account_number: { type: [string, 'null'] }
+                  box_number: { type: string }
+                  recorded: { $ref: '#/components/schemas/Money' }
+                  bank_amount: { type: string }
         can_save: { type: boolean }
 
     DayTotals:
@@ -3363,9 +3784,8 @@ components:
 
     Dashboard:
       type: object
-      required: [scope, filters, sections]
+      required: [scope, filters, periods, sections, has_debts, has_latest_payments, abilities]
       properties:
-        greeting: { type: string }
         scope:
           type: object
           properties:
@@ -3380,15 +3800,23 @@ components:
             days: { type: integer, enum: [7, 30, 90] }
             branch: { type: [integer, 'null'] }
             governorate: { type: [integer, 'null'] }
-        branch_options: { type: [array, 'null'], items: { $ref: '#/components/schemas/BranchRef' } }
+        periods: { type: array, items: { type: integer } }
+        branch_options:
+          type: [array, 'null']
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              governorate_id: { type: [integer, 'null'] }
         governorate_options: { type: [array, 'null'], items: { $ref: '#/components/schemas/BranchRef' } }
         sections:
           type: object
-          description: 'يظهر القسم فقط إن سمحت صلاحيته (DashboardOverview)'
+          description: 'يظهر القسم فقط إن سمحت صلاحيته (DashboardOverview)؛ حقوله كما يبنيها DashboardOverview بأسماء snake_case'
           properties:
             collections: { $ref: '#/components/schemas/Section' }
             subscriptions: { $ref: '#/components/schemas/Section' }
-            meterBoxes: { $ref: '#/components/schemas/Section' }
+            meter_boxes: { $ref: '#/components/schemas/Section' }
             readings: { $ref: '#/components/schemas/Section' }
             disconnections: { $ref: '#/components/schemas/Section' }
             boxes: { $ref: '#/components/schemas/Section' }
@@ -3401,18 +3829,7 @@ components:
 
     Section:
       type: object
-      description: 'قسم مؤشرات: عناوين وأرقام وسلسلة يومية. الشكل الداخلي من DashboardOverview/ReceivablesPage ويُثبَّت بـ Resource في المرحلة 4'
-      properties:
-        figures:
-          type: array
-          items:
-            type: object
-            properties:
-              key: { type: string }
-              label: { type: string }
-              value: { type: string }
-              tone: { type: [string, 'null'], enum: [pay, owe, disc, clr, warn, null] }
-        series: { type: array, items: { $ref: '#/components/schemas/SeriesPoint' } }
+      description: 'قسم مؤشرات كما يبنيه DashboardOverview (أرقام ومبالغ وسلاسل يومية)، بأسماء snake_case'
       additionalProperties: true
 
     SeriesPoint:
@@ -3423,81 +3840,98 @@ components:
 
     LedgerEntry:
       type: object
+      description: 'LedgerPage::row بأسماء snake_case'
       properties:
         id: { type: integer }
+        day: { type: string, format: date }
+        time: { type: string }
+        paid_on: { type: [string, 'null'], format: date }
+        bank_received_on: { type: [string, 'null'], format: date }
         subscription_id: { type: integer }
-        subscriber: { type: string }
-        account_number: { type: string }
-        voucher_number: { type: [string, 'null'] }
-        branch_name: { type: [string, 'null'] }
-        recorded_by: { type: [string, 'null'] }
+        subscription_name: { type: string }
+        subscription_account_number: { type: [string, 'null'] }
+        branch_name: { type: string }
         type: { type: string }
         type_label: { type: string }
-        payment_method: { type: [string, 'null'] }
-        amount: { $ref: '#/components/schemas/Money' }
         is_credit: { type: boolean }
-        recorded_at: { type: string, format: date-time }
-        paid_on: { type: [string, 'null'], format: date }
+        is_cancelled: { type: boolean }
+        recorded_by_name: { type: [string, 'null'] }
+        amount: { type: string }
+        voucher_number: { type: [string, 'null'] }
+        payment_method: { type: [string, 'null'] }
+        payment_method_label: { type: [string, 'null'] }
+        bank_name: { type: [string, 'null'] }
+        reference_number: { type: [string, 'null'] }
+        balance_after: { type: [string, 'null'] }
+        currency: { type: string }
+        currency_amount: { type: [string, 'null'] }
 
     LedgerTotals:
       type: object
       properties:
-        charges: { $ref: '#/components/schemas/Money' }
-        payments: { $ref: '#/components/schemas/Money' }
-        discounts: { $ref: '#/components/schemas/Money' }
-        clearings: { $ref: '#/components/schemas/Money' }
+        charged: { $ref: '#/components/schemas/Money' }
+        debit_count: { type: integer }
+        credited: { $ref: '#/components/schemas/Money' }
+        credit_count: { type: integer }
         net: { $ref: '#/components/schemas/Money' }
+        cancelled: { $ref: '#/components/schemas/Money' }
+        cancelled_count: { type: integer }
 
     AuditEvent:
       type: object
+      description: 'TransactionAuditPage::rows بأسماء snake_case؛ المبالغ نصوص للعرض'
       properties:
-        id: { type: integer }
-        action: { type: string }
-        action_label: { type: string }
-        occurred_at: { type: string, format: date-time }
-        user: { type: [string, 'null'] }
-        subscription_id: { type: integer }
-        subscriber: { type: string }
-        account_number: { type: string }
-        before: { type: [object, 'null'], additionalProperties: true }
-        after: { type: [object, 'null'], additionalProperties: true }
-        impact: { $ref: '#/components/schemas/Money' }
+        key: { type: string }
+        kind: { type: string, enum: [amendment, cancellation, correction, refund, deletion] }
+        kind_label: { type: string }
+        kind_note: { type: [string, 'null'] }
+        day: { type: string, format: date }
+        time: { type: string }
+        user_name: { type: [string, 'null'] }
+        subscription: { type: [object, 'null'], additionalProperties: true }
+        lines: { type: array, items: { type: object, properties: { label: { type: string }, amount: { type: string }, voucher_number: { type: [string, 'null'] } } } }
+        changes: { type: array, items: { type: object, additionalProperties: true } }
         reason: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        impact: { type: string }
+        sensitive: { type: boolean }
+        sensitive_reason: { type: [string, 'null'] }
 
     ReportSummary:
       type: object
+      required: [filters, branches, scope_label, period, flow, collections, comparison, branch_summary, can_export]
       properties:
-        period:
+        filters:
           type: object
+          properties:
+            branch: { type: [integer, string, 'null'] }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+        branches: { type: array, items: { $ref: '#/components/schemas/BranchRef' } }
+        scope_label: { type: string }
+        period: { type: object, additionalProperties: true, description: 'ReportPeriod::describe، ومنه comparison.from/to' }
+        flow: { type: [object, 'null'], additionalProperties: true, description: 'BranchReport::flow: opening، charges، charges_total، credits، credits_total، corrections، closing، change' }
+        collections: { type: [object, 'null'], additionalProperties: true, description: 'BranchReport::collections: count، total، cash، non_cash، accounts، currencies، collectors' }
+        comparison:
+          type: [object, 'null']
+          description: 'الفترة السابقة، بالقروش'
           properties:
             from: { type: string, format: date }
             to: { type: string, format: date }
-        scope_label: { type: string }
-        totals: { $ref: '#/components/schemas/LedgerTotals' }
-        comparison:
-          type: object
-          description: 'الفرق ونسبته عن الفترة السابقة لكل بند (يُحسب بالقروش)'
-          additionalProperties:
-            type: object
-            properties:
-              previous: { $ref: '#/components/schemas/Money' }
-              difference: { $ref: '#/components/schemas/Money' }
-              percent: { type: [string, 'null'] }
-        branches:
-          type: array
-          items:
-            type: object
-            properties:
-              branch: { $ref: '#/components/schemas/BranchRef' }
-              totals: { $ref: '#/components/schemas/LedgerTotals' }
+            total: { $ref: '#/components/schemas/Money' }
+            difference: { $ref: '#/components/schemas/Money' }
+            percentage: { type: [number, 'null'] }
+        branch_summary: { type: array, items: { type: object, additionalProperties: true } }
         can_export: { type: boolean, description: 'التصدير على الويب فقط' }
 
     BranchPerformanceRow:
       type: object
+      description: 'BranchPerformancePage::branchSummary بأسماء snake_case'
+      additionalProperties: true
       properties:
         id: { type: integer }
         name: { type: string }
-        rank: { type: [integer, 'null'] }
+        rank: { type: integer }
         charges_total: { $ref: '#/components/schemas/Money' }
         collected_total: { $ref: '#/components/schemas/Money' }
         owed: { $ref: '#/components/schemas/Money' }
@@ -3509,28 +3943,51 @@ components:
 
     DisconnectionList:
       type: object
+      description: 'DisconnectionListPage::listRow بأسماء snake_case'
       properties:
         id: { type: integer }
         title: { type: string }
-        branch: { $ref: '#/components/schemas/BranchRef' }
-        status: { type: string }
-        items_count: { type: integer }
-        warned_count: { type: integer }
-        disconnected_count: { type: integer }
+        notes: { type: [string, 'null'] }
+        branch_name: { type: string }
+        created_by: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
+        is_closed: { type: boolean }
+        closed_at: { type: [string, 'null'], format: date-time }
+        items_count: { type: integer }
+        scheduled_count: { type: integer }
+        overdue_count: { type: integer }
+        disconnected_count: { type: integer }
+        removed_count: { type: integer }
+        fees_total: { $ref: '#/components/schemas/Money' }
+        next_date: { type: [string, 'null'], format: date }
 
     DisconnectionItem:
       type: object
+      description: 'DisconnectionItemPresenter::disconnectionItemRow بأسماء snake_case؛ phone لمن يحق له الإنذار فقط'
       properties:
         id: { type: integer }
         subscription_id: { type: integer }
-        full_name: { type: string }
-        account_number: { type: string }
-        meter_box_number: { type: [string, 'null'] }
+        name: { type: string }
+        account_number: { type: [string, 'null'] }
         phone: { type: [string, 'null'] }
-        balance: { $ref: '#/components/schemas/Money' }
-        status: { type: string }
+        meter_box_number: { type: [string, 'null'] }
+        reason: { type: string }
+        reason_label: { type: string }
+        scheduled_for: { type: string, format: date }
+        status: { type: string, enum: [scheduled, disconnected, removed] }
         status_label: { type: string }
-        scheduled_on: { type: [string, 'null'], format: date }
-        warned_at: { type: [string, 'null'], format: date-time }
-        proposed_fee: { type: [string, 'null'] }
+        is_overdue: { type: boolean }
+        service_status: { type: string }
+        balance: { $ref: '#/components/schemas/Money' }
+        is_paid: { type: boolean }
+        fee: { type: [string, 'null'] }
+        warnings_count: { type: integer }
+        last_warned_at: { type: [string, 'null'] }
+
+    DisconnectionFailure:
+      type: object
+      properties:
+        id: { type: [integer, 'null'] }
+        name: { type: string }
+        account_number: { type: [string, 'null'] }
+        reason: { type: string }

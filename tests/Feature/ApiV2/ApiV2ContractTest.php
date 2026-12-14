@@ -4,8 +4,11 @@ namespace Tests\Feature\ApiV2;
 
 use App\Enums\PermissionKey;
 use App\Jobs\SendSubscriptionMessage;
+use App\Models\Bank;
 use App\Models\Branch;
 use App\Models\CashBox;
+use App\Models\DisconnectionList;
+use App\Models\DisconnectionListItem;
 use App\Models\MeterBox;
 use App\Models\Permission;
 use App\Models\ReadingCycle;
@@ -13,6 +16,7 @@ use App\Models\ReadingEntrySetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Notifications\ActionCompleted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Carbon;
@@ -23,9 +27,9 @@ use Tests\TestCase;
 
 /**
  * The answers of API v2 against its contract (openapi.yaml beside this
- * test: docs/saas/api-v2/openapi.yaml with the corrections listed in the
- * pull request). Every route is described there, and each answer has the
- * types, required fields and enum values its schema gives.
+ * test, kept identical to docs/saas/api-v2/openapi.yaml). Every route is
+ * described there, and each answer has the types, required fields and
+ * enum values its schema gives.
  */
 class ApiV2ContractTest extends TestCase
 {
@@ -42,6 +46,11 @@ class ApiV2ContractTest extends TestCase
     private function contract(): array
     {
         return self::$contract ??= Yaml::parseFile(__DIR__.'/openapi.yaml');
+    }
+
+    public function test_the_published_contract_is_the_tested_one(): void
+    {
+        $this->assertFileEquals(__DIR__.'/openapi.yaml', base_path('docs/saas/api-v2/openapi.yaml'));
     }
 
     public function test_every_v2_route_is_in_the_contract(): void
@@ -117,6 +126,77 @@ class ApiV2ContractTest extends TestCase
         $this->check('put', '/me/work-branch', $this->putJson('/api/v2/me/work-branch', ['branch_id' => $branch->id]));
         $this->check('post', '/auth/logout', $this->postJson('/api/v2/auth/logout'));
         $this->check('get', '/me', $this->getJson('/api/v2/me'));
+
+        $this->assertSame([], $this->mismatches, implode("\n", $this->mismatches));
+    }
+
+    public function test_the_daily_administration_answers_match_their_schemas(): void
+    {
+        Queue::fake([SendSubscriptionMessage::class]);
+        config(['services.sms.driver' => 'http']);
+        $this->travelTo(Carbon::parse('2026-10-11 10:00', 'Asia/Gaza'));
+        $branch = Branch::factory()->create();
+        $head = User::factory()->branchAdmin()->create(['branch_id' => $branch->id]);
+        $head->permissions()->sync(Permission::idsFor([
+            PermissionKey::ViewSubscriptions, PermissionKey::UpdateSubscriptions, PermissionKey::RecordCollections, PermissionKey::RecordCashPayments, PermissionKey::RecordTransferPayments,
+            PermissionKey::ViewMeterReadings, PermissionKey::ApproveMeterReadings, PermissionKey::ManageReadingAssignments, PermissionKey::ReviewReadingSubmissions,
+            PermissionKey::ManageBranchClosings, PermissionKey::CloseCashBoxes, PermissionKey::ViewCollections, PermissionKey::ViewDebtAging, PermissionKey::ViewTransactionAudit,
+            PermissionKey::ViewFinancialReports, PermissionKey::ViewBranchPerformance, PermissionKey::ViewDisconnections, PermissionKey::WarnDisconnections, PermissionKey::ExecuteDisconnections,
+        ]));
+        $auditor = User::factory()->create();
+        $auditor->permissions()->sync(Permission::idsFor([PermissionKey::AuditClosings, PermissionKey::ViewSubscriptions]));
+        $subscription = Subscription::factory()->create(['branch_id' => $branch->id, 'circuit_breaker_id' => null, 'phone' => '0599000111']);
+        SubscriptionTransaction::factory()->for($subscription)->create(['amount' => '500.00']);
+        $cycle = ReadingCycle::factory()->create(['branch_id' => $branch->id]);
+        $list = DisconnectionList::factory()->create(['branch_id' => $branch->id, 'created_by' => $head->id]);
+        $item = DisconnectionListItem::factory()->create(['disconnection_list_id' => $list->id, 'subscription_id' => $subscription->id]);
+        $head->notify(new ActionCompleted('subscription-phone-updated', 'أحمد'));
+
+        $this->asApp($head);
+        $this->check('post', '/branches/{branch}/cash-boxes/actions/{action}', $this->postJson("/api/v2/branches/{$branch->id}/cash-boxes/actions/start", ['operation_id' => $this->operationId()]));
+        $payment = $this->postJson("/api/v2/subscriptions/{$subscription->id}/payments", [
+            'operation_id' => $this->operationId(), 'collector_confirmed' => true, 'amount' => '50', 'currency' => 'ILS', 'payment_method' => 'bank_transfer',
+            'bank_name' => Bank::receiverNames()[0], 'sender_name' => 'سامي', 'reference_number' => 'C-9',
+        ])->assertCreated()->json('id');
+        $entry = SubscriptionTransaction::query()->findOrFail($payment)->boxEntry;
+        $this->check('get', '/subscriptions', $this->getJson('/api/v2/subscriptions?balance=owing&status=active'));
+        $this->check('get', '/subscriptions/{subscription}/statement', $this->getJson("/api/v2/subscriptions/{$subscription->id}/statement"));
+        $this->check('get', '/subscriptions/{subscription}/payments/{transaction}/receipt', $this->getJson("/api/v2/subscriptions/{$subscription->id}/payments/{$payment}/receipt"));
+        $this->check('patch', '/subscriptions/{subscription}/phone', $this->patchJson("/api/v2/subscriptions/{$subscription->id}/phone", ['operation_id' => $this->operationId(), 'phone' => '0599000333']));
+        $this->check('patch', '/subscriptions/{subscription}/phone', $this->patchJson("/api/v2/subscriptions/{$subscription->id}/phone", ['operation_id' => $this->operationId(), 'phone' => '1']));
+        $this->check('get', '/meter-readings', $this->getJson('/api/v2/meter-readings?status=all'));
+        $this->check('post', '/meter-readings/approve', $this->postJson('/api/v2/meter-readings/approve', ['operation_id' => $this->operationId(), 'reading_ids' => [1]]));
+        $this->check('get', '/reading-cycles/{cycle}/submissions', $this->getJson("/api/v2/reading-cycles/{$cycle->id}/submissions"));
+        $this->check('post', '/reading-submissions/{submission}/review', $this->postJson('/api/v2/reading-submissions/999999/review', ['operation_id' => $this->operationId(), 'decision' => 'reject']));
+        $this->check('get', '/branches/{branch}/cash-boxes', $this->getJson("/api/v2/branches/{$branch->id}/cash-boxes?place=open"));
+        $this->check('post', '/branches/{branch}/cash-boxes/actions/{action}', $this->postJson("/api/v2/branches/{$branch->id}/cash-boxes/actions/receive", ['operation_id' => $this->operationId(), 'record' => $entry->cash_box_id]));
+        $this->check('post', '/cash-boxes/{box}/confirm', $this->postJson("/api/v2/cash-boxes/{$entry->cash_box_id}/confirm", ['operation_id' => $this->operationId()]));
+        $this->check('post', '/audit-notes/{note}/reply', $this->postJson('/api/v2/audit-notes/999999/reply', ['operation_id' => $this->operationId(), 'body' => 'تم']));
+        $this->check('get', '/collections/summary', $this->getJson('/api/v2/collections/summary'));
+        $this->check('get', '/dashboard', $this->getJson('/api/v2/dashboard'));
+        $this->check('get', '/dashboard/debts', $this->getJson('/api/v2/dashboard/debts'));
+        $this->check('get', '/dashboard/latest-payments', $this->getJson('/api/v2/dashboard/latest-payments'));
+        $this->check('get', '/ledger', $this->getJson('/api/v2/ledger'));
+        $this->check('get', '/receivables', $this->getJson('/api/v2/receivables'));
+        $this->check('get', '/transaction-audit', $this->getJson('/api/v2/transaction-audit'));
+        $this->check('get', '/reports/summary', $this->getJson('/api/v2/reports/summary'));
+        $this->check('get', '/branch-performance', $this->getJson('/api/v2/branch-performance'));
+        $this->check('get', '/branch-performance/{branch}', $this->getJson("/api/v2/branch-performance/{$branch->id}"));
+        $this->check('get', '/disconnection-lists', $this->getJson('/api/v2/disconnection-lists'));
+        $this->check('get', '/disconnection-lists/{list}', $this->getJson("/api/v2/disconnection-lists/{$list->id}"));
+        $this->check('post', '/disconnection-lists/{list}/items/preview', $this->postJson("/api/v2/disconnection-lists/{$list->id}/items/preview", ['ids' => [$item->id]]));
+        $this->check('post', '/disconnection-lists/{list}/items/warn', $this->postJson("/api/v2/disconnection-lists/{$list->id}/items/warn", ['operation_id' => $this->operationId(), 'ids' => [$item->id], 'channel' => 'sms', 'body' => 'إنذار']));
+        $this->check('post', '/disconnection-lists/{list}/items/confirm', $this->postJson("/api/v2/disconnection-lists/{$list->id}/items/confirm", ['operation_id' => $this->operationId(), 'ids' => [$item->id], 'fees' => [$item->id => '0'], 'confirmed' => true]));
+        $this->check('get', '/notifications', $this->getJson('/api/v2/notifications'));
+        $this->check('post', '/notifications/read', $this->postJson('/api/v2/notifications/read'));
+
+        $this->asApp($auditor);
+        $this->check('get', '/cash-box-entries/{entry}/bank-audit', $this->getJson("/api/v2/cash-box-entries/{$entry->id}/bank-audit"));
+        $this->check('post', '/cash-box-entries/{entry}/bank-audit', $this->postJson("/api/v2/cash-box-entries/{$entry->id}/bank-audit", ['operation_id' => $this->operationId(), 'bank_amount' => '50']));
+        $period = $this->check('get', '/branches/{branch}/cash-boxes', $this->getJson("/api/v2/branches/{$branch->id}/cash-boxes"))->json();
+        $this->check('post', '/period-audits', $this->postJson('/api/v2/period-audits', ['operation_id' => $this->operationId(), 'branch_id' => $branch->id, 'week' => $period['week'],
+            'box_ids' => $period['period_audit']['box_ids'], 'snapshot' => $period['period_audit']['snapshot'], 'confirmed' => true]));
+        $this->check('post', '/cash-boxes/{box}/audit', $this->postJson("/api/v2/cash-boxes/{$entry->cash_box_id}/audit", ['operation_id' => $this->operationId(), 'confirmed' => true]));
 
         $this->assertSame([], $this->mismatches, implode("\n", $this->mismatches));
     }

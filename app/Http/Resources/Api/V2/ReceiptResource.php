@@ -31,7 +31,7 @@ class ReceiptResource extends JsonResource
                 'id' => $subscription->id,
                 'full_name' => $subscription->displayName(),
                 'account_number' => $subscription->account_number,
-                'subscriber_number' => $subscription->profile?->subscriber_number,
+                'subscriber_number' => $subscription->profile?->subscriber_number === null ? null : (string) $subscription->profile->subscriber_number,
                 'phone' => $subscription->contactPhone(),
                 'branch_name' => $subscription->branch->name,
                 'meter_box_number' => $subscription->meterBox?->box_number,

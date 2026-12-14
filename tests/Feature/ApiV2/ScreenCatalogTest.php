@@ -4,6 +4,7 @@ namespace Tests\Feature\ApiV2;
 
 use App\Enums\UserRole;
 use App\Models\Branch;
+use App\Models\ReadingCycle;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,6 +36,7 @@ class ScreenCatalogTest extends TestCase
         $branch = Branch::factory()->create();
         $user = User::factory()->create(['role' => $role, 'branch_id' => $role === UserRole::SuperAdmin ? null : $branch->id]);
         $subscription = Subscription::factory()->create(['branch_id' => $branch->id]);
+        $cycle = ReadingCycle::factory()->create(['branch_id' => $branch->id]);
         $this->asApp($user);
         if ($role === UserRole::FinancialAuditor) {
             // Audit-only accounts are refused before any screen (GAPS G9).
@@ -55,11 +57,29 @@ class ScreenCatalogTest extends TestCase
             'messages.subscribers' => fn () => $this->getJson('/api/v2/messages/subscribers'),
             'messages.send' => fn () => $this->postJson("/api/v2/subscriptions/{$subscription->id}/messages", ['operation_id' => $this->operationId()]),
             'cash_boxes.mine' => fn () => $this->getJson('/api/v2/cash-boxes/mine'),
+            'dashboard' => fn () => $this->getJson('/api/v2/dashboard'),
+            'subscriptions.statement' => fn () => $this->getJson("/api/v2/subscriptions/{$subscription->id}/statement"),
+            'subscriptions.browse' => fn () => $this->getJson('/api/v2/subscriptions?status=active'),
+            'readings.approval' => fn () => $this->postJson('/api/v2/meter-readings/approve', ['operation_id' => $this->operationId()]),
+            'readings.submissions' => fn () => $this->getJson("/api/v2/reading-cycles/{$cycle->id}/submissions"),
+            'cash_boxes.branch' => fn () => $this->getJson("/api/v2/branches/{$branch->id}/cash-boxes"),
+            'cash_boxes.mine_actions' => fn () => $this->postJson('/api/v2/audit-notes/999999/reply', ['operation_id' => $this->operationId(), 'body' => 'رد']),
+            'collections.summary' => fn () => $this->getJson('/api/v2/collections/summary'),
+            'audit.approvals' => fn () => $this->postJson('/api/v2/period-audits', ['operation_id' => $this->operationId()]),
+            'audit.transactions' => fn () => $this->getJson('/api/v2/transaction-audit'),
+            'finance.ledger' => fn () => $this->getJson('/api/v2/ledger'),
+            'finance.receivables' => fn () => $this->getJson('/api/v2/receivables'),
+            'reports.summary' => fn () => $this->getJson('/api/v2/reports/summary'),
+            'reports.branch_performance' => fn () => $this->getJson("/api/v2/branch-performance/{$branch->id}"),
+            'disconnections.field' => fn () => $this->getJson('/api/v2/disconnection-lists'),
         ];
+        // A screen reached through a record that does not exist answers 404 for those who may open it, 403 for the rest.
+        $missingIsOpen = ['cash_boxes.mine_actions'];
 
         foreach ($probes as $screen => $probe) {
             $status = $probe()->getStatusCode();
-            $this->assertSame(in_array($screen, $screens, true), ! in_array($status, [403, 404], true), "{$role->value}: {$screen} answered {$status}");
+            $refused = in_array($screen, $missingIsOpen, true) ? $status === 403 : in_array($status, [403, 404], true);
+            $this->assertSame(in_array($screen, $screens, true), ! $refused, "{$role->value}: {$screen} answered {$status}");
         }
     }
 }
