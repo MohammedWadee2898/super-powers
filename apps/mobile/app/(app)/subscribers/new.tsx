@@ -26,7 +26,7 @@ export default function NewSubscriberScreen() {
       footer={draft && write.phase === 'idle' && !saved ? <PrimaryKey onPress={subscriber.save}>{ar.subscriberForm.save}</PrimaryKey> : null}
     >
       {options.isError ? <Notice tone="bad" title={errorText(options.error)} actionLabel={ar.common.retry} onAction={() => void options.refetch()} /> : null}
-      <WritePanel write={write} title={ar.subscriberForm.confirmNewTitle} description={write.pending ? ar.subscriberForm.confirmBody(write.pending.full_name) : null} confirmLabel={ar.subscriberForm.confirm} refusal={subscriber.refusal} />
+      <WritePanel write={write} title={ar.subscriberForm.confirmNewTitle} description={write.pending ? ar.subscriberForm.confirmBody(write.pending.input.full_name) : null} confirmLabel={ar.subscriberForm.confirm} refusal={subscriber.refusal} />
       {saved ? <Notice tone="good" title={ar.subscriberForm.created} actionLabel={ar.subscriberForm.open} onAction={() => router.replace(`/collections/${saved.id}`)} /> : null}
       {!form || !draft ? (
         options.isPending ? <LoadingState /> : null

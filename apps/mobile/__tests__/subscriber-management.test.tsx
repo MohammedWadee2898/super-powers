@@ -12,6 +12,8 @@ import type { SubscriptionDetail } from '@/api/types';
 import { openDatabase } from '@/db/database';
 import type { Db } from '@/db/types';
 import { subscriberLinks } from '@/screens/subscriberLinks';
+import { saveWrite } from '@/sync/pendingWrites';
+import type { SubscriberWrite } from '@/hooks/useSubscriberForm';
 import { draftFrom, draftProblems, fieldOf, inputFrom, newDraft, statusOptions } from '@/subscriptions/form';
 import { memoryDb } from './support/memoryDb';
 import { me, mockServer, renderScreen, signedIn } from './support/screens';
@@ -112,6 +114,8 @@ describe('the subscriber form rules', () => {
     expect(statusOptions(options(), fields()).map((status) => status.value)).toEqual(['active', 'disconnected']);
     expect(statusOptions(options(), null)).toHaveLength(3);
     expect([fieldOf('meter_box_id'), fieldOf('subscription_phone'), fieldOf('plan_limit'), fieldOf('full_name')]).toEqual(['meter_box', 'phone', 'form', 'full_name']);
+    // A reason about a field the form does not show goes above the form, never to nothing.
+    expect([fieldOf('subscription_date'), fieldOf('operation_id'), fieldOf('source_subscription_id'), fieldOf('meter_box')]).toEqual(['form', 'form', 'form', 'meter_box']);
   });
 });
 
@@ -207,6 +211,44 @@ describe('editing a subscriber (M18)', () => {
     expect(await screen.findByText('حُفظ التعديل.')).toBeOnTheScreen();
     expect(puts[0]).toEqual(expect.objectContaining({ full_name: 'سامي أحمد', subscription_phone: '0599000222', meter_box_id: 3, minimum_charge: '20.00', subscription_fee: '50.00' }));
     expect(puts[0]).not.toHaveProperty('phone');
+  });
+});
+
+describe('a kept save (B1)', () => {
+  it('is sent again to the route it was asked for, even before the edit screen has loaded', async () => {
+    signedIn(me({ screens: screens('subscriptions.edit') }));
+    const operationId = '11111111-2222-4333-8444-555555555555';
+    const kept: SubscriberWrite & { operation_id: string } = {
+      target: { method: 'PUT', path: 'subscriptions/7' },
+      input: { full_name: 'سامي أحمد', tariff_id: 1, status: 'active', minimum_charge: '20.00' },
+      operation_id: operationId,
+    };
+    await saveWrite(db, {
+      operation_id: operationId,
+      user_id: 5,
+      scope: 'subscriber-edit:7',
+      body: kept,
+      saved_at: new Date().toISOString(),
+    });
+    const sent: { route: string; body: Record<string, unknown> }[] = [];
+    mockServer({
+      // The edit form never loads: the resend must not depend on it.
+      'GET subscriptions/7/edit': () => new Promise<never>(() => undefined),
+      'PUT subscriptions/7': (body) => {
+        sent.push({ route: 'PUT subscriptions/7', body: body as Record<string, unknown> });
+        return { body: { subscription: fields({ full_name: 'سامي أحمد' }) } };
+      },
+      'POST subscriptions': (body) => {
+        sent.push({ route: 'POST subscriptions', body: body as Record<string, unknown> });
+        return { status: 201, body: { subscription: fields({ id: 99 }) } };
+      },
+    });
+
+    await renderScreen(<EditSubscriberScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'أعد المحاولة بنفس البيانات' }));
+
+    expect(await screen.findByText('حُفظ التعديل.')).toBeOnTheScreen();
+    expect(sent).toEqual([{ route: 'PUT subscriptions/7', body: { full_name: 'سامي أحمد', tariff_id: 1, status: 'active', minimum_charge: '20.00', operation_id: operationId } }]);
   });
 });
 

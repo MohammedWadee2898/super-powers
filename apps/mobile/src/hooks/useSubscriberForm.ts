@@ -1,13 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { admin } from '@/api/adminEndpoints';
 import type { SubscriptionFields, SubscriptionFormOptions, SubscriptionInput } from '@/api/adminTypes';
 import { appApi } from '@/api/appClient';
 import { ar } from '@/i18n/ar';
 import { draftFrom, draftProblems, fieldOf, inputFrom, newDraft, type DraftField, type SubscriberDraft } from '@/subscriptions/form';
 
 import { useOnlineWrite } from './useOnlineWrite';
+
+/**
+ * A save as it is kept on the phone: the exact request it was asked as
+ * (POST /subscriptions or PUT /subscriptions/{id}) with its body, so a resend
+ * goes where the first try went, whatever the screen has loaded since.
+ */
+export interface SubscriberWrite {
+  target: { method: 'POST' | 'PUT'; path: string };
+  input: SubscriptionInput;
+}
 
 /**
  * A subscriber's form, new or edited: the draft as typed, the form's own
@@ -20,8 +29,8 @@ export function useSubscriberForm(form: SubscriptionFormOptions | undefined, exi
   const [changes, setChanges] = useState<Partial<SubscriberDraft>>({});
   const [checked, setChecked] = useState(false);
   const [saved, setSaved] = useState<SubscriptionFields | null>(null);
-  const write = useOnlineWrite<SubscriptionInput, { subscription: SubscriptionFields }>(
-    (body) => (existing ? admin.updateSubscription(appApi(), existing.id, body) : admin.createSubscription(appApi(), body)),
+  const write = useOnlineWrite<SubscriberWrite, { subscription: SubscriptionFields }>(
+    ({ target, input, operation_id }) => appApi().request<{ subscription: SubscriptionFields }>(target.path, { method: target.method, body: { ...input, operation_id } }),
     {
       scope,
       onDone: async ({ subscription }) => {
@@ -71,7 +80,10 @@ export function useSubscriberForm(form: SubscriptionFormOptions | undefined, exi
       if (Object.keys(draftProblems(draft, form, existing)).length > 0) {
         return false;
       }
-      write.ask(inputFrom(draft, form, existing));
+      write.ask({
+        target: existing ? { method: 'PUT', path: `subscriptions/${existing.id}` } : { method: 'POST', path: 'subscriptions' },
+        input: inputFrom(draft, form, existing),
+      });
       return true;
     },
   };

@@ -162,17 +162,17 @@ export function statusOptions(form: SubscriptionFormOptions, existing: Subscript
   return existing?.has_been_active ? form.statuses.filter((status) => status.value !== 'suspended') : form.statuses;
 }
 
-/** A server field (meter_box_id, subscription_phone, plan_limit…) to the form's field that shows it. */
+/** The fields the form shows; a reason about anything else goes above the form. */
+const FORM_FIELDS = new Set<string>(Object.keys(newDraft({ tariffs: [] } as unknown as SubscriptionFormOptions)));
+
+/**
+ * A server field to the form's field that shows it (meter_box_id → the box,
+ * subscription_phone → the phone); a field the form has no place for
+ * (plan_limit, subscription_date, operation_id…) to 'form', whose message is
+ * then shown above the form.
+ */
 export function fieldOf(serverField: string): DraftField | 'form' {
-  switch (serverField) {
-    case 'meter_box_id':
-      return 'meter_box';
-    case 'subscription_phone':
-      return 'phone';
-    case 'source_subscription_id':
-    case 'plan_limit':
-      return 'form';
-    default:
-      return serverField as DraftField;
-  }
+  const shown: Record<string, DraftField> = { meter_box_id: 'meter_box', subscription_phone: 'phone' };
+  const field = shown[serverField] ?? serverField;
+  return FORM_FIELDS.has(field) ? (field as DraftField) : 'form';
 }

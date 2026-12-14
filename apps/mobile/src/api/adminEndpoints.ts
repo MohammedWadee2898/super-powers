@@ -33,7 +33,6 @@ import type {
   SubscriberMessage,
   SubscriptionFields,
   SubscriptionFormOptions,
-  SubscriptionInput,
   TariffSegment,
   TariffSegments,
   TransactionAudit,
@@ -56,9 +55,6 @@ export const admin = {
     api.request<{ id: number; phone: string | null }>(`subscriptions/${subscriptionId}/phone`, { method: 'PATCH', body }),
   newSubscriptionForm: (api: ApiClient) => api.request<{ form: SubscriptionFormOptions }>('subscriptions/new'),
   editSubscription: (api: ApiClient, subscriptionId: number) => api.request<{ subscription: SubscriptionFields; form: SubscriptionFormOptions }>(`subscriptions/${subscriptionId}/edit`),
-  createSubscription: (api: ApiClient, body: Op & SubscriptionInput) => api.request<{ subscription: SubscriptionFields }>('subscriptions', { method: 'POST', body }),
-  updateSubscription: (api: ApiClient, subscriptionId: number, body: Op & SubscriptionInput) =>
-    api.request<{ subscription: SubscriptionFields }>(`subscriptions/${subscriptionId}`, { method: 'PUT', body }),
   meterBoxOptions: (api: ApiClient, query: { search?: string; branch_id?: number }, signal: Signal) =>
     api.request<{ data: MeterBoxOption[]; has_more: boolean }>('meter-boxes/options', { query, signal }),
   tariffSegments: (api: ApiClient) => api.request<TariffSegments>('tariff-segments'),

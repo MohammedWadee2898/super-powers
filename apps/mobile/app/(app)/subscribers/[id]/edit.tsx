@@ -28,7 +28,7 @@ export default function EditSubscriberScreen() {
     >
       {loaded.isError ? <Notice tone="bad" title={errorText(loaded.error)} actionLabel={ar.common.retry} onAction={() => void loaded.refetch()} /> : null}
       {existing ? <BodyText>{`${existing.display_name} · ${ltr(existing.account_number)}`}</BodyText> : null}
-      <WritePanel write={write} title={ar.subscriberForm.confirmEditTitle} description={write.pending ? ar.subscriberForm.confirmBody(write.pending.full_name) : null} confirmLabel={ar.subscriberForm.confirm} refusal={subscriber.refusal} />
+      <WritePanel write={write} title={ar.subscriberForm.confirmEditTitle} description={write.pending ? ar.subscriberForm.confirmBody(write.pending.input.full_name) : null} confirmLabel={ar.subscriberForm.confirm} refusal={subscriber.refusal} />
       {saved ? <Notice tone="good" title={ar.subscriberForm.updated} actionLabel={ar.subscriberForm.open} onAction={() => router.replace(`/collections/${saved.id}`)} /> : null}
       {loaded.data && draft ? (
         <SubscriberForm draft={draft} onChange={subscriber.change} form={loaded.data.form} existing={loaded.data.subscription} errors={subscriber.errors} isDisabled={write.phase !== 'idle'} />
