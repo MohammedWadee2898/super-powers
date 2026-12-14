@@ -30,6 +30,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
    - `LOG_LEVEL=warning`.
 
    Never commit secrets: the repository is public.
+   In production with an https `APP_URL` every generated URL is https (`URL::forceScheme`). Laravel Cloud's proxy is trusted by the framework; elsewhere set `TRUSTED_PROXIES`.
 5. **Build command:** `composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize`. **Deploy command:** `php artisan migrate --force && php artisan tenants:migrate-all`.
 6. **Scheduler** on. **Queue:** a managed queue or a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Every scheduled duty runs `onOneServer`.
 7. **Domains:** the central domain, plus `*.<central>` **(verify wildcard support and certificates)**, or each company's subdomain. Add a company's own domain in Cloud and in the company's record. Check `/up`.

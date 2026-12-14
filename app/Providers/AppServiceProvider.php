@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use RuntimeException;
@@ -133,6 +134,21 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin());
 
         $this->defineApiV2RateLimits();
+        $this->useHttpsUrls();
+    }
+
+    /**
+     * In production with an https APP_URL every generated address (links,
+     * redirects, signed URLs) is https, even when the TLS proxy in front
+     * hands the request on as plain http. Behind a trusted proxy
+     * (config/trustedproxy.php; Laravel Cloud's is trusted already) the
+     * forwarded scheme and host are used too.
+     */
+    public function useHttpsUrls(): void
+    {
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
     }
 
     /**

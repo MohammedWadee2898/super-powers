@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Providers\AppServiceProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class SecurityHeadersTest extends TestCase
@@ -45,6 +47,27 @@ class SecurityHeadersTest extends TestCase
         config(['trustedproxy.proxies' => '10.0.0.0/8']);
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withHeaders($forwarded)->get('http://localhost/login')
             ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    public function test_behind_a_trusted_proxy_redirects_and_links_keep_the_forwarded_https_address(): void
+    {
+        config(['trustedproxy.proxies' => '10.0.0.0/8']);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])
+            ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'admin.company.test', 'X-Forwarded-Port' => '443'])
+            ->get('http://localhost:8080/dashboard')
+            ->assertRedirect('https://admin.company.test/login');
+    }
+
+    public function test_in_production_with_an_https_address_every_generated_url_is_https(): void
+    {
+        config(['app.url' => 'https://superpowers.test']);
+        $this->app['env'] = 'production';
+
+        (new AppServiceProvider($this->app))->useHttpsUrls();
+
+        $this->assertStringStartsWith('https://', route('login'));
+        $this->assertStringStartsWith('https://', URL::signedRoute('login'));
     }
 
     public function test_x_powered_by_and_the_inertia_devtools_headers_are_not_given_away(): void
