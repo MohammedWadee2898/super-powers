@@ -118,7 +118,8 @@ class SplitPaymentController extends Controller
             ? ($actor->auditIncludesBranch($payment->subscription->branch_id) && LineHistory::isInClosedDay($payment))
             || ($payment->subscription->branch_id === $actor->workBranchId() && ! $actor->isAuditOnly())
             : ($seesEveryBranch || $payment->subscription->branch_id === $actor->workBranchId())));
-        abort_if($actor->hasFinancialAuditAccess() && $visible->isEmpty(), 404);
+        // A transfer none of whose parts the user may see is not theirs to open: its sender, reference and total stay in its own branch.
+        abort_if($visible->isEmpty() && ! $actor->isSuperAdmin(), 404);
         $standingTotal = $splitPayment->standingTotal();
 
         return response()->json([
