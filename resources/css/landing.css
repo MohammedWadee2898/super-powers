@@ -882,6 +882,10 @@
     font-size: 16px;
 }
 
+.sp-landing .sp-plan[data-featured='true'] .sp-plan-name {
+    color: #fff;
+}
+
 .sp-landing .sp-plan[data-featured='true'] :is(.sp-plan-description, .sp-plan-limits dt, .sp-plan-period) {
     color: #c9d1e2;
 }
