@@ -926,7 +926,7 @@ class BranchOperationsSimulationTest extends TestCase
     private function assertClosedBoxesAndAuditsNeverChange(): void
     {
         foreach (CashBox::query()->whereNotIn('status', ['open', 'pending'])->with(['payments.transaction', 'audit'])->get() as $box) {
-            $sealed = json_encode([$box->getAttributes(), $box->payments->map(fn (CashBoxPayment $entry): array => [$entry->getAttributes(), $entry->transaction?->getAttributes()])->all()], JSON_THROW_ON_ERROR);
+            $sealed = json_encode([$box->getAttributes(), $box->payments->sortBy('id')->values()->map(fn (CashBoxPayment $entry): array => [$entry->getAttributes(), $entry->transaction?->getAttributes()])->all()], JSON_THROW_ON_ERROR);
             $this->sealedBoxes[$box->id] ??= $sealed;
             $this->assertSame($this->sealedBoxes[$box->id], $sealed, $this->failure("closed box {$box->id} or a payment in it changed"));
 
