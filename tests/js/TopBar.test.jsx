@@ -18,6 +18,11 @@ describe('the top bar', () => {
         expect(screen.getByText(name, { exact: true })).toBeTruthy();
     });
 
+    it('names the home link with the company and its English name, never an empty field', () => {
+        renderBar({}, { name: 'شركة النور', nameEnglish: null, logo: '/logo.png' });
+        expect(screen.getByRole('link', { name: 'شركة النور، الصفحة الرئيسية' })).toBeTruthy();
+    });
+
     it("shows the section's pages as tabs inside the bar, one appearance key and no account menu", () => {
         renderBar({ subnav: <nav aria-label="صفحات القسم"><a href="/subscriptions">المشتركون</a></nav> });
 
