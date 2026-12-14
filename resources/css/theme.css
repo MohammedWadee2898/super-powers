@@ -445,6 +445,68 @@
 }
 
 /*
+ * ── 7. Panels ────────────────────────────────────────────────────────────
+ *
+ * The graphite palette, including the frosted white and charcoal surfaces
+ * used by the signed-in shell. Solid fallbacks use the same RGB values.
+ *
+ * Every text colour here reads at 4.5:1 or more (WCAG AA) on the page and
+ * on a panel.
+ */
+:root {
+    /* Fields: the deepest layer, where one types (white on a light page, darker than the tile on a dark one). */
+    --panel-field: 255 255 255;
+    --panel-tile: 244 245 247;
+    --panel-field-line: 222 226 231;
+    --panel-page: 236 238 241;
+    --panel-ink: 31 35 41;
+    --panel-muted: 84 90 100;
+    --panel-faint: 93 100 110;
+    --panel-bg: 255 255 255;
+    --panel-line: 0 0 0 / 0.09;
+    --panel-line-strong: 0 0 0 / 0.16;
+    --panel-fill: 0 0 0 / 0.04;
+    --panel-fill-strong: 0 0 0 / 0.07;
+    /* Depth without noise: light from above (a bright top edge), then a soft layered shadow under the panel. */
+    --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(16 20 26 / 0.05), 0 10px 28px -14px rgb(16 20 26 / 0.16);
+    --panel-highlight: 255 255 255 / 0.9;
+    --panel-ambient:
+        radial-gradient(1200px 640px at 85% -12%, rgb(255 255 255 / 0.75), transparent 62%),
+        radial-gradient(900px 600px at 0% 112%, rgb(20 25 35 / 0.04), transparent 62%);
+    /* Solid by default; the glass look (html[data-surface='glass'], below) lets the page through, frosted. */
+    --panel-opacity: 1;
+    --panel-frost: none;
+
+    --panel-success: 8 105 66;
+    --panel-warning: 146 86 4;
+    --panel-danger: 180 32 48;
+    --panel-info: 3 105 161;
+}
+
+.dark {
+    --panel-field: 30 34 40;
+    --panel-tile: 28 32 38;
+    --panel-field-line: 44 50 58;
+    --panel-page: 12 14 17;
+    --panel-ink: 238 240 243;
+    --panel-muted: 170 177 187;
+    --panel-faint: 150 157 167;
+    --panel-bg: 21 24 29;
+    --panel-line: 255 255 255 / 0.08;
+    --panel-line-strong: 255 255 255 / 0.16;
+    --panel-fill: 255 255 255 / 0.05;
+    --panel-fill-strong: 255 255 255 / 0.09;
+    --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 12px 32px -16px rgb(0 0 0 / 0.8);
+    --panel-highlight: 255 255 255 / 0.08;
+    --panel-ambient: radial-gradient(1300px 720px at 85% -12%, rgb(255 255 255 / 0.05), transparent 62%);
+
+    --panel-success: 60 207 145;
+    --panel-warning: 234 168 66;
+    --panel-danger: 242 100 111;
+    --panel-info: 56 189 248;
+}
+
+/*
  * The glass look, the person's own choice in the account menu (useSurface,
  * kept in this browser): panels let a faint wash of the brand colour,
  * the transfer blue and the payment green through, frosted. Solid where the
