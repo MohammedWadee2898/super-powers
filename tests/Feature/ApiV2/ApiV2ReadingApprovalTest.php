@@ -5,6 +5,7 @@ namespace Tests\Feature\ApiV2;
 use App\Enums\MeterReadingStatus;
 use App\Enums\PermissionKey;
 use App\Enums\ReadingSubmissionStatus;
+use App\Models\MeterBox;
 use App\Models\MeterReading;
 use App\Models\ReadingAssignment;
 use App\Models\ReadingCycle;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Support\Readings\ReadingWeeks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -25,9 +27,9 @@ class ApiV2ReadingApprovalTest extends TestCase
     use CallsApiV2;
     use RefreshDatabase;
 
-    private function pendingReading(User $user, array $attributes = []): MeterReading
+    private function pendingReading(User $user, array $attributes = [], ?Subscription $subscription = null): MeterReading
     {
-        $subscription = Subscription::factory()->create(['branch_id' => $user->branch_id]);
+        $subscription ??= Subscription::factory()->create(['branch_id' => $user->branch_id]);
 
         return MeterReading::factory()->for($subscription)->create([
             'week_start' => ReadingWeeks::latestEndedWeekStart($user->branch_id)->toDateString(),
@@ -89,6 +91,31 @@ class ApiV2ReadingApprovalTest extends TestCase
         // Another branch's reading is never approved, by id either.
         $this->postJson('/api/v2/meter-readings/approve', ['operation_id' => $this->operationId(), 'reading_ids' => [$foreign->id]])->assertUnprocessable();
         $this->assertSame(MeterReadingStatus::Pending, $foreign->refresh()->status);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function searches(): array
+    {
+        return ['a phone the list does not search' => ['0599111222'], 'a meter box the list finds' => ['BOX-12'], 'a name' => ['سامي'], 'nothing' => ['']];
+    }
+
+    #[DataProvider('searches')]
+    public function test_approving_all_approves_exactly_what_the_list_shows(string $search): void
+    {
+        $approver = $this->userWith([PermissionKey::ViewMeterReadings, PermissionKey::ApproveMeterReadings]);
+        $box = MeterBox::factory()->create(['branch_id' => $approver->branch_id, 'box_number' => 'BOX-12']);
+        $this->pendingReading($approver, subscription: Subscription::factory()->create(['branch_id' => $approver->branch_id, 'phone' => '0599111222', 'full_name' => 'أحمد']));
+        $this->pendingReading($approver, subscription: Subscription::factory()->create(['branch_id' => $approver->branch_id, 'meter_box_id' => $box->id, 'full_name' => 'خالد']));
+        $this->pendingReading($approver, subscription: Subscription::factory()->create(['branch_id' => $approver->branch_id, 'full_name' => 'سامي']));
+
+        $listed = $this->asApp($approver)->getJson('/api/v2/meter-readings?per_page=100&search='.urlencode($search))->assertOk()->json();
+        $response = $this->postJson('/api/v2/meter-readings/approve', ['operation_id' => $this->operationId(), 'all' => true, 'week' => $listed['week_start'], 'search' => $search]);
+
+        $shown = collect($listed['data'])->pluck('reading_id')->sort()->values()->all();
+        $this->assertSame($shown, MeterReading::query()->where('status', MeterReadingStatus::Approved)->orderBy('id')->pluck('id')->all());
+        $shown === [] ? $response->assertUnprocessable()->assertJsonValidationErrors('reading_ids') : $response->assertOk()->assertJsonPath('approved', count($shown));
     }
 
     public function test_approving_needs_its_permission(): void

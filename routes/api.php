@@ -146,7 +146,7 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
             });
 
             Route::get('/notifications', [NotificationController::class, 'index'])->middleware('throttle:v2-read')->name('notifications.index');
-            Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:v2-write')->name('notifications.read');
+            Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('notifications.read');
 
             Route::middleware('v2.feature:disconnections')->group(function (): void {
                 Route::get('/disconnection-lists', [DisconnectionController::class, 'index'])->middleware('throttle:v2-read')->name('disconnection-lists.index');

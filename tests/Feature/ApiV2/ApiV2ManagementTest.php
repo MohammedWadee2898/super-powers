@@ -187,9 +187,13 @@ class ApiV2ManagementTest extends TestCase
 
         $this->asApp($user)->getJson('/api/v2/notifications')->assertOk()->assertJsonPath('meta.total', 2)->assertJsonPath('unread_count', 2)
             ->assertJsonPath('data.0.read_at', null)->assertJsonStructure(['data' => [['id', 'action', 'subject', 'created_at']]]);
-        $this->postJson('/api/v2/notifications/read', ['ids' => [$first, $other->notifications()->first()->id]])->assertNoContent();
+        $read = ['operation_id' => $this->operationId(), 'ids' => [$first, $other->notifications()->first()->id]];
+        $this->postJson('/api/v2/notifications/read', $read)->assertNoContent();
+        $this->postJson('/api/v2/notifications/read', $read)->assertNoContent()->assertHeader('Idempotent-Replayed', 'true');
+        $this->postJson('/api/v2/notifications/read', [...$read, 'ids' => []])->assertConflict()->assertJsonPath('code', 'operation_conflict');
+        $this->postJson('/api/v2/notifications/read')->assertUnprocessable()->assertJsonValidationErrors('operation_id');
         $this->getJson('/api/v2/notifications')->assertJsonPath('unread_count', 1);
-        $this->postJson('/api/v2/notifications/read')->assertNoContent();
+        $this->postJson('/api/v2/notifications/read', ['operation_id' => $this->operationId()])->assertNoContent();
         $this->getJson('/api/v2/notifications')->assertJsonPath('unread_count', 0);
         $this->assertSame(1, $other->unreadNotifications()->count());
     }

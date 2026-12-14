@@ -2,9 +2,11 @@
 
 namespace App\Support\Readings;
 
+use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\ActionCompleted;
 use App\Support\Queries\ReadingSheetQuery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -19,15 +21,19 @@ use Illuminate\Validation\ValidationException;
 class ApproveMeterReadings
 {
     /**
+     * @param  Builder<Subscription>|null  $sheet  the subscriptions "all" covers, when not the website sheet's search and filters
      * @return array{approved: int, held_back: int}
      *
      * @throws ValidationException when nothing could be approved
      */
-    public static function handle(Request $request, User $actor): array
+    public static function handle(Request $request, User $actor, ?Builder $sheet = null): array
     {
-        $query = $request->boolean('all')
-            ? ReadingSheetQuery::pendingInSheet($request, $actor, ReadingWeeks::weekStartFor($request->date('week'), ReadingSheetQuery::sheetBranchId($request, $actor))->toDateString())
-            : ReadingSheetQuery::pendingReadings($actor)->whereKey($request->input('reading_ids'));
+        $week = fn (): string => ReadingWeeks::weekStartFor($request->date('week'), ReadingSheetQuery::sheetBranchId($request, $actor))->toDateString();
+        $query = match (true) {
+            ! $request->boolean('all') => ReadingSheetQuery::pendingReadings($actor)->whereKey($request->input('reading_ids')),
+            $sheet !== null => ReadingSheetQuery::pendingReadings($actor)->whereWeek('=', $week())->whereIn('subscription_id', (clone $sheet)->reorder()->select('subscriptions.id')),
+            default => ReadingSheetQuery::pendingInSheet($request, $actor, $week()),
+        };
 
         $confirmUnusual = ! $request->boolean('all') && $request->boolean('confirm_unusual');
         $approved = $heldBack = 0;

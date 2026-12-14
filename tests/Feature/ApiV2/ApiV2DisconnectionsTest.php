@@ -56,6 +56,26 @@ class ApiV2DisconnectionsTest extends TestCase
             ->assertJsonPath('too_many', false)->assertJsonPath('items.0.fee', DisconnectionListItem::usualFee());
     }
 
+    public function test_previewing_all_keeps_to_the_lists_filters(): void
+    {
+        $warner = $this->userWith([PermissionKey::ViewDisconnections, PermissionKey::WarnDisconnections]);
+        $list = $this->listFor($warner);
+        $today = $this->item($list);
+        $today->update(['scheduled_for' => now(config('app.business_timezone'))->toDateString()]);
+        $later = $this->item($list);
+        $removed = $this->item($list);
+        $removed->update(['status' => DisconnectionItemStatus::Removed]);
+        $url = "/api/v2/disconnection-lists/{$list->id}";
+
+        $shown = $this->asApp($warner)->getJson("{$url}?timing=today")->assertOk()->json('data.*.id');
+        $this->assertSame([$today->id], $shown);
+        $this->postJson("{$url}/items/preview", ['all' => true, 'timing' => 'today'])->assertOk()->assertJsonPath('items.*.id', $shown);
+        $this->postJson("{$url}/items/preview", ['all' => true, 'status' => 'removed'])->assertOk()->assertJsonPath('items.*.id', [$removed->id]);
+        $this->postJson("{$url}/items/preview", ['all' => true])->assertOk()->assertJsonCount(3, 'items');
+        $this->postJson("{$url}/items/preview", ['all' => true, 'timing' => 'someday'])->assertUnprocessable()->assertJsonValidationErrors('timing');
+        $this->assertNotNull($later->id);
+    }
+
     public function test_lists_need_a_disconnection_permission_and_the_branch(): void
     {
         $viewer = $this->userWith([PermissionKey::ViewDisconnections]);

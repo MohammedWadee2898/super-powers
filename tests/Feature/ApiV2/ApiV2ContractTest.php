@@ -188,7 +188,7 @@ class ApiV2ContractTest extends TestCase
         $this->check('post', '/disconnection-lists/{list}/items/warn', $this->postJson("/api/v2/disconnection-lists/{$list->id}/items/warn", ['operation_id' => $this->operationId(), 'ids' => [$item->id], 'channel' => 'sms', 'body' => 'إنذار']));
         $this->check('post', '/disconnection-lists/{list}/items/confirm', $this->postJson("/api/v2/disconnection-lists/{$list->id}/items/confirm", ['operation_id' => $this->operationId(), 'ids' => [$item->id], 'fees' => [$item->id => '0'], 'confirmed' => true]));
         $this->check('get', '/notifications', $this->getJson('/api/v2/notifications'));
-        $this->check('post', '/notifications/read', $this->postJson('/api/v2/notifications/read'));
+        $this->check('post', '/notifications/read', $this->postJson('/api/v2/notifications/read', ['operation_id' => $this->operationId()]));
 
         $this->asApp($auditor);
         $this->check('get', '/cash-box-entries/{entry}/bank-audit', $this->getJson("/api/v2/cash-box-entries/{$entry->id}/bank-audit"));

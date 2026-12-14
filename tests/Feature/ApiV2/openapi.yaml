@@ -755,7 +755,8 @@ paths:
       description: |
         `App\Support\Readings\ApproveMeterReadings` (نفسه على الويب). القراءة غير المعتادة تُعتمد فقط إن اختيرت بنفسها مع
         `confirm_unusual: true`، ولا تُعتمد أبداً ضمن `all`؛ تُعدّ في `held_back`. لا شيء اعتُمد ← 422 على `reading_ids`.
-        مع `all` تُطبَّق نفس فلاتر `GET /meter-readings` (`search`، `subscription_status`، `branch`).
+        مع `all` تُعتمد قراءات الأسبوع المعلّقة للمشتركين أنفسهم الذين يعرضهم `GET /meter-readings` بنفس `search`
+        و`subscription_status` و`branch` (`ReadingSheetQuery::appSheet`، البحث نفسه)، فلا يُعتمد ما لم تعرضه القائمة.
       x-source:
         web: MeterReadingController@approve
         form_request: Api\V2\ApproveMeterReadingsRequest (ApproveMeterReadingsRequest، MeterReadingPolicy::approveAny)
@@ -2389,9 +2390,10 @@ paths:
       tags: [disconnections]
       operationId: previewDisconnectionItems
       summary: معاينة البنود المختارة (أو كل ما يطابق الفلاتر) قبل الإجراء — لا تكتب، 5ب
+      description: 'مع `all` تُطبَّق نفس `status` و`timing` و`search` التي يقبلها `GET /disconnection-lists/{list}`، فلا تصل المعاينة إلى بند لم تعرضه القائمة.'
       x-source:
         web: DisconnectionItemController@preview
-        form_request: PreviewDisconnectionItemsRequest (DisconnectionListPolicy::view)
+        form_request: Api\V2\PreviewDisconnectionItemsRequest (PreviewDisconnectionItemsRequest، DisconnectionListPolicy::view)
         support: DisconnectionItemPage::previewItems
       parameters:
         - $ref: '#/components/parameters/DisconnectionListId'
@@ -2405,7 +2407,10 @@ paths:
               type: object
               properties:
                 all: { type: boolean, default: false }
-                ids: { type: array, minItems: 1, items: { type: integer } }
+                ids: { type: array, minItems: 1, items: { type: integer }, description: 'إلزامي إذا all=false' }
+                status: { type: string, enum: [scheduled, disconnected, removed], description: 'مع all' }
+                timing: { type: string, enum: [overdue, today, upcoming], description: 'مع all' }
+                search: { type: [string, 'null'], maxLength: 100, description: 'مع all' }
       responses:
         '200':
           description: المعاينة
@@ -2575,16 +2580,22 @@ paths:
         - $ref: '#/components/parameters/AppBuild'
         - $ref: '#/components/parameters/AppPlatform'
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [operation_id]
               properties:
+                operation_id: { $ref: '#/components/schemas/OperationId' }
                 ids: { type: array, maxItems: 100, items: { type: string, format: uuid }, description: 'غائب = الكل؛ إشعارات المستخدم نفسه فقط' }
       responses:
-        '204': { description: تم }
+        '204':
+          description: تم
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
 
 components:

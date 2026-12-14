@@ -35,9 +35,7 @@ class MeterReadingController extends Controller
         $week = ReadingSheetQuery::selectedWeek($request, $branchId, $actor->can('browseWeeks', MeterReading::class))->toDateString();
         $thisWeek = fn (Builder $readings) => $readings->whereWeek('=', $week);
 
-        $scope = ReadingSheetQuery::subscriptionsInScope($actor, $request)
-            ->when($request->input('filter.branch_id'), fn (Builder $query, int|string $branch) => $query->where('subscriptions.branch_id', $branch))
-            ->matchingSearch(trim($validated['search'] ?? ''));
+        $scope = ReadingSheetQuery::appSheet($request, $actor);
         $summary = MeterReadingPage::statusSummary(clone $scope, $week);
         $pending = fn (Builder $readings) => $thisWeek($readings)->where('status', MeterReadingStatus::Pending);
         $page = (clone $scope)
@@ -92,7 +90,7 @@ class MeterReadingController extends Controller
 
     public function approve(ApproveMeterReadingsRequest $request): JsonResponse
     {
-        return response()->json(ApproveMeterReadings::handle($request, $request->user()));
+        return response()->json(ApproveMeterReadings::handle($request, $request->user(), ReadingSheetQuery::appSheet($request, $request->user())));
     }
 
     /**
