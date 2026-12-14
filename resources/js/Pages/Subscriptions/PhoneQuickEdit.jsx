@@ -132,7 +132,7 @@ export default function PhoneQuickEdit({ subscription }) {
                 </Button>
             </span>
             {error && (
-                <span id={`${id}-error`} role="alert" className="mt-1 block text-xs text-brand-600">
+                <span id={`${id}-error`} role="alert" className="mt-1 block text-xs text-danger-600 dark:text-danger-400">
                     {error}
                 </span>
             )}

@@ -91,7 +91,7 @@ export default function InlineNameEditor({ initialName = '', placeholder, reques
             </div>
             {(error || onMore) && (
                 <div className="flex items-center gap-2 px-2 pt-1">
-                    {error && <p className="text-xs text-brand-600">{error}</p>}
+                    {error && <p className="text-xs text-danger-600 dark:text-danger-400">{error}</p>}
                     {onMore && (
                         <Button data-raw="" variant="ghost" onClick={onMore} className="ms-auto text-[13.5px] font-semibold text-gray-700 hover:text-brand-600">
                             تعديل كامل…

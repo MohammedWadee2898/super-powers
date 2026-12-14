@@ -62,7 +62,7 @@ export default function ForceDeleteTransactionModal({ onClose, subscription, bal
                 </p>
             )}
 
-            <p className="rounded-xl bg-brand-500/5 px-4 py-3 text-sm text-brand-700">
+            <p className="rounded-xl bg-danger-600/5 px-4 py-3 text-sm text-danger-700 dark:text-danger-400">
                 تبقى الحركة الأصلية في كشف الحساب، ويُضاف قيد عكسي باسم الموظف والفرع والوقت وسبب الإجراء.
             </p>
 

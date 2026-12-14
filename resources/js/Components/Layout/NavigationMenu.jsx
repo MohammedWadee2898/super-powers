@@ -57,7 +57,7 @@ export default function NavigationMenu({ groups, badges, expanded, onExpandedCha
                         >
                             <Icon name={group.icon} className="tn-section-icon" />
                             <span className="tn-nav-label">{group.label}</span>
-                            {badge > 0 && <span className="tn-nav-badge rounded-full bg-(--ma-brand) px-2 text-[11px] font-bold leading-[18px] text-white">{badge}</span>}
+                            {badge > 0 && <span className="tn-nav-badge rounded-full bg-(--ma-brand) px-2 text-[11px] font-bold leading-[18px] text-brand-ink">{badge}</span>}
                             <Icon name="chevron-down" className="tn-chevron" />
                         </Button>
                         {!compact && <div className={`tn-drawer-pages ${isOpen ? 'is-open' : ''}`} inert={!isOpen}>
@@ -68,7 +68,7 @@ export default function NavigationMenu({ groups, badges, expanded, onExpandedCha
                                             <Icon name={link.icon} />
                                             <span className="flex-1">{link.label}</span>
                                             {link.locked && <LockMark />}
-                                            {badges[link.href] > 0 && <span className="rounded-full bg-(--ma-brand) px-2 text-[11px] font-bold leading-[18px] text-white">{badges[link.href]}</span>}
+                                            {badges[link.href] > 0 && <span className="rounded-full bg-(--ma-brand) px-2 text-[11px] font-bold leading-[18px] text-brand-ink">{badges[link.href]}</span>}
                                         </Link>
                                     ))}
                                 </div>

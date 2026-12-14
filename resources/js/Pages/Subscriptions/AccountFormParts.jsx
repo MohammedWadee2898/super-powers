@@ -246,7 +246,7 @@ export function FieldWarning({ bad = false, children }) {
     return (
         <p
             className={`mt-2 flex items-start gap-3 rounded-[14px] border px-3 py-2 text-[13.5px] leading-relaxed ${
-                bad ? 'border-brand-500/30 bg-brand-500/5 text-brand-600' : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                bad ? 'border-danger-600/30 bg-danger-600/5 text-danger-600 dark:text-danger-400' : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
             }`}
         >
             <Icon name="warning" className="mt-1 h-[18px] w-[18px] shrink-0" />
@@ -262,7 +262,7 @@ export function DoneScreen({ tone = 'green', title, text, rows, anotherLabel, on
             <span
                 className={`mx-auto mb-3 flex h-[76px] w-[76px] items-center justify-center rounded-3xl ${
                     tone === 'red'
-                        ? 'bg-brand-500/10 text-brand-600'
+                        ? 'bg-danger-600/10 text-danger-600 dark:text-danger-400'
                         : tone === 'amber'
                           ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
                           : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'

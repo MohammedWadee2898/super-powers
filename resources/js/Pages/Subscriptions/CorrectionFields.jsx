@@ -12,7 +12,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 export function OriginalLine({ entry, tone = 'correction' }) {
     const styles = {
         correction: ['border-amber-500/25 bg-amber-500/5', 'bg-amber-500/10 text-amber-700', 'text-amber-700', 'repeat'],
-        cancel: ['border-brand-500/25 bg-brand-500/5', 'bg-brand-500/10 text-brand-600', 'text-brand-700', 'close'],
+        cancel: ['border-danger-600/25 bg-danger-600/5', 'bg-danger-600/10 text-danger-600 dark:text-danger-400', 'text-danger-700 dark:text-danger-400', 'close'],
         erase: ['border-red-900/20 bg-red-900/5', 'bg-red-900/10 text-red-800', 'text-red-800', 'trash'],
     }[tone];
 

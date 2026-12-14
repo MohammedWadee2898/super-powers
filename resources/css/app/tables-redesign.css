@@ -767,6 +767,7 @@ html:not(.dark)[data-ui-background='graphite'] .tone-excel:not(.tone-solid) svg 
 
 :root[data-ui-background='graphite'] .pm-group-icon {
     background: rgb(var(--brand-solid));
+    color: rgb(var(--brand-ink));
 }
 
 /* Under the panel look a main fill (bg-brand-gradient) is the main action's flat charcoal, with no glow under it, like the panel buttons. */

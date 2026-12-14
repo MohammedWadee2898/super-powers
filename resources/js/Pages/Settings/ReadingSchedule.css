@@ -399,6 +399,7 @@
 
 .rs-reading-tag {
     background: var(--ma-brand);
+    color: rgb(var(--brand-ink));
 }
 
 .rs-today-tag {

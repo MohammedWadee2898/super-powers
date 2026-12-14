@@ -20,7 +20,7 @@
 .profile-page .pp-hero::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;background:var(--spectrum)}
 .profile-page .pp-hero::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;background:rgb(var(--brand-solid));opacity:.22;filter:blur(80px);inset-inline-end:-60px;bottom:-180px;pointer-events:none}
 .profile-page .pp-hero>*{position:relative;z-index:1}
-.profile-page .pp-avatar{width:76px;height:76px;border-radius:calc(24px * var(--radius-scale, 1));display:grid;place-items:center;font:800 26px var(--font-body, 'Zain');background:linear-gradient(135deg,rgb(var(--brand-bright)),rgb(var(--brand-lo)));box-shadow:0 14px 30px -12px rgb(var(--brand-solid)),inset 0 1px 0 #ffffff40;flex:none}
+.profile-page .pp-avatar{width:76px;height:76px;border-radius:calc(24px * var(--radius-scale, 1));display:grid;place-items:center;font:800 26px var(--font-body, 'Zain');color:rgb(var(--brand-ink));background:linear-gradient(135deg,rgb(var(--brand-bright)),rgb(var(--brand-lo)));box-shadow:0 14px 30px -12px rgb(var(--brand-solid)),inset 0 1px 0 #ffffff40;flex:none}
 .profile-page .pp-hero h2{margin:0;font:700 26px var(--font-heading, 'El Messiri'),serif}
 .profile-page .pp-hero .pp-username{font:600 14px var(--font-body, 'Zain');color:rgb(var(--silver-400));direction:ltr;display:inline-block}
 .profile-page .pp-hero .pp-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
