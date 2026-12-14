@@ -5,6 +5,8 @@ export interface CurrentTenant {
   code: string;
   name: string;
   apiBaseUrl: string;
+  /** The company's one small logo (from GET /brand), shown in the header and on receipts. */
+  logoUrl: string | null;
 }
 
 interface TenantState {

@@ -1,25 +1,45 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 
+import { ApiError } from '@/api/errors';
+import { deleteStoredSession } from '@/auth/secureStorage';
+import { openDatabase } from '@/db/database';
+import { saveTenant } from '@/db/tenant';
 import { ar } from '@/i18n/ar';
 import { isValidCompanyCode, normalizeCompanyCode } from '@/tenant/companyCode';
-import { BodyText, Heading, PrimaryKey, Screen, TextInputField } from '@/ui';
+import { resolveCompany } from '@/tenant/resolve';
+import { useTenantStore } from '@/store/tenant';
+import { BodyText, PrimaryKey, Screen, TextInputField } from '@/ui';
 
-/**
- * F01, company code (SCREENS.md). Placeholder: it checks the code's form only;
- * calling GET /tenants/resolve and saving the company come next.
- */
+/** F01, company code: GET /tenants/resolve on the platform, saved once on the phone. */
 export default function CompanyCodeScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit() {
+  async function submit() {
     const normalized = normalizeCompanyCode(code);
-    setError(isValidCompanyCode(normalized) ? null : ar.companyCode.invalid);
+    if (!isValidCompanyCode(normalized)) {
+      setError(ar.companyCode.invalid);
+      return;
+    }
+    setBusy(true);
+    try {
+      const tenant = await resolveCompany(normalized, ar.companyCode.suspended);
+      await saveTenant(await openDatabase(), tenant);
+      // A token of another company's server means nothing here.
+      await deleteStoredSession();
+      useTenantStore.getState().setTenant(tenant);
+      router.replace('/login');
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : ar.common.offline);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <Screen>
-      <Heading>{ar.companyCode.title}</Heading>
+    <Screen title={ar.companyCode.title} scroll>
       <BodyText muted>{ar.companyCode.intro}</BodyText>
       <TextInputField
         label={ar.companyCode.label}
@@ -32,10 +52,10 @@ export default function CompanyCodeScreen() {
         error={error}
         ltr
         autoCapitalize="none"
-        onSubmitEditing={submit}
+        onSubmitEditing={() => void submit()}
       />
-      <PrimaryKey onPress={submit} isDisabled={code.trim() === ''}>
-        {ar.companyCode.submit}
+      <PrimaryKey onPress={() => void submit()} isDisabled={code.trim() === '' || busy}>
+        {busy ? ar.companyCode.checking : ar.companyCode.submit}
       </PrimaryKey>
       <BodyText muted>{ar.companyCode.poweredBy}</BodyText>
     </Screen>

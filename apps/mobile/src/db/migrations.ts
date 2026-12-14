@@ -12,4 +12,54 @@ export const MIGRATIONS: readonly string[] = [
      brand TEXT,
      saved_at TEXT NOT NULL
    );`,
+  // Caches that may be dropped at any time: the last /me, the reading roster,
+  // the last subscriber page opened (owner decision D4).
+  `CREATE TABLE IF NOT EXISTS cache (
+     key TEXT PRIMARY KEY,
+     value TEXT NOT NULL,
+     saved_at TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS reading_queue (
+     operation_id TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL,
+     subscription_id INTEGER NOT NULL,
+     week_start TEXT NOT NULL,
+     current_reading TEXT NOT NULL,
+     notes TEXT,
+     assignment_id INTEGER,
+     assignment_authorization TEXT,
+     captured_at TEXT NOT NULL,
+     review TEXT,
+     state TEXT NOT NULL DEFAULT 'ready' CHECK (state IN ('ready', 'uncertain', 'error')),
+     sync_error TEXT,
+     created_at TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS reading_drafts (
+     subscription_id INTEGER NOT NULL,
+     week_start TEXT NOT NULL,
+     value TEXT NOT NULL,
+     PRIMARY KEY (subscription_id, week_start)
+   );
+   CREATE TABLE IF NOT EXISTS pending_money (
+     operation_id TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL,
+     kind TEXT NOT NULL,
+     subscription_id INTEGER,
+     path TEXT NOT NULL,
+     request TEXT NOT NULL,
+     summary TEXT NOT NULL,
+     context TEXT,
+     saved_at TEXT NOT NULL
+   );`,
+  // Drafts belong to one user (and are cleared when the company changes), so
+  // a draft never pre-fills another user's or company's subscriber with the
+  // same id. Old drafts had no owner; they are dropped (drafts may be).
+  `DROP TABLE IF EXISTS reading_drafts;
+   CREATE TABLE reading_drafts (
+     user_id INTEGER NOT NULL,
+     subscription_id INTEGER NOT NULL,
+     week_start TEXT NOT NULL,
+     value TEXT NOT NULL,
+     PRIMARY KEY (user_id, subscription_id, week_start)
+   );`,
 ];

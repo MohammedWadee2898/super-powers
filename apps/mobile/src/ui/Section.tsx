@@ -1,0 +1,16 @@
+import { Card } from 'heroui-native';
+import type { ReactNode } from 'react';
+
+/** A group of related content on a raised surface. */
+export function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Card>
+      {title ? (
+        <Card.Header>
+          <Card.Title accessibilityRole="header">{title}</Card.Title>
+        </Card.Header>
+      ) : null}
+      <Card.Body className="gap-3">{children}</Card.Body>
+    </Card>
+  );
+}

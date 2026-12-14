@@ -1,0 +1,38 @@
+import { create } from 'zustand';
+
+import type { AppVersion, Me } from '@/api/types';
+
+interface SessionState {
+  /** The bearer token in memory; its durable copy is in secure storage. */
+  token: string | null;
+  deviceId: string | null;
+  me: Me | null;
+  /** Why the session ended on its own (401, device limit), shown on the sign-in screen. */
+  endedMessage: string | null;
+  /** Set by a 426: the update screen takes over. */
+  upgrade: { message: string; update: AppVersion | null } | null;
+  /** An upload or a payment is under way: nothing may sign out or reload under it. */
+  busy: boolean;
+  setDeviceId: (deviceId: string) => void;
+  signIn: (token: string, me: Me | null) => void;
+  setMe: (me: Me) => void;
+  end: (message: string | null) => void;
+  requireUpgrade: (message: string, update: AppVersion | null) => void;
+  setBusy: (busy: boolean) => void;
+}
+
+/** Who is signed in on this phone (small UI state, MOBILE-APP.md section 2). */
+export const useSessionStore = create<SessionState>()((set) => ({
+  token: null,
+  deviceId: null,
+  me: null,
+  endedMessage: null,
+  upgrade: null,
+  busy: false,
+  setDeviceId: (deviceId) => set({ deviceId }),
+  signIn: (token, me) => set({ token, me, endedMessage: null }),
+  setMe: (me) => set({ me }),
+  end: (message) => set({ token: null, me: null, endedMessage: message }),
+  requireUpgrade: (message, update) => set({ upgrade: { message, update } }),
+  setBusy: (busy) => set({ busy }),
+}));

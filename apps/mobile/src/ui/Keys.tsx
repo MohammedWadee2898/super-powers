@@ -23,3 +23,21 @@ export function SecondaryKey({ children, onPress, isDisabled = false }: KeyProps
     </Button>
   );
 }
+
+/** An action that removes or discards something. */
+export function DangerKey({ children, onPress, isDisabled = false }: KeyProps) {
+  return (
+    <Button variant="danger-soft" size="lg" onPress={onPress} isDisabled={isDisabled} accessibilityLabel={children}>
+      {children}
+    </Button>
+  );
+}
+
+/** A quiet action inside a row or a header (back, change company). */
+export function QuietKey({ children, onPress, isDisabled = false }: KeyProps) {
+  return (
+    <Button variant="ghost" size="md" onPress={onPress} isDisabled={isDisabled} accessibilityLabel={children}>
+      {children}
+    </Button>
+  );
+}

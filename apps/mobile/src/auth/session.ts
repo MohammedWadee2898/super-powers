@@ -1,0 +1,116 @@
+import { Platform } from 'react-native';
+
+import { appApi, endSession } from '@/api/appClient';
+import { endpoints } from '@/api/endpoints';
+import { ApiError } from '@/api/errors';
+import type { Me } from '@/api/types';
+import { queryClient } from '@/api/queryClient';
+import { clearCaches, readCache, writeCache } from '@/db/cache';
+import { openDatabase } from '@/db/database';
+import { forgetTenant } from '@/db/tenant';
+import type { Db } from '@/db/types';
+import { clearDrafts, queuedReadingCount } from '@/readings/queue';
+import { useSessionStore } from '@/store/session';
+import { useTenantStore } from '@/store/tenant';
+import { pendingMoneyCount } from '@/sync/moneySubmitter';
+
+import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
+
+/**
+ * The users whose readings still wait on the phone. Unconfirmed money does not
+ * block another user: it stays for its owner (field_store.dart:311-315).
+ */
+async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
+  const rows = await db.getAllAsync<{ user_id: number }>('SELECT DISTINCT user_id FROM reading_queue');
+  return rows.map((row) => row.user_id);
+}
+
+export const OTHER_ACCOUNT_HAS_WORK = 'على هذا الهاتف قراءات لم تُرسل لحساب آخر. سجّل الدخول بذلك الحساب وأرسلها أولًا.';
+export const SIGN_OUT_BLOCKED = 'لا يمكن الخروج وعلى الهاتف قراءات لم تُرسل. أرسلها أو احذف المرفوض منها أولًا.';
+
+function deviceName(): string {
+  const constants = Platform.constants as { Brand?: string; Model?: string };
+  return [constants.Brand, constants.Model].filter(Boolean).join(' ').slice(0, 100) || Platform.OS;
+}
+
+/**
+ * On start: the device id, and the last session if «تذكرني» was ticked,
+ * with the last /me so field screens open offline.
+ */
+export async function restoreSession(): Promise<boolean> {
+  const store = useSessionStore.getState();
+  store.setDeviceId(await readDeviceId());
+  const stored = await readStoredSession();
+  if (!stored?.remember) {
+    return false;
+  }
+  const cachedMe = await readCache<Me>(await openDatabase(), 'me');
+  store.signIn(stored.token, cachedMe?.value ?? null);
+  return true;
+}
+
+/**
+ * POST /auth/login. The token already on the phone is sent so the server
+ * extends it instead of using up another device. Another user may not sign in
+ * while the last user's readings wait to be sent: the new token is given back.
+ */
+export async function signIn({ username, password, remember }: { username: string; password: string; remember: boolean }): Promise<Me> {
+  const db = await openDatabase();
+  const stored = await readStoredSession();
+  const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName() });
+
+  const owners = await ownersOfQueuedReadings(db);
+  if (owners.some((owner) => owner !== response.me.user.id)) {
+    await endpoints.logout(appApi({ token: response.token })).catch(() => undefined);
+    throw new ApiError({ status: 403, code: 'forbidden', message: OTHER_ACCOUNT_HAS_WORK });
+  }
+
+  await writeStoredSession({ token: response.token, remember, userId: response.me.user.id });
+  await writeCache(db, 'me', response.me);
+  queryClient.clear();
+  useSessionStore.getState().signIn(response.token, response.me);
+  return response.me;
+}
+
+/** GET /me: the screens, permissions and payment settings, kept for offline use. */
+export async function refreshMe(): Promise<Me> {
+  const me = await endpoints.me(appApi());
+  useSessionStore.getState().setMe(me);
+  await writeCache(await openDatabase(), 'me', me);
+  return me;
+}
+
+/** Signs out, unless readings still wait on the phone. Unconfirmed money stays for its owner. */
+export async function signOut(): Promise<void> {
+  const db = await openDatabase();
+  const queued = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM reading_queue');
+  if ((queued?.count ?? 0) > 0) {
+    throw new ApiError({ status: 409, code: 'forbidden', message: SIGN_OUT_BLOCKED });
+  }
+  const userId = useSessionStore.getState().me?.user.id ?? null;
+  await endpoints.logout(appApi()).catch(() => undefined);
+  if (userId !== null) {
+    await clearDrafts(db, userId);
+  }
+  await endSession(null);
+}
+
+/**
+ * «تغيير الشركة»: refused while readings or money wait on the phone; otherwise
+ * everything of the old company goes (caches, drafts, the token, the memory
+ * cache) before the new code is asked for.
+ */
+export async function forgetCompany(): Promise<boolean> {
+  const db = await openDatabase();
+  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0) {
+    return false;
+  }
+  await deleteStoredSession();
+  await clearCaches(db);
+  await clearDrafts(db, null);
+  await forgetTenant(db);
+  queryClient.clear();
+  useSessionStore.getState().end(null);
+  useTenantStore.getState().clearTenant();
+  return true;
+}

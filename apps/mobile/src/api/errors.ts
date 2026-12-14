@@ -86,9 +86,23 @@ export class ApiError extends Error {
     this.requestId = options.requestId ?? null;
   }
 
-  /** No response at all, or a 5xx: a write may or may not have happened. */
+  /**
+   * No response at all, a 5xx, or a success the app could not read: a write
+   * may or may not have happened, so it is sent again with the same operation_id.
+   */
   get isUncertain(): boolean {
-    return this.status === 0 || this.status >= 500;
+    return this.status === 0 || this.status >= 500 || (this.status >= 200 && this.status < 300);
+  }
+
+  /**
+   * The server refused this very request for good, so it was not carried out
+   * and the next try needs a new operation_id: a validation error (422) or the
+   * same id with other data (409 operation_conflict). Anything else (401, 403
+   * and 423 from middleware, 409 operation_in_progress, 426, 429) proves
+   * nothing about an earlier send of the same id.
+   */
+  get isDefinitiveRefusal(): boolean {
+    return this.status === 422 || (this.status === 409 && this.code === 'operation_conflict');
   }
 
   static network(): ApiError {
