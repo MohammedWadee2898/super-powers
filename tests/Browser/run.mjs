@@ -63,6 +63,11 @@ function run(command, args) {
     });
 }
 
+/** Run PHP through tinker inside the test company. */
+function inCompany(code) {
+    return run('php', ['artisan', 'tinker', '--no-interaction', '--execute', `tenancy()->initialize("browser"); ${code}`]);
+}
+
 let server;
 let serverClosed;
 const log = createWriteStream(path.join(output, 'server.log'));
@@ -70,29 +75,28 @@ try {
     if (!existsSync(path.join(root, 'public/build/manifest.json'))) {
         throw new Error('Build the website first: npm run build');
     }
+    // The platform's database, then the company the suites work in, answering on 127.0.0.1 with a database of its own.
     await run('php', ['artisan', 'migrate', '--force', '--no-interaction', '--quiet']);
-    for (const seeder of ['PermissionSeeder', 'CurrencyRateSeeder']) {
-        await run('php', ['artisan', 'db:seed', `--class=${seeder}`, '--force', '--no-interaction', '--quiet']);
-    }
-    await run('php', ['artisan', 'tinker', '--no-interaction', '--execute',
-        'App\\Models\\User::factory()->superAdmin()->create(["name" => "مالك الشركة", "username" => "owner", "password" => "Strong-Pass-2026"]);']);
+    await run('php', ['artisan', 'tenants:create', 'browser', 'شركة الاختبار', '--domain=127.0.0.1', `--database=${path.join(work, 'company.sqlite')}`, '--no-interaction', '--quiet']);
+    await inCompany('Illuminate\\Support\\Facades\\Artisan::call("db:seed", ["--class" => "CurrencyRateSeeder", "--force" => true]);');
+    await inCompany('App\\Models\\User::factory()->superAdmin()->create(["name" => "مالك الشركة", "username" => "owner", "password" => "Strong-Pass-2026"]);');
     if (['reports.cjs', 'statement-actions.cjs', 'accessibility.cjs'].includes(suite)) {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/reports-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/reports-fixture.php");');
     }
     if (suite === 'reading-distribution.cjs') {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/reading-distribution-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/reading-distribution-fixture.php");');
     }
     if (suite === 'branch-defaults.cjs') {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/branch-defaults-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/branch-defaults-fixture.php");');
     }
     if (['meter-boxes.cjs', 'subscriber-navigation.cjs'].includes(suite)) {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/meter-boxes-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/meter-boxes-fixture.php");');
     }
     if (suite === 'access-control.cjs') {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/access-control-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/access-control-fixture.php");');
     }
     if (suite === 'weekly-readings.cjs') {
-        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/weekly-readings-fixture.php");']);
+        await inCompany('require base_path("tests/Browser/weekly-readings-fixture.php");');
     }
     server = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', path.join(root, 'public'), serverRouter],
         { cwd: path.join(root, 'public'), env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
