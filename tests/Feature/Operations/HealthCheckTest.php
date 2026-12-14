@@ -47,6 +47,7 @@ class HealthCheckTest extends TestCase
 
         $this->getJson('/health')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->getJson('/health?token=wrong')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->getJson('/health?token[]=health-secret')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->getJson('/health', ['X-Health-Token' => 'health-secret'])
             ->assertOk()
             ->assertJsonPath('checks.database.status', 'ok')

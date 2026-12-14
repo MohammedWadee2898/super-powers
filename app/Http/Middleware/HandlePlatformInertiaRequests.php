@@ -37,11 +37,11 @@ class HandlePlatformInertiaRequests extends Middleware
                 'roleLabel' => __($admin->role->label()),
                 'can' => $admin->role->abilities(),
             ] : null,
-            // The landing requests waiting for an answer, shown beside the inbox's link.
             // What needs the owner's attention in the platform's running (a stopped scheduler, a failed backup, failed jobs).
             'systemAlerts' => fn (): array => $admin instanceof PlatformAdmin && $admin->role === PlatformRole::Owner
                 ? collect(app(HealthCheck::class)->run())->reject(fn (array $check): bool => $check['status'] === 'ok')->map(fn (array $check): array => ['tone' => $check['status'] === 'fail' ? 'danger' : 'warn', 'message' => $check['message']])->values()->all()
                 : [],
+            // The landing requests waiting for an answer, shown beside the inbox's link.
             'newRequests' => fn (): int => $admin instanceof PlatformAdmin && $admin->may('requests') ? SignupRequest::query()->where('status', SignupRequestStatus::New)->count() : 0,
         ];
     }

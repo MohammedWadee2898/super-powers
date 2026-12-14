@@ -18,7 +18,8 @@ class HealthController extends Controller
         $checks = $health->run();
         $healthy = HealthCheck::healthy($checks);
         $token = (string) config('powercollect.health.token');
-        $given = (string) ($request->header('X-Health-Token') ?? $request->query('token', ''));
+        $given = $request->header('X-Health-Token') ?? $request->query('token');
+        $given = is_string($given) ? $given : '';
 
         return response()->json(
             ['status' => $healthy ? 'ok' : 'fail', ...($token !== '' && hash_equals($token, $given) ? ['checks' => $checks] : [])],

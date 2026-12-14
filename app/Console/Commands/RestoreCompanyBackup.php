@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Tenant;
+use App\Support\Reports\ReportCache;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,7 @@ class RestoreCompanyBackup extends Command
         } catch (Throwable $exception) {
             Log::error('The restore failed.', ['tenant' => $tenant->id, 'error' => $exception->getMessage()]);
             $this->components->error('The restore failed: '.$exception->getMessage());
+            $this->components->warn('If it stopped after the safety backup, that backup (the newest in --list) puts the company back as it was.');
 
             return self::FAILURE;
         } finally {
@@ -140,6 +142,10 @@ class RestoreCompanyBackup extends Command
             if (Artisan::call('migrate', config('tenancy.migration_parameters')) !== self::SUCCESS) {
                 throw new RuntimeException('The restored database could not be migrated: '.trim(Artisan::output()));
             }
+
+            // The report figures cached from the replaced data are not read again.
+            ReportCache::touch(ReportCache::HISTORY);
+            ReportCache::touch(ReportCache::ACTIVITY);
         }
 
         foreach (['files' => 'local', 'public-files' => 'public'] as $part => $disk) {
@@ -167,7 +173,15 @@ class RestoreCompanyBackup extends Command
         $offServer = config('powercollect.backup.disk');
 
         foreach (array_filter([$offServer, 'local']) as $disk) {
-            foreach (Storage::disk($disk)->files(RunBackup::DIRECTORY) as $path) {
+            try {
+                $paths = Storage::disk($disk)->files(RunBackup::DIRECTORY);
+            } catch (Throwable $exception) {
+                $this->components->warn("The backups on {$disk} could not be listed ({$exception->getMessage()}); using the others.");
+
+                continue;
+            }
+
+            foreach ($paths as $path) {
                 foreach (self::PARTS as $part => $pattern) {
                     if (preg_match($pattern, basename($path), $match)) {
                         $backups[$match[1]][$part] = ['disk' => $disk, 'path' => $path];
@@ -232,6 +246,8 @@ class RestoreCompanyBackup extends Command
         }
 
         DB::purge(DB::getDefaultConnection());
+        // A write-ahead log left beside the old database would be replayed onto the restored one.
+        File::delete(["{$path}-wal", "{$path}-shm"]);
         File::move($copy, $path);
     }
 
@@ -247,6 +263,13 @@ class RestoreCompanyBackup extends Command
         if (! str_ends_with($backup, '.sql.gz')) {
             throw new RuntimeException('This backup does not fit the company\'s database.');
         }
+
+        // Nothing is dropped until the dump is known to be whole and the mysql client to run.
+        $tail = $this->tail($backup);
+        if (! str_contains($tail, 'Dump completed')) {
+            throw new RuntimeException('The backup is cut short: it does not end with the dump marker.');
+        }
+        Process::run(['mysql', '--version'])->throw();
 
         Schema::dropAllTables();
         $socket = $settings['unix_socket'] ?? null;
@@ -264,6 +287,20 @@ class RestoreCompanyBackup extends Command
         }
 
         DB::purge(DB::getDefaultConnection());
+    }
+
+    /** The last kilobyte of a gzipped dump, read through to its end. */
+    private function tail(string $backup): string
+    {
+        $dump = gzopen($backup, 'rb');
+        $tail = '';
+
+        while (! gzeof($dump)) {
+            $tail = substr($tail.gzread($dump, 1024 * 1024), -1024);
+        }
+        gzclose($dump);
+
+        return $tail;
     }
 
     /**

@@ -4,10 +4,12 @@ namespace Tests\Feature\Tenancy;
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -115,6 +117,21 @@ class RestoreCompanyBackupTest extends TestCase
         tenancy()->end();
 
         $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])->assertSuccessful();
+
+        $this->alpha->run(fn () => $this->assertTrue(User::query()->where('username', 'before-backup')->exists()));
+    }
+
+    public function test_an_unreachable_off_server_disk_does_not_stop_a_restore_from_this_server(): void
+    {
+        $this->backUpThenChange();
+        $offsite = \Mockery::mock(FilesystemAdapter::class);
+        $offsite->shouldReceive('files')->andThrow(new RuntimeException('Access denied'));
+        Storage::set('offsite', $offsite);
+        config(['powercollect.backup.disk' => 'offsite', 'tenancy.filesystem.disks' => ['local', 'public']]);
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])
+            ->expectsOutputToContain('could not be listed')
+            ->assertSuccessful();
 
         $this->alpha->run(fn () => $this->assertTrue(User::query()->where('username', 'before-backup')->exists()));
     }

@@ -191,11 +191,14 @@ class RunBackup extends Command
             }
             $archive->buildFromDirectory(rtrim($source->path(''), '/'), '#^(?!.*/'.self::DIRECTORY.'(/|$)).*$#');
         } else {
+            // Buffered, the archive is written once at the end rather than again after every file.
+            $archive->startBuffering();
             foreach ($source->allFiles() as $path) {
                 if (! str_starts_with($path, self::DIRECTORY.'/')) {
                     $archive->addFromString($path, (string) $source->get($path));
                 }
             }
+            $archive->stopBuffering();
         }
 
         if (count($archive) === 0) {
