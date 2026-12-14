@@ -33,6 +33,8 @@ class RouteAuthenticationTest extends TestCase
         'GET api/v2/app/version',
         'GET api/v2/brand',
         'POST api/v2/auth/login',
+        // The platform's health for an uptime monitor: the verdict only, its details with the health token.
+        'GET health',
     ];
 
     /**

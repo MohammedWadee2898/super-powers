@@ -11,7 +11,7 @@ use Throwable;
  * panel: the platform's database answers, the queue is not piling up, no
  * background job failed lately, the scheduler is running and last night's
  * backup succeeded. Each check is `ok`, `warn` (worth a look) or `fail`
- * (something stopped), with a line in Arabic for the owner. Read in the
+ * (something stopped), with a line for the owner (lang/ar.json). Read in the
  * platform's own context (outside any company).
  */
 class HealthCheck
@@ -50,9 +50,9 @@ class HealthCheck
         try {
             DB::connection(config('tenancy.database.central_connection'))->select('select 1');
 
-            return ['status' => 'ok', 'message' => 'قاعدة بيانات المنصة تعمل.'];
+            return ['status' => 'ok', 'message' => __('The platform\'s database answers.')];
         } catch (Throwable) {
-            return ['status' => 'fail', 'message' => 'قاعدة بيانات المنصة لا تستجيب.'];
+            return ['status' => 'fail', 'message' => __('The platform\'s database does not answer.')];
         }
     }
 
@@ -64,30 +64,30 @@ class HealthCheck
         try {
             $waiting = Queue::connection()->size();
         } catch (Throwable) {
-            return ['status' => 'fail', 'message' => 'تعذّرت قراءة طابور المهام.'];
+            return ['status' => 'fail', 'message' => __('The job queue could not be read.')];
         }
 
         return $waiting > $limit
-            ? ['status' => 'fail', 'message' => "في الطابور {$waiting} مهمة تنتظر: تأكد أن عامل الطوابير يعمل."]
-            : ['status' => 'ok', 'message' => "في الطابور {$waiting} مهمة تنتظر."];
+            ? ['status' => 'fail', 'message' => __(':count jobs are waiting in the queue: check that the queue worker is running.', ['count' => $waiting])]
+            : ['status' => 'ok', 'message' => __(':count jobs are waiting in the queue.', ['count' => $waiting])];
     }
 
     /** @return array{status: 'ok'|'warn', message: string} */
     private function failedJobs(): array
     {
         if (config('queue.failed.driver') !== 'database-uuids') {
-            return ['status' => 'ok', 'message' => 'المهام الفاشلة لا تُحفظ في قاعدة البيانات.'];
+            return ['status' => 'ok', 'message' => __('Failed jobs are not kept in the database.')];
         }
 
         try {
             $failed = DB::connection(config('queue.failed.database'))->table(config('queue.failed.table'))->where('failed_at', '>=', now()->subDay())->count();
         } catch (Throwable) {
-            return ['status' => 'warn', 'message' => 'تعذّرت قراءة المهام الفاشلة.'];
+            return ['status' => 'warn', 'message' => __('The failed jobs could not be read.')];
         }
 
         return $failed > 0
-            ? ['status' => 'warn', 'message' => "{$failed} مهمة خلفية فشلت خلال آخر 24 ساعة: راجع سجل الخادم (php artisan queue:failed)."]
-            : ['status' => 'ok', 'message' => 'لم تفشل أي مهمة خلفية خلال آخر 24 ساعة.'];
+            ? ['status' => 'warn', 'message' => __(':count background jobs failed in the last 24 hours: see the server log (php artisan queue:failed).', ['count' => $failed])]
+            : ['status' => 'ok', 'message' => __('No background job failed in the last 24 hours.')];
     }
 
     /** @return array{status: 'ok'|'warn'|'fail', message: string} */
@@ -96,14 +96,14 @@ class HealthCheck
         $beat = Heartbeat::last('closings:process');
 
         if ($beat === null) {
-            return ['status' => 'warn', 'message' => 'لم يُسجَّل تشغيل للمجدول بعد.'];
+            return ['status' => 'warn', 'message' => __('The scheduler has not been seen running yet.')];
         }
 
         $minutes = (int) floor((now()->getTimestamp() - $beat['at']) / 60);
 
         return $minutes > self::SCHEDULER_STALE_MINUTES
-            ? ['status' => 'fail', 'message' => "المجدول لم يعمل منذ {$minutes} دقيقة: تأكد من تشغيله."]
-            : ['status' => 'ok', 'message' => 'المجدول يعمل.'];
+            ? ['status' => 'fail', 'message' => __('The scheduler has not run for :minutes minutes: check that it is running.', ['minutes' => $minutes])]
+            : ['status' => 'ok', 'message' => __('The scheduler is running.')];
     }
 
     /** @return array{status: 'ok'|'warn'|'fail', message: string} */
@@ -112,17 +112,17 @@ class HealthCheck
         $beat = Heartbeat::last('backup:run');
 
         if ($beat === null) {
-            return ['status' => 'warn', 'message' => 'لم تُسجَّل نسخة احتياطية بعد.'];
+            return ['status' => 'warn', 'message' => __('No backup has been recorded yet.')];
         }
 
         if (! $beat['ok']) {
-            return ['status' => 'fail', 'message' => 'فشلت آخر نسخة احتياطية: راجع سجل الخادم.'];
+            return ['status' => 'fail', 'message' => __('The last backup failed: see the server log.')];
         }
 
         $hours = (int) floor((now()->getTimestamp() - $beat['at']) / 3600);
 
         return $hours > self::BACKUP_STALE_HOURS
-            ? ['status' => 'fail', 'message' => "آخر نسخة احتياطية ناجحة قبل {$hours} ساعة."]
-            : ['status' => 'ok', 'message' => 'آخر نسخة احتياطية نجحت.'];
+            ? ['status' => 'fail', 'message' => __('The last successful backup was :hours hours ago.', ['hours' => $hours])]
+            : ['status' => 'ok', 'message' => __('The last backup succeeded.')];
     }
 }
