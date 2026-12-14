@@ -92,6 +92,11 @@ class CompanyManagementTest extends TestCase
         $this->assertStringContainsString('does not exist', $provisioning->error);
         $this->assertNull(Tenant::query()->find('east'));
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->where('provisionings.0.status', 'failed'));
+
+        // Asked again, the new try takes the code's place.
+        $this->post($this->panel('/companies'), ['name' => 'الشرق', 'code' => 'east', 'database_name' => 'missing_db_'.Str::lower(Str::random(6)), 'admin_username' => 'admin', 'admin_name' => 'مدير', 'status' => 'active'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, CompanyProvisioning::query()->count());
     }
 
     public function test_a_new_company_needs_a_free_code_and_address(): void

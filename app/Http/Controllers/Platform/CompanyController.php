@@ -71,8 +71,8 @@ class CompanyController extends Controller
         $data = $request->validated();
 
         $provisioning = DB::connection((new CompanyProvisioning)->getConnectionName())->transaction(function () use ($request, $data): CompanyProvisioning {
-            // A failed try at the same code gives way to this one.
-            CompanyProvisioning::query()->where('tenant_id', $data['code'])->where('status', ProvisioningStatus::Failed)->delete();
+            // An earlier try at the same code gives way to this one: one that failed, or one whose company is gone (the code is free).
+            CompanyProvisioning::query()->where('tenant_id', $data['code'])->where('status', '!=', ProvisioningStatus::Pending)->delete();
 
             return CompanyProvisioning::query()->create([
                 'tenant_id' => $data['code'],
