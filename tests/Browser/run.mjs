@@ -7,8 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const suite = process.argv[2] === '--reports' ? 'reports.cjs' : process.argv[2] === '--print' ? 'print-templates.cjs' : process.argv[2] === '--distribution' ? 'reading-distribution.cjs' : process.argv[2] === '--readings' ? 'weekly-readings.cjs' : process.argv[2] === '--branches' ? 'branch-defaults.cjs' : process.argv[2] === '--meter-boxes' ? 'meter-boxes.cjs' : process.argv[2] === '--subscriber-navigation' ? 'subscriber-navigation.cjs' : process.argv[2] === '--statement-actions' ? 'statement-actions.cjs' : process.argv[2] === '--access' ? 'access-control.cjs' : process.argv[2] === '--a11y' ? 'accessibility.cjs' : process.argv[2] === '--landing' ? 'landing.cjs' : 'company-workflow.cjs';
-if (process.argv.slice(2).some((argument) => !['--reports', '--print', '--distribution', '--readings', '--branches', '--meter-boxes', '--subscriber-navigation', '--statement-actions', '--access', '--a11y', '--landing'].includes(argument)) || process.argv.length > 3) throw new Error('Usage: node tests/Browser/run.mjs [--reports|--print|--distribution|--readings|--branches|--meter-boxes|--subscriber-navigation|--statement-actions|--access|--a11y|--landing]');
+const suite = process.argv[2] === '--reports' ? 'reports.cjs' : process.argv[2] === '--print' ? 'print-templates.cjs' : process.argv[2] === '--distribution' ? 'reading-distribution.cjs' : process.argv[2] === '--readings' ? 'weekly-readings.cjs' : process.argv[2] === '--branches' ? 'branch-defaults.cjs' : process.argv[2] === '--meter-boxes' ? 'meter-boxes.cjs' : process.argv[2] === '--subscriber-navigation' ? 'subscriber-navigation.cjs' : process.argv[2] === '--statement-actions' ? 'statement-actions.cjs' : process.argv[2] === '--access' ? 'access-control.cjs' : process.argv[2] === '--a11y' ? 'accessibility.cjs' : process.argv[2] === '--landing' ? 'landing.cjs' : process.argv[2] === '--platform' ? 'platform.cjs' : 'company-workflow.cjs';
+if (process.argv.slice(2).some((argument) => !['--reports', '--print', '--distribution', '--readings', '--branches', '--meter-boxes', '--subscriber-navigation', '--statement-actions', '--access', '--a11y', '--landing', '--platform'].includes(argument)) || process.argv.length > 3) throw new Error('Usage: node tests/Browser/run.mjs [--reports|--print|--distribution|--readings|--branches|--meter-boxes|--subscriber-navigation|--statement-actions|--access|--a11y|--landing|--platform]');
 const work = mkdtempSync(path.join(tmpdir(), 'powercollect-browser-'));
 const output = path.join(root, 'storage/logs/browser-tests', path.basename(work));
 mkdirSync(output, { recursive: true });
@@ -34,6 +34,14 @@ const env = {
     CACHE_STORE: 'array', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array',
     BRANCH_DOMAINS_ENABLED: 'false', BASE_URL: baseUrl, OUT_DIR: output,
 };
+
+// The platform's own pages (the landing page, the panel) answer on localhost, the company on 127.0.0.1; companies made from the panel keep their databases here.
+if (['landing.cjs', 'platform.cjs'].includes(suite)) {
+    Object.assign(env, {
+        TENANCY_CENTRAL_DOMAINS: 'localhost', TENANCY_SUBDOMAIN_BASE: 'localhost',
+        TENANCY_DATABASE_PREFIX: path.join(work, 'tenant-'), BASE_URL: `http://localhost:${port}`,
+    });
+}
 
 let serverRouter = path.join(root, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
 if (suite === 'weekly-readings.cjs') {
@@ -94,6 +102,9 @@ try {
     }
     if (suite === 'access-control.cjs') {
         await inCompany('require base_path("tests/Browser/access-control-fixture.php");');
+    }
+    if (suite === 'platform.cjs') {
+        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'App\\Models\\PlatformAdmin::query()->create(["name" => "مالك المنصة", "email" => "owner@superpowers.test", "password" => "Strong-Pass-2026", "role" => "owner"]);']);
     }
     if (suite === 'weekly-readings.cjs') {
         await inCompany('require base_path("tests/Browser/weekly-readings-fixture.php");');
