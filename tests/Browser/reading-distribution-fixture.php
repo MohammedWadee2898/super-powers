@@ -11,7 +11,10 @@ use App\Models\User;
 use App\Support\Readings\ReadingWeeks;
 
 /** This fixture is only run by the browser harness against its temporary database. */
-if (config('database.default') !== 'sqlite' || ! str_contains(config('database.connections.sqlite.database'), 'powercollect-browser-')) {
+// Inside the test company the default connection is the company's own, so the guard reads whichever connection is in use.
+$connection = config('database.connections.'.config('database.default'));
+
+if (($connection['driver'] ?? null) !== 'sqlite' || ! str_contains((string) ($connection['database'] ?? ''), 'powercollect-browser-')) {
     throw new RuntimeException('Browser fixtures require the isolated test database.');
 }
 

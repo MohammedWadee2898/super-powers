@@ -14,6 +14,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\ViewErrorBag;
 use Inertia\Support\SessionKey;
+use Stancl\Tenancy\Resolvers\DomainTenantResolver;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -31,6 +32,9 @@ $request = Request::create($job['uri'], $job['method'], [], [], [], [
     'CONTENT_TYPE' => 'application/json',
     'HTTP_ACCEPT' => $job['accept'] ?? 'application/json',
 ], json_encode($job['payload'], JSON_THROW_ON_ERROR));
+
+// The company the request is for, entered as IdentifyTenant will enter it, so the acting user is found in its database.
+tenancy()->initialize(app(DomainTenantResolver::class)->resolve($request->getHost()));
 
 if (isset($job['acting_user_id'])) {
     $app['auth']->guard('web')->setUser(User::query()->findOrFail($job['acting_user_id']));

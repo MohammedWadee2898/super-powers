@@ -378,10 +378,13 @@ class BranchDomainsTest extends TestCase
             ->where('branches.0.url', 'https://south.example.test/dashboard'));
     }
 
-    public function test_local_loopback_alias_opens_the_main_login_when_app_url_uses_localhost(): void
+    public function test_a_loopback_address_opens_the_company_only_once_it_is_one_of_its_addresses(): void
     {
         $this->app->detectEnvironment(fn (): string => 'local');
         config(['app.url' => 'http://localhost:8000']);
+        $this->get('http://127.0.0.1:8000/login')->assertNotFound();
+
+        tenant()->createDomain('127.0.0.1');
 
         $this->get('http://127.0.0.1:8000/login')->assertOk()->assertInertia(fn ($page) => $page->component('Auth/Login')->where('branchContext.current', null));
     }
@@ -394,10 +397,13 @@ class BranchDomainsTest extends TestCase
             ->component('Error')->where('branchContext.recoveryUrl', 'https://admin.company.test/login'));
     }
 
-    public function test_unknown_domains_have_a_central_login_recovery_link(): void
+    public function test_unknown_domains_belong_to_no_company_and_are_not_found(): void
     {
-        $this->get('https://unknown.company.test/login')->assertNotFound()->assertInertia(fn ($page) => $page
-            ->where('branchContext.recoveryUrl', 'https://admin.company.test/login'));
+        // As on a fresh request: no company is entered before the address is looked up.
+        tenancy()->end();
+
+        $this->get('https://unknown.company.test/login')->assertNotFound();
+        $this->assertFalse(tenancy()->initialized);
     }
 
     public function test_local_loopback_alias_is_not_accepted_as_a_production_domain(): void

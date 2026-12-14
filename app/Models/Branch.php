@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\DeletionBlocker;
+use App\Support\Tenancy\TenantDomains;
 use Database\Factories\BranchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,6 +24,21 @@ class Branch extends Model
             'is_active' => 'boolean',
             'domain_enabled' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleted(TenantDomains::forgetBranch(...));
+    }
+
+    /**
+     * Saved with its domain claimed as one of its company's addresses first (TenantDomains).
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        return TenantDomains::saveBranch($this, fn (): bool => parent::save($options));
     }
 
     public function governorate(): BelongsTo

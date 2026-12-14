@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInEveryTenant;
 use App\Models\ClosingSetting;
 use App\Support\Closing\BranchClosingWorkflow;
 use Illuminate\Console\Attributes\Description;
@@ -12,6 +13,13 @@ use Illuminate\Console\Command;
 #[Description('Close branch sessions at cutoff and open the next contiguous period')]
 class ProcessBranchClosings extends Command
 {
+    use RunsInEveryTenant;
+
+    protected function failureAlert(): ?string
+    {
+        return 'closings-failed';
+    }
+
     /**
      * Execute the console command.
      */

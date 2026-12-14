@@ -71,7 +71,7 @@ class PaymentReferenceNormalizationTest extends TestCase
         ]);
         DB::table('subscription_transactions')->where('id', $cancelled->id)->update(['active_reference' => null]);
 
-        (require database_path('migrations/2026_10_07_100614_normalize_active_references_on_subscription_transactions.php'))->up();
+        (require database_path('migrations/tenant/2026_10_07_100614_normalize_active_references_on_subscription_transactions.php'))->up();
 
         $this->assertSame('FT100', $transfer->fresh()->active_reference);
         $this->assertNull($cancelled->fresh()->active_reference, 'a released reference stays released');

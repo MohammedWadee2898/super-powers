@@ -2,11 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInOneTenant;
 use App\Support\Branding\Brand;
 use Illuminate\Console\Command;
 
 class ResetBrand extends Command
 {
+    use RunsInOneTenant;
+
     protected $signature = 'brand:reset {--force : Reset without asking}';
 
     protected $description = 'Put back the identity the application ships with, removing the imported one and its logos';

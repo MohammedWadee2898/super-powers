@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInEveryTenant;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -15,6 +16,8 @@ use Throwable;
 
 class RunBackup extends Command
 {
+    use RunsInEveryTenant;
+
     /** Where the backups are kept, on the local disk (and on the off-server one). */
     private const DIRECTORY = 'backups';
 
@@ -24,6 +27,17 @@ class RunBackup extends Command
 
     protected $description = 'Back up the database and the stored files (cash hand-over proofs), check the copies, send them off the server and remove the old ones';
 
+    protected function failureAlert(): ?string
+    {
+        return 'backup-failed';
+    }
+
+    /** Once every company is backed up, the platform's own database (the companies and their addresses) is too. */
+    protected function alsoRunsCentrally(): bool
+    {
+        return true;
+    }
+
     /**
      * Three files per run: the database dump (gzipped SQL for MySQL, a
      * snapshot for SQLite), the private files and the public uploads.
@@ -31,7 +45,9 @@ class RunBackup extends Command
      * opened again to check it is whole before anything is sent or deleted.
      * With `BACKUP_DISK` set to an off-server disk (S3, say) all are
      * copied there too; backups older than the retention are removed from
-     * both places.
+     * both places. Each company is backed up from its own connection into
+     * its own folder of the disks; the platform's database alone, without
+     * files, into the disks' own backups folder.
      */
     public function handle(): int
     {
@@ -40,7 +56,9 @@ class RunBackup extends Command
         $stamp = now()->format('Ymd-His');
 
         try {
-            $made = [$this->backUpDatabase($stamp), $this->backUpFiles($stamp), $this->backUpFiles($stamp, 'public')];
+            $made = tenancy()->initialized
+                ? [$this->backUpDatabase($stamp), $this->backUpFiles($stamp), $this->backUpFiles($stamp, 'public')]
+                : [$this->backUpDatabase($stamp)];
 
             foreach ($made as $file) {
                 $this->verify($file);

@@ -119,7 +119,7 @@ class SendCashBoxesToAuditTest extends TestCase
     public function test_boxes_of_weeks_sent_before_count_as_sent_by_whoever_sent_the_week_and_branch_admins_may_send(): void
     {
         $this->freezeTime();
-        $migration = require database_path('migrations/2026_10_17_120000_send_cash_boxes_to_audit_one_by_one.php');
+        $migration = require database_path('migrations/tenant/2026_10_17_120000_send_cash_boxes_to_audit_one_by_one.php');
         $migration->down();
         $branch = Branch::factory()->create();
         $head = User::factory()->branchAdmin()->for($branch)->create();

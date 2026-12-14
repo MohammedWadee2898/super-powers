@@ -340,7 +340,7 @@ class BankTransferAuditTest extends TestCase
     {
         $audit = BankTransferAudit::factory()->create();
         $transactionsBefore = SubscriptionTransaction::query()->count();
-        $migration = require database_path('migrations/2026_10_18_133709_add_posted_at_to_bank_transfer_audits_table.php');
+        $migration = require database_path('migrations/tenant/2026_10_18_133709_add_posted_at_to_bank_transfer_audits_table.php');
         $migration->down();
 
         $migration->up();

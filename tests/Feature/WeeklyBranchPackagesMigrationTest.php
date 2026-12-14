@@ -19,7 +19,7 @@ class WeeklyBranchPackagesMigrationTest extends TestCase
     public function test_receipt_packages_are_backfilled_and_future_settings_are_weekly_combined(): void
     {
         $this->freezeTime();
-        $migration = require database_path('migrations/2026_10_12_080636_weekly_branch_packages.php');
+        $migration = require database_path('migrations/tenant/2026_10_12_080636_weekly_branch_packages.php');
         $migration->down();
         $branch = Branch::factory()->create();
         $user = User::factory()->branchAdmin()->for($branch)->create();

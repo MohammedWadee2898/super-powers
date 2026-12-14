@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInEveryTenant;
 use App\Models\Branch;
 use App\Models\ReadingCycle;
 use App\Models\ReadingDistribution;
@@ -16,6 +17,8 @@ use Illuminate\Console\Command;
 #[Description('Prepare weekly reading assignments from each branch’s standing distribution')]
 class PrepareReadingDistributions extends Command
 {
+    use RunsInEveryTenant;
+
     /**
      * Execute the console command.
      */

@@ -178,7 +178,7 @@ class PermissionsTest extends TestCase
         $branchAdmin = User::factory()->branchAdmin()->grantingWhatTheyHold()->create();
         $branchAdmin->permissions()->syncWithoutDetaching([$confirm->id, Permission::where('key', PermissionKey::ViewCollections->value)->value('id')]);
 
-        (require database_path('migrations/2026_10_22_113315_remove_confirm_collections_permission.php'))->up();
+        (require database_path('migrations/tenant/2026_10_22_113315_remove_confirm_collections_permission.php'))->up();
 
         $this->assertDatabaseMissing('permissions', ['key' => 'collections.confirm']);
         $this->assertDatabaseMissing('permission_user', ['permission_id' => $confirm->id]);
