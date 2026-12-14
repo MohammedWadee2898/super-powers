@@ -15,6 +15,8 @@ Schedule::command('backup:run')->dailyAt('02:30')->withoutOverlapping();
 // A run stopped half way (a deploy, a restart) holds its lock ten minutes, not Laravel's default day.
 Schedule::command('closings:process')->everyMinute()->withoutOverlapping(10);
 Schedule::command('readings:prepare-distributions')->hourly()->withoutOverlapping(10);
+// Records kept for a while only (API v2's operation records) are removed once they are old.
+Schedule::command('tenants:prune')->dailyAt('03:30')->withoutOverlapping();
 
 // A queue that keeps more than 100 jobs waiting (a stopped worker) is reported, through the QueueBusy event.
 Schedule::command('queue:monitor database:default --max=100')->everyFiveMinutes();

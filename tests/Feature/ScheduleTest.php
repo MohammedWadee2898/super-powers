@@ -25,6 +25,7 @@ class ScheduleTest extends TestCase
             'weekly box closing' => ['closings:process', '* * * * *', true, 10],
             'reading distributions' => ['readings:prepare-distributions', '0 * * * *', true, 10],
             'queue watch' => ['queue:monitor database:default --max=100', '*/5 * * * *', false, 1440],
+            'pruning old company records' => ['tenants:prune', '30 3 * * *', true, 1440],
         ];
     }
 

@@ -69,6 +69,19 @@ class MobileApiTest extends TestCase
         $this->getJson(route('mobile.me'))->assertUnauthorized();
     }
 
+    public function test_one_address_cannot_try_a_password_on_many_usernames(): void
+    {
+        for ($attempt = 0; $attempt < 30; $attempt++) {
+            $this->postJson(route('mobile.login'), ['username' => "user{$attempt}", 'password' => 'Summer2026'])->assertUnprocessable();
+        }
+        $user = User::factory()->branchAdmin()->create();
+
+        $this->postJson(route('mobile.login'), ['username' => $user->username, 'password' => 'password'])->assertTooManyRequests();
+        // The count is the field app's, whichever version is asked.
+        $this->postJson('/api/v2/auth/login', ['username' => $user->username, 'password' => 'password'])->assertTooManyRequests();
+        $this->assertDatabaseCount('mobile_access_tokens', 0);
+    }
+
     public function test_the_website_reading_day_limit_keeps_the_mobile_apps_configured_entry_days(): void
     {
         $this->travelTo('2026-09-25 10:00:00');

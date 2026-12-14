@@ -6,12 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMobileSessionRequest;
 use App\Http\Resources\Mobile\SessionUserResource;
 use App\Models\User;
+use App\Support\MobileSignInThrottle;
 use App\Support\UserDeviceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 
 class MobileSessionController extends Controller
 {
@@ -19,24 +18,24 @@ class MobileSessionController extends Controller
     {
         $validated = $request->validated();
 
-        $rateLimitKey = Str::transliterate(Str::lower($validated['username']).'|'.$request->ip());
+        $wait = MobileSignInThrottle::waitFor($validated['username'], $request->ip());
 
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if ($wait !== null) {
             return response()->json(['message' => trans('auth.throttle', [
-                'seconds' => RateLimiter::availableIn($rateLimitKey),
-                'minutes' => ceil(RateLimiter::availableIn($rateLimitKey) / 60),
+                'seconds' => $wait,
+                'minutes' => ceil($wait / 60),
             ])], 429);
         }
 
         $user = User::query()->where('username', $validated['username'])->first();
 
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
-            RateLimiter::hit($rateLimitKey);
+            MobileSignInThrottle::failed($validated['username'], $request->ip());
 
             return response()->json(['message' => trans('auth.failed')], 422);
         }
 
-        RateLimiter::clear($rateLimitKey);
+        MobileSignInThrottle::succeeded($validated['username'], $request->ip());
 
         abort_if($user->isAuditOnly(), 403);
 

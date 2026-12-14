@@ -8,23 +8,17 @@ use App\Http\Resources\Api\V2\MeResource;
 use App\Models\MobileAccessToken;
 use App\Models\User;
 use App\Support\Api\ApiError;
+use App\Support\MobileSignInThrottle;
 use App\Support\UserDeviceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class SessionController extends Controller
 {
-    /** Failed sign-ins allowed per username from one address, as v1 and the website allow. */
-    public const ATTEMPTS_PER_USERNAME = 5;
-
-    /** Failed sign-ins allowed from one address across all usernames, so one password cannot be tried on many accounts (GAPS S2). */
-    public const ATTEMPTS_PER_ADDRESS = 30;
-
     /**
      * Sign in and get this device's token: the field app's v1 sign-in
      * (UserDeviceAccess::issueMobile: an allowed token sent back is
@@ -34,25 +28,20 @@ class SessionController extends Controller
     public function store(LoginRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        // The v1 key, so the two versions share one count per username.
-        $usernameKey = Str::transliterate(Str::lower($validated['username']).'|'.$request->ip());
-        $addressKey = 'v2-login-address|'.$request->ip();
-
-        foreach ([$usernameKey => self::ATTEMPTS_PER_USERNAME, $addressKey => self::ATTEMPTS_PER_ADDRESS] as $key => $attempts) {
-            if (RateLimiter::tooManyAttempts($key, $attempts)) {
-                throw ApiError::rateLimited(RateLimiter::availableIn($key));
-            }
+        // The same counts as v1, so the two versions share them.
+        $wait = MobileSignInThrottle::waitFor($validated['username'], $request->ip());
+        if ($wait !== null) {
+            throw ApiError::rateLimited($wait);
         }
 
         $user = User::query()->where('username', $validated['username'])->first();
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
-            RateLimiter::hit($usernameKey);
-            RateLimiter::hit($addressKey);
+            MobileSignInThrottle::failed($validated['username'], $request->ip());
 
             throw new ApiError(422, 'invalid_credentials', trans('auth.failed'), ['errors' => ['username' => [trans('auth.failed')]]]);
         }
 
-        RateLimiter::clear($usernameKey);
+        MobileSignInThrottle::succeeded($validated['username'], $request->ip());
 
         if ($user->isAuditOnly()) {
             throw new ApiError(403, 'audit_only', __('Audit-only accounts work on the website, not in the app.'));
