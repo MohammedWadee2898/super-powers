@@ -125,7 +125,7 @@
 .sp-panel-alerts {
     display: grid;
     gap: 8px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
 }
 
 .sp-panel-head {
