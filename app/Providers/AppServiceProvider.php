@@ -80,7 +80,10 @@ class AppServiceProvider extends ServiceProvider
         SubscriptionTransaction::observe(ClosingLedgerSync::class);
         Event::listen(function (QueueBusy $event): void {
             report(new RuntimeException("The {$event->connectionName}:{$event->queue} queue has {$event->size} jobs waiting."));
-            OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
+            // The queue is the platform's: the scheduler watches it outside any company, so only the log hears of it there.
+            if (tenancy()->initialized) {
+                OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
+            }
         });
         // Report figures stay cached until what they count changes (ReportCache).
         SubscriptionTransaction::updated(fn () => ReportCache::touch(ReportCache::HISTORY));

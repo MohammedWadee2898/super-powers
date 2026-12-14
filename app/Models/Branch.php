@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\DeletionBlocker;
+use App\Support\Tenancy\TenantDomains;
 use Database\Factories\BranchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,6 +24,12 @@ class Branch extends Model
             'is_active' => 'boolean',
             'domain_enabled' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(TenantDomains::syncBranch(...));
+        static::deleted(TenantDomains::syncBranch(...));
     }
 
     public function governorate(): BelongsTo

@@ -3,9 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Enums\PermissionKey;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Stancl\Tenancy\Database\Models\Domain;
 
 class UpdateBranchDomainRequest extends FormRequest
 {
@@ -29,6 +31,18 @@ class UpdateBranchDomainRequest extends FormRequest
                 'regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/',
                 Rule::unique('branches', 'domain')->ignore($this->route('branch')->id),
                 Rule::notIn([strtolower((string) parse_url(config('app.url'), PHP_URL_HOST))]),
+                // Every address on the platform leads to one company: the platform's own and any other site's are taken,
+                // and under the platform's domain a company has only its own subdomain's.
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $base = strtolower((string) config('tenancy.subdomain_base'));
+                    $taken = in_array($value, config('tenancy.central_domains'), true)
+                        || Domain::query()->where('domain', $value)->where('domain', '!=', (string) $this->route('branch')->domain)->exists()
+                        || ($base !== '' && str_ends_with($value, '.'.$base) && ! str_ends_with($value, '.'.tenant('id').'.'.$base));
+
+                    if ($taken) {
+                        $fail('هذا الدومين مستخدم لموقع آخر.');
+                    }
+                },
             ],
             'domain_enabled' => ['required', 'boolean'],
         ];
