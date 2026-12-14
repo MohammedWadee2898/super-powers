@@ -10,7 +10,8 @@ use Stancl\Tenancy\Contracts\Tenant;
 
 /**
  * Inside a company, `app.url` is the company's own address (its first
- * domain, with the central URL's scheme and port), and a local disk's
+ * domain, with the central URL's scheme and port), `app.name` its name
+ * (unless it is the adopted install, whose APP_NAME is), and a local disk's
  * public files are addressed under the company's folder, by path only
  * (`/storage/tenant<id>/...`), so a logo loads from whichever of the
  * company's domains shows it. An S3-compatible disk already addresses its
@@ -26,10 +27,15 @@ class TenantUrlBootstrapper implements TenancyBootstrapper
     public function bootstrap(Tenant $tenant): void
     {
         $config = $this->app['config'];
-        $this->central = ['app.url' => $config['app.url']];
+        $this->central = ['app.url' => $config['app.url'], 'app.name' => $config['app.name']];
         $centralUrl = parse_url((string) $config['app.url']);
 
+        // APP_NAME is the adopted install's name (page titles, printouts): any other company goes by its own.
         /** @var TenantModel $tenant */
+        if (! $tenant->usesInstallDefaults()) {
+            $config['app.name'] = $tenant->name;
+        }
+
         if ($domain = $tenant->primaryDomain()) {
             $port = isset($centralUrl['port']) ? ':'.$centralUrl['port'] : '';
             $config['app.url'] = ($centralUrl['scheme'] ?? 'https').'://'.$domain.$port;

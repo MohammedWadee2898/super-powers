@@ -46,6 +46,9 @@ class Brand
     /** The colour theme.css is drawn in; a company in it needs no shades of its own. */
     public const THEME_PRIMARY = '#E2642A';
 
+    /** The mark a company shows until it sets its own logo: no company's. */
+    public const NEUTRAL_LOGO = '/images/logo-neutral.svg';
+
     /** Where the imported file is kept, on the local disk. */
     private const STORED = 'brand/brand.json';
 
@@ -294,13 +297,22 @@ class Brand
     }
 
     /**
-     * The identity the application ships with.
+     * The identity the application ships with. Its names and logos are the
+     * adopted install's (Tenant::usesInstallDefaults): any other company
+     * starts with its own name and a neutral mark, never another's.
      *
      * @return array<string, mixed>
      */
     public static function defaults(): array
     {
-        return json_decode(file_get_contents(resource_path('brand/default.json')), true, flags: JSON_THROW_ON_ERROR);
+        $defaults = json_decode(file_get_contents(resource_path('brand/default.json')), true, flags: JSON_THROW_ON_ERROR);
+
+        if (tenancy()->initialized && ! tenant()->usesInstallDefaults()) {
+            $defaults['company'] = ['name' => tenant()->name, 'nameEnglish' => null, 'shortName' => null, 'tagline' => null];
+            $defaults['logos'] = ['main' => self::NEUTRAL_LOGO, 'light' => null, 'icon' => null, 'print' => null];
+        }
+
+        return $defaults;
     }
 
     /**

@@ -16,7 +16,10 @@ use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
  * through its record: `tenancy_db_name` (the database), and, for one on
  * another server, `tenancy_db_host`, `tenancy_db_port`, `tenancy_db_username`
  * and `tenancy_db_password` (encrypted with APP_KEY). What is not set is
- * taken from the central connection.
+ * taken from the central connection. `install_defaults` marks the
+ * single-company install brought in by `tenants:adopt`: the server's own SMS
+ * account (services.sms) and default identity (resources/brand/default.json)
+ * are its, and no other company's.
  *
  * @property string $id
  * @property string $name
@@ -27,6 +30,9 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     use HasDatabase, HasDomains;
 
     protected $keyType = 'string';
+
+    /** The database credentials never leave the record (toArray, JSON). */
+    protected $hidden = ['tenancy_db_username', 'tenancy_db_password'];
 
     /**
      * A company's id is its code, always given: never numbered or generated.
@@ -60,6 +66,14 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function database(): TenantDatabaseConfig
     {
         return new TenantDatabaseConfig($this);
+    }
+
+    /**
+     * Whether the server's own SMS account and default identity are this company's (see the class).
+     */
+    public function usesInstallDefaults(): bool
+    {
+        return $this->getAttribute('install_defaults') === true;
     }
 
     public function isActive(): bool

@@ -5,15 +5,15 @@ namespace App\Support\Tenancy;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\RateLimiter as RateLimiterFacade;
 use Stancl\Tenancy\Contracts\TenancyBootstrapper;
 use Stancl\Tenancy\Contracts\Tenant;
 
 /**
  * Gives each company its own cache: every key carries the company's
- * prefix (a file store, which has none, gets a folder of the company's),
- * and the stores (and the rate limiter, which holds one) are made again, so
- * a database store also reads the company's own database. Works with every
+ * prefix (a file store, which has none, gets a folder of the company's,
+ * its locks too), and the stores are made again, so a database store also
+ * reads the company's own database; the rate limiter keeps its named
+ * limits and counts in the company's store. Works with every
  * store, unlike the package's tag-based bootstrapper, which the database
  * and file stores cannot serve.
  */
@@ -21,7 +21,7 @@ class CacheTenancyBootstrapper implements TenancyBootstrapper
 {
     private ?string $centralPrefix = null;
 
-    /** @var array<string, string> the file stores' own folders, by store */
+    /** @var array<string, string> the file stores' own folders, by config key (`cache.stores.<store>.path` or `.lock_path`) */
     private array $centralFolders = [];
 
     public function __construct(private Application $app) {}
@@ -33,9 +33,12 @@ class CacheTenancyBootstrapper implements TenancyBootstrapper
         $suffix = $config['tenancy.cache.tag_base'].$tenant->getTenantKey();
 
         foreach ($config['cache.stores'] as $name => $store) {
-            if (($store['driver'] ?? null) === 'file') {
-                $this->centralFolders[$name] ??= $store['path'];
-                $config["cache.stores.{$name}.path"] = $this->centralFolders[$name].'/'.$suffix;
+            foreach (['path', 'lock_path'] as $folder) {
+                if (($store['driver'] ?? null) === 'file' && isset($store[$folder])) {
+                    $key = "cache.stores.{$name}.{$folder}";
+                    $this->centralFolders[$key] ??= $store[$folder];
+                    $config[$key] = $this->centralFolders[$key].'/'.$suffix;
+                }
             }
         }
 
@@ -45,8 +48,8 @@ class CacheTenancyBootstrapper implements TenancyBootstrapper
 
     public function revert(): void
     {
-        foreach ($this->centralFolders as $name => $folder) {
-            $this->app['config']["cache.stores.{$name}.path"] = $folder;
+        foreach ($this->centralFolders as $key => $folder) {
+            $this->app['config'][$key] = $folder;
         }
 
         $this->centralFolders = [];
@@ -62,8 +65,12 @@ class CacheTenancyBootstrapper implements TenancyBootstrapper
         $this->app['config']['cache.prefix'] = $prefix;
         $this->app['cache']->forgetDriver(array_keys($this->app['config']['cache.stores']));
         $this->app->forgetInstance('cache.store');
-        $this->app->forgetInstance(RateLimiter::class);
         Cache::clearResolvedInstances();
-        RateLimiterFacade::clearResolvedInstances();
+
+        // Made again, the limiter would lose the limits named with RateLimiter::for(): only its store changes.
+        if ($this->app->resolved(RateLimiter::class)) {
+            $store = $this->app['cache']->driver($this->app['config']['cache.limiter']);
+            (fn () => $this->cache = $store)->call($this->app->make(RateLimiter::class));
+        }
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Tenancy;
 
+use App\Enums\MessageStatus;
+use App\Enums\TenantStatus;
 use App\Jobs\SendSubscriptionMessage;
 use App\Models\MobileAccessToken;
 use App\Models\SubscriptionMessage;
@@ -10,6 +12,7 @@ use App\Models\User;
 use App\Support\Branding\Brand;
 use App\Support\Messaging\SmsGateway;
 use ArrayObject;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
@@ -18,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Events\TenancyInitialized;
@@ -100,13 +104,38 @@ class TenantIsolationTest extends TestCase
 
         // A file store has no prefix: each company keeps its own folder.
         tenancy()->end();
-        config(['cache.stores.file.path' => $folder = sys_get_temp_dir().'/powercollect-cache-'.uniqid()]);
+        config(['cache.stores.file.path' => $folder = sys_get_temp_dir().'/powercollect-cache-'.uniqid(), 'cache.stores.file.lock_path' => "{$folder}/locks"]);
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($folder));
         $this->alpha->run(fn () => Cache::store('file')->put('report', 'alpha figures'));
 
         $this->assertNull($this->beta->run(fn () => Cache::store('file')->get('report')));
         $this->assertSame('alpha figures', $this->alpha->run(fn () => Cache::store('file')->get('report')));
         $this->assertDirectoryExists("{$folder}/tenantalpha");
+
+        // Its locks too: one company holding a lock does not hold the other's.
+        $this->assertTrue($this->alpha->run(fn (): bool => Cache::store('file')->lock('closings', 60)->get()));
+        $this->assertTrue($this->beta->run(fn (): bool => Cache::store('file')->lock('closings', 60)->get()));
+    }
+
+    public function test_rate_limits_keep_their_names_and_count_per_company(): void
+    {
+        config(['cache.default' => 'database', 'cache.stores.database.connection' => config('tenancy.database.central_connection')]);
+        RateLimiter::for('exports', fn (): Limit => Limit::perMinute(5));
+
+        $this->alpha->run(fn () => RateLimiter::hit('login:sara'));
+
+        $this->assertNotNull($this->beta->run(fn () => RateLimiter::limiter('exports')));
+        $this->assertSame(0, $this->beta->run(fn (): int => RateLimiter::attempts('login:sara')));
+        $this->assertSame(1, $this->alpha->run(fn (): int => RateLimiter::attempts('login:sara')));
+    }
+
+    public function test_private_files_are_not_served_by_address(): void
+    {
+        $this->useTemporaryDisks();
+        $this->alpha->run(fn () => Storage::disk('local')->put('documents/contract.pdf', 'alpha contract'));
+
+        $this->get('http://alpha.test/storage/documents/contract.pdf')->assertNotFound();
+        $this->get('http://alpha.test/storage/tenantalpha/documents/contract.pdf')->assertNotFound();
     }
 
     public function test_files_and_identity_are_kept_per_company(): void
@@ -172,6 +201,26 @@ class TenantIsolationTest extends TestCase
         Artisan::call('queue:work', ['--once' => true, '--stop-when-empty' => true]);
 
         $this->assertSame([['alpha', '0599111111']], $sent->getArrayCopy());
+    }
+
+    public function test_a_queued_job_of_a_suspended_company_is_not_run_and_is_kept_with_the_failed_jobs(): void
+    {
+        config(['queue.default' => 'database']);
+        $message = $this->alpha->run(fn () => SubscriptionMessage::factory()->create(['phone' => '0599111111']));
+        $this->alpha->run(function () use ($message): void {
+            SendSubscriptionMessage::dispatch($message);
+        });
+        $this->alpha->forceFill(['status' => TenantStatus::Suspended])->save();
+        tenancy()->end();
+        $gateway = $this->mock(SmsGateway::class);
+        $gateway->shouldNotReceive('send');
+
+        Artisan::call('queue:work', ['--once' => true, '--stop-when-empty' => true]);
+
+        $central = DB::connection(config('tenancy.database.central_connection'));
+        $this->assertSame(0, $central->table('jobs')->count());
+        $this->assertStringContainsString('The company alpha is suspended', $central->table('failed_jobs')->sole()->exception);
+        $this->assertSame(MessageStatus::Failed, $this->alpha->run(fn (): MessageStatus => $message->fresh()->status));
     }
 
     public function test_scheduled_commands_run_in_every_active_company_and_one_failure_spares_the_others(): void

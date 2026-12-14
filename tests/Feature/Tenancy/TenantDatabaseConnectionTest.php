@@ -77,6 +77,26 @@ class TenantDatabaseConnectionTest extends TestCase
         $this->assertSame('north-secret', Tenant::query()->findOrFail('north')->tenancy_db_password);
     }
 
+    public function test_the_database_credentials_never_leave_the_record(): void
+    {
+        $this->companyWith(['tenancy_db_name' => 'north_live', 'tenancy_db_username' => 'north_user', 'tenancy_db_password' => 'north-secret'])->save();
+
+        $tenant = Tenant::query()->findOrFail('north');
+
+        $this->assertArrayNotHasKey('tenancy_db_password', $tenant->toArray());
+        $this->assertArrayNotHasKey('tenancy_db_username', $tenant->toArray());
+        $this->assertStringNotContainsString('north-secret', $tenant->toJson());
+    }
+
+    public function test_a_server_database_name_that_is_not_plain_is_refused_before_it_reaches_sql(): void
+    {
+        $this->artisan('tenants:create', ['id' => 'north', 'name' => 'الشمال', '--domain' => 'north.test', '--database' => 'north`; DROP DATABASE superpowers; --', '--existing-database' => true])
+            ->expectsOutputToContain('A database name is 1 to 64 letters')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('north'));
+    }
+
     /**
      * @param  array<string, string>  $attributes
      */

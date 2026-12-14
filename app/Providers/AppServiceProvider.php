@@ -47,13 +47,18 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Brand::class);
 
         // SMS go out through the provider set up in the dashboard while it is on, else the gateway named in
-        // services.sms.driver; until one is set up they're only logged.
+        // services.sms.driver; until one is set up they're only logged. The server's account is the adopted install's
+        // (Tenant::usesInstallDefaults): any other company sends only through its own.
         $this->app->bind(SmsGateway::class, function (Application $app): SmsGateway {
             $setting = SmsSetting::active();
             $gateways = $app->make(SmsGatewayFactory::class);
 
             if ($setting !== null) {
                 return $gateways->make($setting->gatewayConfig(), $setting->country_code);
+            }
+
+            if (tenancy()->initialized && ! tenant()->usesInstallDefaults()) {
+                return new LogSmsGateway;
             }
 
             return match (config('services.sms.driver')) {

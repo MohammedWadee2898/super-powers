@@ -11,7 +11,7 @@ use Inertia\Response;
 
 class MobileAppDownloadController extends Controller
 {
-    private const REPOSITORY = 'MohammedM98/powerCollect';
+    private const REPOSITORY = 'MohammedWadee2898/super-powers';
 
     private const ASSET = 'powercollect.apk';
 

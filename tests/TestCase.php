@@ -17,7 +17,11 @@ use Stancl\Tenancy\Events\TenancyBootstrapped;
 
 abstract class TestCase extends BaseTestCase
 {
-    /** The company every test runs in, opened on http://localhost. */
+    /**
+     * The company every test runs in, opened on http://localhost: the
+     * single-company install as adopted, so the server's SMS account and
+     * default identity are its own.
+     */
     protected const TENANT = 'test';
 
     /**
@@ -100,6 +104,7 @@ abstract class TestCase extends BaseTestCase
             'name' => 'شركة الاختبار',
             'status' => TenantStatus::Active,
             'tenancy_db_name' => $this->defaultTenantDatabase(),
+            'install_defaults' => true,
         ]);
 
         return $tenant->setRelation('domains', new Collection(array_map(fn (string $domain): Domain => (new Domain)->forceFill(['domain' => $domain, 'tenant_id' => self::TENANT]), self::TENANT_DOMAINS)));
@@ -141,7 +146,7 @@ abstract class TestCase extends BaseTestCase
 
         $kernel->call('migrate:fresh', ['--database' => $central]);
         $kernel->call('migrate:fresh', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true]);
-        $saved = Tenant::query()->create($tenant->only(['id', 'name', 'status', 'tenancy_db_name']));
+        $saved = Tenant::query()->create($tenant->only(['id', 'name', 'status', 'tenancy_db_name', 'install_defaults']));
 
         foreach (self::TENANT_DOMAINS as $domain) {
             $saved->createDomain($domain);
