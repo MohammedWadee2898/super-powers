@@ -39,7 +39,7 @@ export const ar = {
     signingIn: 'جارٍ الدخول…',
     missing: 'اكتب اسم المستخدم وكلمة المرور.',
     changeCompany: 'تغيير الشركة',
-    changeCompanyBlocked: 'لا يمكن تغيير الشركة وعلى الهاتف قراءات أو دفعات لم تُرسل.',
+    changeCompanyBlocked: 'لا يمكن تغيير الشركة وعلى الهاتف قراءات أو دفعات أو عمليات لم يُؤكَّد إرسالها.',
     sessionEnded: 'انتهت الجلسة',
   },
   update: {

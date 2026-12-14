@@ -123,6 +123,7 @@ describe('financial report (M13)', () => {
 
 describe('branch performance (M14)', () => {
   it('ranks the branches for the super admin', async () => {
+    signedIn(me({ user: { id: 1, name: 'المدير', username: 'admin', role: 'super_admin', is_super_admin: true } }));
     mockServer({
       'GET branch-performance': () => ({
         body: { sort: 'revenue', summary: { branches: 2, charges_total: '0.00', collected_total: '30.00', owed: '70.00' }, branches: [{ id: 1, name: 'فرع غزة', rank: 1, charges_total: '100.00', collected_total: '30.00', owed: '70.00', subscriptions: 1, active_subscriptions: 1, week_entries: 1, today_entries: 1, staff: 3 }] },
@@ -135,9 +136,9 @@ describe('branch performance (M14)', () => {
     expect(router.push).toHaveBeenCalledWith('/manage/branches/1');
   });
 
-  it("shows anyone else their own branch (the 303 the client followed)", async () => {
-    mockServer({
-      'GET branch-performance': () => ({
+  it('asks for anyone else their own branch directly, never the redirecting list', async () => {
+    const server = mockServer({
+      'GET branch-performance/1': () => ({
         body: { branch: { id: 1, name: 'فرع غزة', rank: 1, charges_total: '100.00', collected_total: '30.00', owed: '70.00', subscriptions: 1, active_subscriptions: 1, week_entries: 1, today_entries: 1, staff: 3 }, team: [{ id: 2, name: 'أبو أحمد', role_label: 'محصّل', recorded_count: 4 }], daily_charges: [], daily_registrations: [], can_compare_branches: false },
       }),
     });
@@ -146,6 +147,7 @@ describe('branch performance (M14)', () => {
 
     expect(await screen.findByText('أبو أحمد')).toBeOnTheScreen();
     expect(screen.queryByRole('radio', { name: 'الإيراد' })).toBeNull();
+    expect(server.mock.calls.map(([url]) => String(url).split('?')[0])).toEqual(['https://ma.example.test/api/v2/branch-performance/1']);
   });
 });
 
@@ -207,6 +209,33 @@ describe('disconnections (M16)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
 
     await waitFor(() => expect(posts).toEqual([{ operation_id: expect.any(String), ids: [11], fees: { 11: '15' }, confirmed: true }]));
+  });
+
+  it('never sends a second warning after a lost answer, even after leaving the list', async () => {
+    let online = false;
+    const posts: { operation_id: string }[] = [];
+    mockServer({
+      'GET disconnection-lists/4': () => ({ body: listDetail({ warn: true }) }),
+      'POST disconnection-lists/4/items/warn': (body) => {
+        posts.push(body as { operation_id: string });
+        return online ? { body: { batch_id: 1, channel: 'sms', succeeded: 1, failed: [] } } : { status: 504, body: { message: 'مهلة.', code: 'server_error' } };
+      },
+    });
+
+    const first = await renderScreen(<DisconnectionListScreen />);
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'اختيار محمد سالم' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'إنذار المحدد (1)' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
+    expect(await screen.findByText('لم يُؤكَّد التنفيذ')).toBeOnTheScreen();
+    await first.unmount();
+
+    online = true;
+    await renderScreen(<DisconnectionListScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'أعد المحاولة بنفس البيانات' }));
+
+    expect(await screen.findByText('تم لـ 1 مشترك.')).toBeOnTheScreen();
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
   });
 
   it('is read only without warn or execute rights', async () => {

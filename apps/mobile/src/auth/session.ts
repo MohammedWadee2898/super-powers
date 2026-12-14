@@ -14,6 +14,7 @@ import { clearDrafts, queuedReadingCount } from '@/readings/queue';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import { pendingMoneyCount } from '@/sync/moneySubmitter';
+import { pendingWriteCount } from '@/sync/pendingWrites';
 
 import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
 
@@ -103,7 +104,7 @@ export async function signOut(): Promise<void> {
  */
 export async function forgetCompany(): Promise<boolean> {
   const db = await openDatabase();
-  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0) {
+  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0 || (await pendingWriteCount(db)) > 0) {
     return false;
   }
   await deleteStoredSession();

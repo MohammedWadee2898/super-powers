@@ -23,6 +23,7 @@ export default function BankAuditScreen() {
   const [parts, setParts] = useState<Record<number, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
   const write = useOnlineWrite<AuditBody, { difference: string }>((body) => admin.saveBankAudit(appApi(), entryId, body), {
+    scope: `bank-audit:${entryId}`,
     onDone: async (result) => {
       setSaved(ar.bankAudit.saved(ltr(formatMoney(result.difference))));
       await query.refetch();

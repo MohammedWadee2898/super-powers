@@ -44,6 +44,7 @@ export default function BranchCashBoxesScreen() {
   const [saved, setSaved] = useState(false);
   const query = useQuery({ queryKey: ['branch-boxes', branchId, place], queryFn: () => admin.branchBoxes(appApi(), branchId as number, place), enabled: branchId !== null });
   const write = useOnlineWrite<BoxAction, unknown>((action) => sendBoxAction(appApi(), branchId as number, action), {
+    scope: `branch-boxes:${branchId}`,
     onDone: async () => {
       setSaved(true);
       await query.refetch();

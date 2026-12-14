@@ -62,4 +62,14 @@ export const MIGRATIONS: readonly string[] = [
      value TEXT NOT NULL,
      PRIMARY KEY (user_id, subscription_id, week_start)
    );`,
+  // Online admin writes (approvals, cash-box actions, disconnection warnings…)
+  // whose answer was lost: kept with their operation_id and body until the
+  // server answers, so leaving the screen never makes a second operation.
+  `CREATE TABLE IF NOT EXISTS pending_writes (
+     operation_id TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL,
+     scope TEXT NOT NULL,
+     body TEXT NOT NULL,
+     saved_at TEXT NOT NULL
+   );`,
 ];

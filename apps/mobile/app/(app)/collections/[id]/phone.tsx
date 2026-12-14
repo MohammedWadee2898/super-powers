@@ -21,6 +21,7 @@ export default function PhoneScreen() {
   const [phone, setPhone] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const write = useOnlineWrite<{ phone: string }, unknown>((body) => admin.updatePhone(appApi(), subscriptionId, body), {
+    scope: `phone:${subscriptionId}`,
     onDone: async () => {
       setDone(true);
       await queryClient.invalidateQueries({ queryKey: ['subscription', subscriptionId] });

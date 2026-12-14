@@ -38,6 +38,7 @@ export default function DisconnectionListScreen() {
         ? admin.warnDisconnections(appApi(), listId, { operation_id: action.operation_id, ids: action.ids, channel: 'sms', body: action.body })
         : admin.confirmDisconnections(appApi(), listId, { operation_id: action.operation_id, ids: action.ids, fees: action.fees, confirmed: true }),
     {
+      scope: `disconnection:${listId}`,
       onDone: async (outcome) => {
         setResult(outcome);
         setSelected(new Set());

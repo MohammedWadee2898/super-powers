@@ -34,6 +34,7 @@ export default function CashBoxScreen() {
         ? admin.confirmBox(appApi(), action.boxId, { operation_id: action.operation_id })
         : admin.replyToNote(appApi(), action.noteId, { operation_id: action.operation_id, body: action.body }),
     {
+      scope: 'my-boxes',
       onDone: async () => {
         setSaved(true);
         setReplies({});

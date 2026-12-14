@@ -29,6 +29,7 @@ export default function ReadingSubmissionsScreen() {
   const cycleId = cycle.data?.cycle?.id ?? null;
   const list = usePaged(['submissions', cycleId, status], (page) => admin.submissions(appApi(), cycleId as number, { status, page }), { enabled: cycleId !== null });
   const write = useOnlineWrite(({ submissionId, decision, note, operation_id }: ReviewBody & { operation_id: string }) => admin.reviewSubmission(appApi(), submissionId, { operation_id, decision, note }), {
+    scope: 'reading-submissions',
     onDone: async () => {
       await list.query.refetch();
     },

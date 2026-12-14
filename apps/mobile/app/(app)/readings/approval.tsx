@@ -32,6 +32,7 @@ export default function ReadingApprovalScreen() {
 
   const sheet = usePaged(['meter-readings', status, term], (page, signal) => admin.meterReadings(appApi(), { status, search: term || undefined, page }, signal));
   const write = useOnlineWrite((body: ApproveBody & { operation_id: string }) => admin.approveReadings(appApi(), body), {
+    scope: 'readings-approval',
     onDone: async (result) => {
       setDone(ar.approval.done(result.approved, result.held_back));
       setSelected(new Set());

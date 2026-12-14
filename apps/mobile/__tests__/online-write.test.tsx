@@ -1,9 +1,25 @@
-import { describe, expect, it, jest } from '@jest/globals';
-import { act, renderHook } from '@testing-library/react-native';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import { ApiError } from '@/api/errors';
+import { forgetCompany } from '@/auth/session';
+import { openDatabase } from '@/db/database';
+import type { Db } from '@/db/types';
 import { useOnlineWrite } from '@/hooks/useOnlineWrite';
 import { sendIdempotent } from '@/sync/idempotent';
+import { findWrite } from '@/sync/pendingWrites';
+
+import { memoryDb } from './support/memoryDb';
+import { signedIn } from './support/screens';
+
+jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
+
+let db: Db;
+beforeEach(async () => {
+  db = await memoryDb();
+  jest.mocked(openDatabase).mockResolvedValue(db);
+  signedIn();
+});
 
 type Body = { ids: number[] };
 
@@ -122,5 +138,56 @@ describe('the shared idempotent send', () => {
 
     expect(outcome).toEqual({ status: 'done', result: 'done' });
     expect(sleep).toHaveBeenCalledWith(5);
+  });
+});
+
+describe('an uncertain admin write kept on the phone', () => {
+  it('comes back on the next visit to the screen with the same operation_id and body', async () => {
+    const lost = jest.fn(async (body: Body & { operation_id: string }) => {
+      void body;
+      throw ApiError.network();
+    });
+    const first = await renderHook(() => useOnlineWrite<Body, unknown>(lost, { scope: 'disconnection:4' }));
+    await act(async () => first.result.current.ask({ ids: [11] }));
+    await act(async () => first.result.current.confirm());
+    expect(first.result.current.phase).toBe('uncertain');
+    await first.unmount();
+
+    const answered = jest.fn(async (body: Body & { operation_id: string }) => ({ sent: body.ids.length }));
+    const second = await renderHook(() => useOnlineWrite<Body, unknown>(answered, { scope: 'disconnection:4' }));
+    await waitFor(() => expect(second.result.current.phase).toBe('uncertain'));
+    // A new action cannot start over it.
+    await act(async () => second.result.current.ask({ ids: [99] }));
+    await act(async () => second.result.current.confirm());
+
+    expect(answered.mock.calls[0][0]).toEqual(lost.mock.calls[0][0]);
+    expect(await findWrite(db, 5, 'disconnection:4')).toBeNull();
+  });
+
+  it('is kept for its own screen only, forgotten when dismissed, and blocks changing company', async () => {
+    const lost = jest.fn(async () => {
+      throw ApiError.network();
+    });
+    const { result } = await renderHook(() => useOnlineWrite<Body, unknown>(lost, { scope: 'my-boxes' }));
+    await act(async () => result.current.ask({ ids: [1] }));
+    await act(async () => result.current.confirm());
+
+    expect(await findWrite(db, 5, 'my-boxes')).not.toBeNull();
+    expect(await findWrite(db, 5, 'disconnection:4')).toBeNull();
+    expect(await forgetCompany()).toBe(false);
+
+    await act(async () => result.current.dismiss());
+    await waitFor(async () => expect(await findWrite(db, 5, 'my-boxes')).toBeNull());
+  });
+
+  it('is forgotten after a definitive refusal', async () => {
+    const refuse = jest.fn(async () => {
+      throw new ApiError({ status: 422, code: 'validation_failed', message: 'لا.' });
+    });
+    const { result } = await renderHook(() => useOnlineWrite<Body, unknown>(refuse, { scope: 'readings-approval' }));
+    await act(async () => result.current.ask({ ids: [1] }));
+    await act(async () => result.current.confirm());
+
+    expect(await findWrite(db, 5, 'readings-approval')).toBeNull();
   });
 });
