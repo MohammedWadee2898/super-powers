@@ -111,6 +111,7 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                     Route::get('/subscriptions/{subscription}/transactions', [SubscriptionController::class, 'transactions'])->whereNumber('subscription')->name('subscriptions.transactions');
                     Route::get('/payments/reference-status', [MobileCollectionController::class, 'referenceStatus'])->name('payments.reference-status');
                     Route::get('/collections/today', [MobileCollectionController::class, 'index'])->name('collections.today');
+                    Route::get('/collections/summary', [CashBoxController::class, 'summary'])->name('collections.summary');
                     Route::get('/subscriptions/{subscription}/statement', [SubscriptionController::class, 'statement'])->whereNumber('subscription')->name('subscriptions.statement');
                     Route::get('/subscriptions/{subscription}/payments/{transaction}/receipt', [SubscriptionController::class, 'receipt'])->whereNumber(['subscription', 'transaction'])->name('subscriptions.payments.receipt');
                 });
@@ -130,7 +131,24 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 Route::post('/subscriptions/{subscription}/messages', [MessageController::class, 'store'])->whereNumber('subscription')->middleware(['throttle:v2-sms', 'v2.idempotent'])->name('subscriptions.messages.store');
             });
 
-            Route::get('/cash-boxes/mine', [CashBoxController::class, 'mine'])->middleware(['throttle:v2-read', 'v2.feature:cash_boxes'])->name('cash-boxes.mine');
+            Route::middleware('v2.feature:cash_boxes')->group(function (): void {
+                Route::get('/cash-boxes/mine', [CashBoxController::class, 'mine'])->middleware('throttle:v2-read')->name('cash-boxes.mine');
+                Route::get('/branches/{branch}/cash-boxes', [CashBoxController::class, 'branch'])->whereNumber('branch')->middleware('throttle:v2-read')->name('branches.cash-boxes');
+                Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
+                    Route::post('/branches/{branch}/cash-boxes/actions/{action}', [CashBoxController::class, 'branchAction'])->whereNumber('branch')->whereIn('action', ['receive', 'receive-type', 'electronic', 'start'])->name('branches.cash-boxes.actions');
+                    Route::post('/cash-boxes/{box}/confirm', [CashBoxController::class, 'confirm'])->whereNumber('box')->name('cash-boxes.confirm');
+                    Route::post('/audit-notes/{note}/reply', [CashBoxController::class, 'reply'])->whereNumber('note')->name('audit-notes.reply');
+                });
+            });
+
+            Route::middleware('v2.feature:financial_audit')->group(function (): void {
+                Route::get('/cash-box-entries/{entry}/bank-audit', [CashBoxController::class, 'bankAudit'])->whereNumber('entry')->middleware('throttle:v2-read')->name('cash-box-entries.bank-audit.show');
+                Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
+                    Route::post('/cash-boxes/{cashBox}/audit', [CashBoxController::class, 'audit'])->whereNumber('cashBox')->name('cash-boxes.audit');
+                    Route::post('/period-audits', [CashBoxController::class, 'periodAudit'])->name('period-audits');
+                    Route::post('/cash-box-entries/{entry}/bank-audit', [CashBoxController::class, 'storeBankAudit'])->whereNumber('entry')->name('cash-box-entries.bank-audit.store');
+                });
+            });
         });
     });
 });
