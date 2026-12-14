@@ -10,6 +10,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { ar } from '@/i18n/ar';
 import { formatMoney } from '@/money/amounts';
 import { BodyText, DataList, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, Row, Screen, SearchInput, SecondaryKey, Section } from '@/ui';
+import { resumeRoute } from '@/sync/moneySubmitter';
 
 /** F09: find a subscriber (online), with today's total and any unconfirmed money on top. */
 export default function CollectionsScreen() {
@@ -33,7 +34,7 @@ export default function CollectionsScreen() {
           title={ar.home.unconfirmedTitle}
           description={item.summary}
           actionLabel={ar.home.resume}
-          onAction={() => router.push(item.kind === 'split' ? `/collections/${item.subscription_id}/split` : `/collections/${item.subscription_id}/pay`)}
+          onAction={() => router.push(resumeRoute(item))}
         />
       ))}
       {today.data ? (

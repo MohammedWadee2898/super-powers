@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 
 import { refreshMe } from '@/auth/session';
 import { clockIsOff, describeClockOffset } from '@/clock/trustedClock';
@@ -9,12 +9,8 @@ import { readingsCount } from '@/readings/rules';
 import { homeCards } from '@/screens/catalog';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
-import type { PendingMoney } from '@/sync/moneySubmitter';
+import { resumeRoute } from '@/sync/moneySubmitter';
 import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen, Stack } from '@/ui';
-
-function resumeHref(pending: PendingMoney): Href {
-  return pending.kind === 'split' ? `/collections/${pending.subscription_id}/split` : `/collections/${pending.subscription_id}/pay`;
-}
 
 /** F04, home: what waits on the phone first, then the screens the server lists for this user. */
 export default function HomeScreen() {
@@ -43,7 +39,7 @@ export default function HomeScreen() {
         />
       ) : null}
       {pending.map((item) => (
-        <Notice key={item.operation_id} tone="bad" title={ar.home.unconfirmedTitle} description={item.summary} actionLabel={ar.home.resume} onAction={() => router.push(resumeHref(item))} />
+        <Notice key={item.operation_id} tone="bad" title={ar.home.unconfirmedTitle} description={item.summary} actionLabel={ar.home.resume} onAction={() => router.push(resumeRoute(item))} />
       ))}
       <Stack gap="medium">
         {cards.map((card) => (

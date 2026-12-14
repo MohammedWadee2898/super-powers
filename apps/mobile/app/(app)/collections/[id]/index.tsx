@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { ApiError } from '@/api/errors';
 import type { SubscriptionDetail } from '@/api/types';
@@ -10,7 +10,10 @@ import { ar } from '@/i18n/ar';
 import { localDateTime, localDay } from '@/lib/dates';
 import { formatMoney } from '@/money/amounts';
 import { formatReading } from '@/readings/rules';
+import { subscriberLinks } from '@/screens/subscriberLinks';
+import { useSessionStore } from '@/store/session';
 import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, PrimaryKey, Screen, SecondaryKey, Section, Stack } from '@/ui';
+import { resumeRoute } from '@/sync/moneySubmitter';
 
 /**
  * F10, the subscriber page with the statement summary (the last ten
@@ -21,6 +24,7 @@ import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, Prima
 export default function SubscriberScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const subscriptionId = Number(id);
+  const screens = useSessionStore((state) => state.me?.screens);
   const pending = (usePendingMoney().data ?? []).filter((item) => item.subscription_id === subscriptionId);
 
   const live = useSubscription(subscriptionId, { refetchInterval: 30_000 });
@@ -49,6 +53,7 @@ export default function SubscriberScreen() {
   }
 
   const { subscription, permissions } = detail;
+  const links = subscriberLinks(detail, screens);
   const balance = Number(subscription.balance);
 
   return (
@@ -73,7 +78,7 @@ export default function SubscriberScreen() {
           title={ar.subscriber.resumePayment}
           description={item.summary}
           actionLabel={ar.home.resume}
-          onAction={() => router.push(item.kind === 'split' ? `/collections/${subscriptionId}/split` : `/collections/${subscriptionId}/pay`)}
+          onAction={() => router.push(resumeRoute(item))}
         />
       ))}
       <Section>
@@ -90,6 +95,13 @@ export default function SubscriberScreen() {
       {detail.last_payment ? (
         <Section title={ar.subscriber.lastPayment}>
           <BodyText>{`${ltr(formatMoney(detail.last_payment.amount))} ${detail.last_payment.currency} · ${ltr(localDay(detail.last_payment.recorded_at))}`}</BodyText>
+        </Section>
+      ) : null}
+      {!offline && links.length > 0 ? (
+        <Section>
+          {links.map((link) => (
+            <ListRow key={link.path} title={link.label} onPress={() => router.push(link.path as Href)} />
+          ))}
         </Section>
       ) : null}
       <Section title={ar.subscriber.statement}>

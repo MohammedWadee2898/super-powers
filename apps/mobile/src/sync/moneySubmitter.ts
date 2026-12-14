@@ -10,7 +10,8 @@ import { sendIdempotent } from './idempotent';
  * operation_id (MOBILE-APP.md 6.3, ported from payment_form.dart submit).
  */
 
-export type MoneyKind = 'payment' | 'split' | 'charge' | 'discount' | 'clearing' | 'message';
+/** A charge, discount or clearing is an `adjustment`; an SMS to a subscriber is a `message`. */
+export type MoneyKind = 'payment' | 'split' | 'adjustment' | 'message';
 
 /** A money request kept on the phone until the server records or refuses it (pending_money). */
 export interface PendingMoney<Request extends { operation_id: string } = { operation_id: string }> {
@@ -108,4 +109,10 @@ export async function submitMoney<Result>(db: Db, api: ApiClient, pending: Pendi
     return outcome;
   }
   return { status: 'unconfirmed', error: outcome.error };
+}
+
+/** The screen an unconfirmed item is resumed on. */
+export function resumeRoute(pending: Pick<PendingMoney, 'kind' | 'subscription_id'>): `/collections/${string}` {
+  const screen = { payment: 'pay', split: 'split', adjustment: 'adjust', message: 'messages' }[pending.kind];
+  return `/collections/${pending.subscription_id}/${screen}`;
 }
