@@ -250,6 +250,37 @@ jobs:
           name: browser-evidence
           path: storage/logs/browser-tests
 
+  mobile-expo:
+    name: Mobile app (Expo)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install mobile app dependencies
+        run: npm ci
+
+      - name: Check the TypeScript types
+        run: npm run typecheck
+
+      - name: Lint the mobile app code
+        run: npm run lint
+
+      - name: Test the mobile app
+        run: npm test -- --ci
+
   mobile:
     name: Mobile collector workflows
     runs-on: ubuntu-latest
