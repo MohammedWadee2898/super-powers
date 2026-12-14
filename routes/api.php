@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V2\BrandController;
 use App\Http\Controllers\Api\V2\CashBoxController;
 use App\Http\Controllers\Api\V2\CollectionController;
 use App\Http\Controllers\Api\V2\DashboardController;
+use App\Http\Controllers\Api\V2\DisconnectionController;
 use App\Http\Controllers\Api\V2\MeController;
 use App\Http\Controllers\Api\V2\MessageController;
 use App\Http\Controllers\Api\V2\MeterReadingController;
@@ -146,6 +147,14 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
 
             Route::get('/notifications', [NotificationController::class, 'index'])->middleware('throttle:v2-read')->name('notifications.index');
             Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:v2-write')->name('notifications.read');
+
+            Route::middleware('v2.feature:disconnections')->group(function (): void {
+                Route::get('/disconnection-lists', [DisconnectionController::class, 'index'])->middleware('throttle:v2-read')->name('disconnection-lists.index');
+                Route::get('/disconnection-lists/{disconnectionList}', [DisconnectionController::class, 'show'])->whereNumber('disconnectionList')->middleware('throttle:v2-read')->name('disconnection-lists.show');
+                Route::post('/disconnection-lists/{disconnectionList}/items/preview', [DisconnectionController::class, 'preview'])->whereNumber('disconnectionList')->middleware('throttle:v2-read')->name('disconnection-lists.items.preview');
+                Route::post('/disconnection-lists/{disconnectionList}/items/warn', [DisconnectionController::class, 'warn'])->whereNumber('disconnectionList')->middleware(['throttle:v2-sms', 'v2.idempotent'])->name('disconnection-lists.items.warn');
+                Route::post('/disconnection-lists/{disconnectionList}/items/confirm', [DisconnectionController::class, 'confirm'])->whereNumber('disconnectionList')->middleware(['throttle:v2-write', 'v2.idempotent'])->name('disconnection-lists.items.confirm');
+            });
 
             Route::middleware(['v2.feature:dashboard', 'throttle:v2-read'])->group(function (): void {
                 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

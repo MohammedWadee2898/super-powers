@@ -15,13 +15,10 @@ use App\Models\Subscription;
 use App\Notifications\ActionCompleted;
 use App\Support\Disconnections\DisconnectionItemPage;
 use App\Support\Disconnections\DisconnectionItemPresenter;
-use App\Support\Ledger\Money;
 use App\Support\Messaging\MessageComposer;
-use App\Support\Queries\DisconnectionItemsQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 /**
@@ -84,11 +81,7 @@ class DisconnectionItemController extends Controller
      */
     public function preview(PreviewDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): JsonResponse
     {
-
-        $query = $request->boolean('all')
-            ? DisconnectionItemsQuery::filteredDisconnectionItems($disconnectionList, $request)
-            : $disconnectionList->items()->whereIn('id', array_map('intval', $request->input('ids')))->orderBy('id');
-        $items = $query->with(DisconnectionItemPresenter::disconnectionItemRelations())->limit(RescheduleDisconnectionItemsRequest::MAX_ITEMS + 1)->get();
+        $items = DisconnectionItemPage::previewItems($request, $disconnectionList);
         $withPhone = $request->user()->can('warn', $disconnectionList);
 
         return response()->json([
@@ -147,49 +140,19 @@ class DisconnectionItemController extends Controller
      */
     public function confirm(ConfirmDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): RedirectResponse
     {
-        $actor = $request->user();
-        $succeeded = 0;
-        $failed = [];
-        $feesTotal = '0.00';
-
-        foreach ($request->items() as $item) {
-            $outcome = $item->confirmDisconnection($actor, $request->feeFor($item->id));
-
-            if ($outcome === 'disconnected') {
-                $succeeded++;
-                $feesTotal = Money::add($feesTotal, $item->fee_amount);
-            } else {
-                $failed[] = DisconnectionItemPage::failure($item, __(DisconnectionListItem::OUTCOMES[$outcome]));
-            }
-        }
-
-        $missing = count($request->validated('ids')) - $request->items()->count();
-
-        if ($missing > 0) {
-            $failed[] = ['id' => null, 'name' => $missing.' من المختارين', 'accountNumber' => null, 'reason' => 'ليسوا في هذه القائمة'];
-        }
-
-        Log::info('Disconnections confirmed', [
-            'list_id' => $disconnectionList->id,
-            'user_id' => $actor->id,
-            'succeeded' => $succeeded,
-            'failed' => count($failed),
-            'fees_total' => $feesTotal,
-        ]);
+        $result = DisconnectionItemPage::confirm($request, $disconnectionList);
 
         Inertia::flash('disconnectionResult', [
             'action' => 'confirm',
-            'succeeded' => $succeeded,
-            'failed' => $failed,
-            'feesTotal' => number_format($feesTotal, 2, '.', ''),
+            'succeeded' => $result['succeeded'],
+            'failed' => $result['failed'],
+            'feesTotal' => $result['feesTotal'],
         ]);
 
-        if ($succeeded === 0) {
+        if ($result['succeeded'] === 0) {
             return back()->withErrors(['ids' => 'لم يُؤكَّد قطع أي مشترك؛ راجع الأسباب في التقرير.']);
         }
 
-        $actor->notify(new ActionCompleted('disconnections-confirmed', $disconnectionList->title.' — '.$succeeded));
-
-        return back()->with('status', $failed === [] ? 'disconnections-confirmed' : 'disconnections-confirmed-partly');
+        return back()->with('status', $result['failed'] === [] ? 'disconnections-confirmed' : 'disconnections-confirmed-partly');
     }
 }
