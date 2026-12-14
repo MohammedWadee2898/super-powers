@@ -34,6 +34,19 @@ class SecurityHeadersTest extends TestCase
         $this->get('https://localhost/login')->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
 
+    public function test_behind_a_trusted_proxy_https_and_the_visitor_address_are_the_forwarded_ones(): void
+    {
+        $forwarded = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-For' => '203.0.113.7'];
+
+        // An untrusted sender cannot claim HTTPS (or another address) by a header.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withHeaders($forwarded)->get('http://localhost/login')
+            ->assertHeaderMissing('Strict-Transport-Security');
+
+        config(['trustedproxy.proxies' => '10.0.0.0/8']);
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withHeaders($forwarded)->get('http://localhost/login')
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
     public function test_x_powered_by_and_the_inertia_devtools_headers_are_not_given_away(): void
     {
         $this->inProduction();

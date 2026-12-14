@@ -92,6 +92,26 @@ class MobileAppDownloadTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_the_expo_app_release_tagged_mobile_v_is_offered_and_looked_up_by_its_tag(): void
+    {
+        Storage::disk('local')->put('release/release.json', json_encode([
+            'version' => '2.0.0', 'build' => 10, 'type' => 'release', 'size' => 19, 'sha256' => str_repeat('b', 64),
+            'download_url' => 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v2.0.0/powercollect.apk',
+        ]));
+        $user = User::factory()->collector()->create();
+
+        $this->actingAs($user)->get(route('settings.mobile-app.download'))
+            ->assertRedirect('https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v2.0.0/powercollect.apk');
+
+        config(['powercollect.mobile_app.github_token' => 'read-only-token']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.github.com/repos/MohammedWadee2898/super-powers/releases/tags/mobile-v2.0.0' => Http::response(['assets' => [['id' => 7, 'name' => 'powercollect.apk']]]),
+            'api.github.com/repos/MohammedWadee2898/super-powers/releases/assets/7' => Http::response('', 302, ['Location' => 'https://release-assets.githubusercontent.com/apk?sig=x']),
+        ]);
+        $this->get(route('settings.mobile-app.download'))->assertRedirect('https://release-assets.githubusercontent.com/apk?sig=x');
+    }
+
     public function test_a_private_release_without_the_apk_or_an_unreachable_github_offers_no_download(): void
     {
         $this->publishFixture();
@@ -110,6 +130,8 @@ class MobileAppDownloadTest extends TestCase
     #[TestWith(['download_url', 'https://untrusted.test/powercollect.apk'])]
     #[TestWith(['download_url', 'https://github.com/other/project/releases/download/android-v1.0.1/powercollect.apk'])]
     #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.2/powercollect.apk'])]
+    #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/ios-v1.0.1/powercollect.apk'])]
+    #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.1/powercollect.apk?x=1'])]
     #[TestWith(['version', '../1.0.1'])]
     #[TestWith(['sha256', 'invalid'])]
     #[TestWith(['size', 0])]
