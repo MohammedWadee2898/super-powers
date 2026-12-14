@@ -16,7 +16,7 @@ import { listPendingMoney, submitMoney } from '@/sync/moneySubmitter';
 import { ApiError } from '@/api/errors';
 import { fakeApi } from './support/fakeApi';
 import { memoryDb } from './support/memoryDb';
-import { me, mockServer, renderScreen, signedIn, testQueryClient } from './support/screens';
+import { me, mockServer, renderScreen, signedIn, testQueryClient, typeOnKeypad } from './support/screens';
 
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 
@@ -126,7 +126,7 @@ describe('a double tap (M1)', () => {
 
     await renderScreen(<PaymentScreen />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'نقد' }));
-    await fireEvent.changeText(screen.getByLabelText('المبلغ'), '50');
+    await typeOnKeypad('50');
     await fireEvent.press(screen.getByRole('checkbox', { name: 'استلمت المبلغ وتأكدت من البيانات' }));
     await fireEvent.press(screen.getByRole('button', { name: 'تسجيل الدفعة' }));
     await waitFor(() => expect(posts(server)).toHaveLength(1));

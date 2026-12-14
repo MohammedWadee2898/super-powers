@@ -308,6 +308,6 @@ describe('the offline reading queue', () => {
     await db.execAsync('PRAGMA user_version = 1');
     await migrate(db);
     expect(await listQueue(db, 5)).toHaveLength(1);
-    expect(MIGRATIONS.join('\n')).not.toMatch(/DROP TABLE[^;]*(reading_queue|pending_money)/i);
+    expect(MIGRATIONS.join('\n')).not.toMatch(/DROP TABLE[^;]*(reading_queue|pending_money|pending_writes)/i);
   });
 });

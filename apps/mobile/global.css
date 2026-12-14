@@ -5,55 +5,133 @@
 @source './node_modules/heroui-native/lib';
 
 /*
- * Super Powers colours on top of HeroUI Native's variables: navy #14213D and
- * amber #F5A524. Screens never use raw colours; they use these tokens through
- * the kit in src/ui. A company's own colours from GET /brand will replace them
- * at run time later (MOBILE-APP.md section 4.2).
+ * «الجولة السريعة»: the fixed Super Powers identity, navy #0E1A2B and amber
+ * #F5A524, in light and dark. Solid surfaces only (no blur, glass, gradients
+ * or heavy shadows), 1px hairlines, radius 16 for cards and 14 for fields and
+ * keys. Screens never use raw colours: they use these tokens through src/ui.
  */
+@theme {
+  /* Readex Pro, bundled at build time (expo-font config plugin), one family per weight. */
+  --font-readex: 'ReadexPro_400Regular';
+  --font-readex-medium: 'ReadexPro_500Medium';
+  --font-readex-bold: 'ReadexPro_700Bold';
+  --radius: 8px; /* rounded-2xl = 16px (cards) */
+  --field-radius: 14px;
+  --field-border-width: 1px;
+}
+
+@theme inline static {
+  --color-line: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-pay: var(--success);
+  --color-pay-soft: var(--pay-soft);
+  --color-owe: var(--danger);
+  --color-owe-soft: var(--owe-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-amber: var(--amber);
+}
+
 @layer theme {
   :root {
     @variant light {
-      --brand-navy: #14213d;
-      --brand-amber: #f5a524;
+      --navy: #0e1a2b;
+      --amber: #f5a524;
 
-      --background: #f6f7fa;
-      --foreground: #14213d;
+      --background: #f5f6f8;
+      --foreground: #0e1a2b;
       --surface: #ffffff;
-      --surface-foreground: #14213d;
-      --muted: #5b6478;
-      --border: #dfe3ea;
+      --surface-foreground: #0e1a2b;
+      --surface-secondary: #f5f6f8;
+      --surface-secondary-foreground: #0e1a2b;
+      --overlay: #ffffff;
+      --overlay-foreground: #0e1a2b;
+      --muted: #5a6577;
+      --border: #e2e6ec;
+      --separator: #e2e6ec;
+      --default: #eef1f5;
+      --default-foreground: #0e1a2b;
+      --segment: #ffffff;
+      --segment-foreground: #0e1a2b;
 
-      --accent: #14213d;
+      /* The brand key and the active tab: navy with white ink. */
+      --brand: #0e1a2b;
+      --brand-foreground: #ffffff;
+      --accent: #0e1a2b;
       --accent-foreground: #ffffff;
       --focus: #f5a524;
+      --hero: #0e1a2b;
+      --hero-foreground: #ffffff;
 
+      --success: #147a47;
+      --success-foreground: #ffffff;
+      --pay-soft: #e6f4ec;
+      --danger: #b8322a;
+      --danger-foreground: #ffffff;
+      --owe-soft: #fbebea;
       --warning: #f5a524;
-      --warning-foreground: #14213d;
+      --warning-foreground: #0e1a2b;
+      --warn-soft: #fff4db;
 
       --field-background: #ffffff;
-      --field-foreground: #14213d;
+      --field-foreground: #0e1a2b;
+      --field-placeholder: #5a6577;
+      --field-border: #e2e6ec;
+
+      --surface-shadow: none;
+      --overlay-shadow: 0 0 0 1px #e2e6ec;
+      --field-shadow: none;
     }
 
     @variant dark {
-      --brand-navy: #14213d;
-      --brand-amber: #f5a524;
+      --navy: #0e1a2b;
+      --amber: #f5a524;
 
-      --background: #0b1222;
-      --foreground: #eef1f7;
-      --surface: #14213d;
-      --surface-foreground: #eef1f7;
-      --muted: #a3acbf;
-      --border: #26365c;
+      --background: #0b1424;
+      --foreground: #eef2f7;
+      --surface: #131f35;
+      --surface-foreground: #eef2f7;
+      --surface-secondary: #0b1424;
+      --surface-secondary-foreground: #eef2f7;
+      --overlay: #131f35;
+      --overlay-foreground: #eef2f7;
+      --muted: #98a4b7;
+      --border: #22304a;
+      --separator: #22304a;
+      --default: #1a2840;
+      --default-foreground: #eef2f7;
+      --segment: #22304a;
+      --segment-foreground: #eef2f7;
 
+      /* In dark the brand is amber with navy ink. */
+      --brand: #f5a524;
+      --brand-foreground: #0e1a2b;
       --accent: #f5a524;
-      --accent-foreground: #14213d;
+      --accent-foreground: #0e1a2b;
       --focus: #f5a524;
+      --hero: #f5a524;
+      --hero-foreground: #0e1a2b;
 
+      --success: #4cc38a;
+      --success-foreground: #0b1424;
+      --pay-soft: #10301f;
+      --danger: #f07a70;
+      --danger-foreground: #0b1424;
+      --owe-soft: #3a1714;
       --warning: #f5a524;
-      --warning-foreground: #14213d;
+      --warning-foreground: #0e1a2b;
+      --warn-soft: #3a2c0c;
 
-      --field-background: #1b2a4a;
-      --field-foreground: #eef1f7;
+      --field-background: #131f35;
+      --field-foreground: #eef2f7;
+      --field-placeholder: #98a4b7;
+      --field-border: #22304a;
+
+      --surface-shadow: none;
+      --overlay-shadow: 0 0 0 1px #22304a;
+      --field-shadow: none;
     }
   }
 }

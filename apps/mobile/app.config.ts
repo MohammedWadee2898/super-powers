@@ -27,6 +27,8 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-sqlite',
     'expo-secure-store',
+    // Readex Pro (SIL OFL, assets/fonts/OFL.txt), bundled at build time, one family per weight.
+    ['expo-font', { fonts: ['./assets/fonts/ReadexPro_400Regular.ttf', './assets/fonts/ReadexPro_500Medium.ttf', './assets/fonts/ReadexPro_700Bold.ttf'] }],
     // Arabic only: the whole app is laid out right to left on every phone.
     ['expo-localization', { supportsRTL: true, forcesRTL: true, supportedLocales: ['ar'] }],
   ],

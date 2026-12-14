@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList } from 'react-native';
 
 import { appApi } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
@@ -9,7 +8,7 @@ import { ApiError } from '@/api/errors';
 import { useDebounced } from '@/hooks/useDebounced';
 import { ar } from '@/i18n/ar';
 import { formatReading } from '@/readings/rules';
-import { ChoiceGroup, EmptyState, ListRow, LoadingState, ltr, Notice, Screen, SearchInput, SecondaryKey, StatusPill } from '@/ui';
+import { ChoiceGroup, DataList, EmptyState, ListRow, LoadingState, ltr, Notice, Screen, SearchInput, SecondaryKey, StatusPill } from '@/ui';
 
 /** F07, weekly readings (online, as in Flutter): pick a week, search, page on. */
 export default function WeeklyReadingsScreen() {
@@ -35,19 +34,18 @@ export default function WeeklyReadingsScreen() {
       ) : null}
       {query.isError ? <Notice tone="bad" title={query.error instanceof ApiError ? query.error.message : ar.common.offline} actionLabel={ar.common.retry} onAction={() => void query.refetch()} /> : null}
       {query.isLoading ? <LoadingState /> : null}
-      <FlatList
+      <DataList
         data={rows}
-        keyExtractor={(row) => String(row.id)}
-        contentContainerClassName="gap-3 pb-6"
-        ListEmptyComponent={query.isSuccess ? <EmptyState label={ar.weekly.empty} /> : undefined}
-        renderItem={({ item }) => (
+        keyOf={(row) => row.id}
+        empty={query.isSuccess ? <EmptyState label={ar.weekly.empty} /> : undefined}
+        render={({ item }) => (
           <ListRow
             title={item.full_name}
             detail={`${ltr(item.account_number)} · ${ar.weekly.row(ltr(formatReading(item.current_reading)), ltr(formatReading(item.consumption)))}`}
             trailing={item.status ? <StatusPill label={item.status === 'approved' ? ar.readings.statusApproved : ar.readings.statusPending} tone={item.status === 'approved' ? 'good' : 'warn'} /> : undefined}
           />
         )}
-        ListFooterComponent={query.hasNextPage ? <SecondaryKey onPress={() => void query.fetchNextPage()} isDisabled={query.isFetchingNextPage}>{ar.common.more}</SecondaryKey> : undefined}
+        footer={query.hasNextPage ? <SecondaryKey onPress={() => void query.fetchNextPage()} isDisabled={query.isFetchingNextPage}>{ar.common.more}</SecondaryKey> : undefined}
       />
     </Screen>
   );

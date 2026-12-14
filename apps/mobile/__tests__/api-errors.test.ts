@@ -116,3 +116,44 @@ describe('the client around the session', () => {
     expect(error.isUncertain).toBe(true);
   });
 });
+
+describe('redirects', () => {
+  const redirectedResponse = (status: number, url: string) =>
+    ({ status, ok: false, redirected: false, url, headers: new Headers(), text: async () => JSON.stringify({ message: 'غير مصرّح.', code: 'unauthenticated' }) }) as unknown as Response;
+
+  it('asks for none, and a 3xx is an error that does not end the session', async () => {
+    const onUnauthorized = jest.fn();
+    const fetchImpl = jest.fn<FetchLike>(async () => new Response(JSON.stringify({ branch_id: 1 }), { status: 303 }));
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', getToken: () => 'token-1', onUnauthorized, fetchImpl });
+
+    await expect(client.request('branch-performance')).rejects.toMatchObject({ status: 303 });
+    expect(fetchImpl.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('does not end the session for a 401 from the address a redirect led to', async () => {
+    const onUnauthorized = jest.fn();
+    const client = createApiClient({
+      baseUrl: 'https://ma.example.test/api/v2',
+      getToken: () => 'token-1',
+      onUnauthorized,
+      fetchImpl: async () => redirectedResponse(401, 'http://internal:8080/api/v2/branch-performance/1'),
+    });
+
+    await expect(client.request('branch-performance')).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('still ends it for a 401 from the address asked', async () => {
+    const onUnauthorized = jest.fn();
+    const client = createApiClient({
+      baseUrl: 'https://ma.example.test/api/v2',
+      getToken: () => 'token-1',
+      onUnauthorized,
+      fetchImpl: async () => redirectedResponse(401, 'https://ma.example.test/api/v2/me'),
+    });
+
+    await expect(client.request('me', { query: { page: 1 } })).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledWith('token-1', expect.any(ApiError));
+  });
+});

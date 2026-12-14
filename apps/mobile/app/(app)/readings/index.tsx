@@ -1,12 +1,11 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList } from 'react-native';
 
 import { clockIsOff, describeClockOffset, trustedNow } from '@/clock/trustedClock';
 import { useQueue, useRoster } from '@/hooks/field';
 import { ar } from '@/i18n/ar';
 import { readingScheduleMessage, type RosterSubscriber } from '@/readings/roster';
-import { EmptyState, ListRow, LoadingState, Notice, Screen, SearchInput, Section, StatusPill, BodyText } from '@/ui';
+import { BodyText, DataList, EmptyState, ListRow, LoadingState, Notice, Screen, SearchInput, Section, StatusPill } from '@/ui';
 
 interface BoxGroup {
   id: number;
@@ -52,11 +51,10 @@ export default function ReadingBoxesScreen() {
       {!roster ? <Notice tone="warn" title={ar.readings.noRoster} /> : null}
       {schedule ? <BodyText muted>{schedule}</BodyText> : null}
       {boxes.length > 3 || search !== '' ? <SearchInput label={ar.readings.searchBoxes} value={search} onChange={setSearch} /> : null}
-      <FlatList
+      <DataList
         data={boxes}
-        keyExtractor={(box) => String(box.id)}
-        contentContainerClassName="gap-3 pb-6"
-        renderItem={({ item: box }) => {
+        keyOf={(box) => box.id}
+        render={({ item: box }) => {
           const count = box.subscribers.filter(done).length;
           return (
             <ListRow
@@ -67,7 +65,7 @@ export default function ReadingBoxesScreen() {
             />
           );
         }}
-        ListEmptyComponent={
+        empty={
           roster?.next_reading?.boxes.length ? (
             <Section title={ar.readings.nextRound}>
               {roster.next_reading.boxes.map((box) => (

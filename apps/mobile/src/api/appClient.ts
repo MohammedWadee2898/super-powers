@@ -33,5 +33,6 @@ export function appApi(options: { token?: string | null } = {}): ApiClient {
       }
     },
     onUpgradeRequired: (error) => useSessionStore.getState().requireUpgrade(error.message, error.update),
+    onReachability: (online) => useSessionStore.getState().setOnline(online),
   });
 }

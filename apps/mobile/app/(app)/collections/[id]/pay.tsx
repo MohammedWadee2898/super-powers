@@ -11,12 +11,13 @@ import { useOneAtATime } from '@/hooks/useOneAtATime';
 import { ar } from '@/i18n/ar';
 import { localDateTime } from '@/lib/dates';
 import { newOperationId } from '@/lib/ids';
-import { centsToAmount, exchangeRatesFrom, formatMoney, latinDigits } from '@/money/amounts';
+import { centsToAmount, enterAmountKey, exchangeRatesFrom, formatMoney, latinDigits } from '@/money/amounts';
+import { quickAmounts } from '@/money/quickAmounts';
 import { emptyPaymentForm, formFromRequest, localDate, paymentInShekelsCents, paymentProblem, paymentRequest, type PaymentFormState } from '@/money/paymentForm';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import { findPendingMoney, forgetPendingMoney, submitMoney, UNCONFIRMED_PAYMENT_MESSAGE, type PendingMoney } from '@/sync/moneySubmitter';
-import { BodyText, CheckBox, ChoiceGroup, CompanyBadge, DangerKey, Figure, LoadingState, ltr, Notice, PrimaryKey, QuietKey, Screen, SecondaryKey, Section, TextInputField } from '@/ui';
+import { AmountPad, BodyText, CheckBox, ChoiceGroup, CompanyBadge, DangerKey, Figure, LoadingState, ltr, Notice, PrimaryKey, QuietKey, Screen, SecondaryKey, Section, TextInputField } from '@/ui';
 
 const CURRENCY_LABEL: Record<CurrencyCode, string> = { ILS: 'شيكل', USD: 'دولار', JOD: 'دينار', EUR: 'يورو' };
 
@@ -254,15 +255,24 @@ export default function PaymentScreen() {
       {currencies.length > 1 ? (
         <ChoiceGroup label={ar.payment.currency} options={currencies.map((code) => ({ value: code, label: CURRENCY_LABEL[code] }))} value={form.currency} onChange={(currency) => edit({ currency })} isDisabled={locked} />
       ) : null}
-      <TextInputField
+      <AmountPad
         label={ar.payment.amount}
         value={form.amount}
-        onChangeText={(value) => edit({ amount: latinDigits(value) })}
-        keyboardType="decimal-pad"
-        ltr
+        unit={form.currency === 'ILS' ? ar.common.shekel : CURRENCY_LABEL[form.currency]}
+        onKey={(key) => edit({ amount: enterAmountKey(form.amount, key) })}
         isDisabled={locked}
-        description={form.currency !== 'ILS' && shekels !== null ? ar.payment.inShekels(ltr(formatMoney(centsToAmount(shekels)))) : null}
+        deleteLabel={ar.payment.deleteDigit}
+        pointLabel={ar.payment.point}
+        chips={
+          form.currency === 'ILS' && detail
+            ? quickAmounts(detail.subscription.balance, detail.subscription.minimum_payment).map((quick) => ({
+                label: `${ar.payment.quick[quick.key]} (${formatMoney(quick.amount)})`,
+                onPress: () => edit({ amount: quick.amount }),
+              }))
+            : []
+        }
       />
+      {form.currency !== 'ILS' && shekels !== null ? <BodyText muted small>{ar.payment.inShekels(ltr(formatMoney(centsToAmount(shekels))))}</BodyText> : null}
       {transfer ? (
         <>
           <ChoiceGroup label={ar.payment.bank} options={(me?.payment.transfer_banks ?? []).map((bank) => ({ value: bank.name, label: bank.name }))} value={form.bank} onChange={(bank) => edit({ bank })} isDisabled={locked} />

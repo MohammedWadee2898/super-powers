@@ -798,6 +798,49 @@ paths:
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
 
+  /reading-cycles/current:
+    get:
+      tags: [readings]
+      operationId: showCurrentReadingCycle
+      summary: دورة القراءة التي تُراجَع قراءاتها الآن — 5ب
+      description: |
+        أحدث دورة في فرع العمل حلّ يوم قراءتها (`reading_date` ≤ اليوم بتوقيت الشركة): الدورة التي تصل إليها
+        القراءات الميدانية وتُحجز فيها للمراجعة. بخلاف `GET /reading-distribution` لا تنظر إلى الدورة القادمة ولا تُنشئ دورة.
+        يفتح شاشة `readings.submissions` بالشرط نفسه (`ReadingCyclePolicy::viewAny`). المدير العام يمكنه تحديد `branch`؛
+        غيره يأخذ فرع عمله. لا دورة بعد ← `cycle: null`.
+      x-source:
+        new: App\Http\Controllers\Api\V2\MeterReadingController@currentCycle
+        form_request: ShowCurrentReadingCycleRequest (ReadingCyclePolicy::viewAny)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - name: branch
+          in: query
+          description: للمدير العام فقط
+          schema: { type: integer }
+      responses:
+        '200':
+          description: الدورة
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cycle]
+                properties:
+                  cycle:
+                    type: [object, 'null']
+                    required: [id, week_start, week_end, reading_date, closed, needs_review]
+                    properties:
+                      id: { type: integer }
+                      week_start: { type: string, format: date }
+                      week_end: { type: string, format: date }
+                      reading_date: { type: string, format: date }
+                      closed: { type: boolean }
+                      needs_review: { type: integer, description: 'القراءات المحجوزة للمراجعة في هذه الدورة' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
   /reading-cycles/{cycle}/submissions:
     get:
       tags: [readings]

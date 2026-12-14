@@ -1,6 +1,8 @@
 import type { ApiClient } from '@/api/client';
-import { ApiError } from '@/api/errors';
+import type { ApiError } from '@/api/errors';
 import type { Db } from '@/db/types';
+
+import { sendIdempotent } from './idempotent';
 
 /**
  * Money is never taken offline, but a request is saved before it is sent, so
@@ -8,7 +10,8 @@ import type { Db } from '@/db/types';
  * operation_id (MOBILE-APP.md 6.3, ported from payment_form.dart submit).
  */
 
-export type MoneyKind = 'payment' | 'split';
+/** A charge, discount or clearing is an `adjustment`; an SMS to a subscriber is a `message`. */
+export type MoneyKind = 'payment' | 'split' | 'adjustment' | 'message';
 
 /** A money request kept on the phone until the server records or refuses it (pending_money). */
 export interface PendingMoney<Request extends { operation_id: string } = { operation_id: string }> {
@@ -89,35 +92,27 @@ export type MoneyOutcome<Result> =
   /** Refused for good (422, 409 operation_conflict): forgotten; a corrected request gets a new operation_id. */
   | { status: 'refused'; error: ApiError };
 
-/** How many times a send still running on the server is waited for before giving the collector the choice. */
-const IN_PROGRESS_ATTEMPTS = 3;
-const MAX_WAIT_SECONDS = 5;
-
-const wait = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
-
 /**
  * Saves the request, then sends it; sending it again sends the very same body.
  * While the server says the first send of this id is still running, it waits
  * the Retry-After it gives and asks again.
  */
-export async function submitMoney<Result>(db: Db, api: ApiClient, pending: PendingMoney, sleep: (seconds: number) => Promise<void> = wait): Promise<MoneyOutcome<Result>> {
+export async function submitMoney<Result>(db: Db, api: ApiClient, pending: PendingMoney, sleep?: (seconds: number) => Promise<void>): Promise<MoneyOutcome<Result>> {
   await remember(db, pending);
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const result = await api.request<Result>(pending.path, { method: 'POST', body: pending.request });
-      await forgetPendingMoney(db, pending.operation_id);
-      return { status: 'recorded', result };
-    } catch (caught) {
-      const error = caught instanceof ApiError ? caught : ApiError.network();
-      if (error.code === 'operation_in_progress' && attempt < IN_PROGRESS_ATTEMPTS) {
-        await sleep(Math.min(error.retryAfter ?? 2, MAX_WAIT_SECONDS));
-        continue;
-      }
-      if (error.isDefinitiveRefusal) {
-        await forgetPendingMoney(db, pending.operation_id);
-        return { status: 'refused', error };
-      }
-      return { status: 'unconfirmed', error: error.isUncertain ? null : error };
-    }
+  const outcome = await sendIdempotent(() => api.request<Result>(pending.path, { method: 'POST', body: pending.request }), sleep);
+  if (outcome.status === 'done') {
+    await forgetPendingMoney(db, pending.operation_id);
+    return { status: 'recorded', result: outcome.result };
   }
+  if (outcome.status === 'refused') {
+    await forgetPendingMoney(db, pending.operation_id);
+    return outcome;
+  }
+  return { status: 'unconfirmed', error: outcome.error };
+}
+
+/** The screen an unconfirmed item is resumed on. */
+export function resumeRoute(pending: Pick<PendingMoney, 'kind' | 'subscription_id'>): `/collections/${string}` {
+  const screen = { payment: 'pay', split: 'split', adjustment: 'adjust', message: 'messages' }[pending.kind];
+  return `/collections/${pending.subscription_id}/${screen}`;
 }

@@ -14,6 +14,7 @@ export const localKeys = {
   queue: ['local', 'queue'] as const,
   pendingMoney: ['local', 'pending-money'] as const,
   roster: ['local', 'roster'] as const,
+  pendingWrites: ['local', 'pending-writes'] as const,
 };
 
 /** The signed-in user's id (from the last /me, offline too). */
@@ -44,12 +45,14 @@ export function usePendingMoney() {
  * /reading-assignments when it is older than five minutes. A failed refresh
  * keeps the saved roster (offline work).
  */
-export function useRoster() {
+export function useRoster(options: { enabled?: boolean } = {}) {
+  const enabled = options.enabled ?? true;
   const queryClient = useQueryClient();
   const saved = useQuery({
     queryKey: localKeys.roster,
     queryFn: async () => (await readCache<Roster>(await openDatabase(), 'roster'))?.value ?? null,
     networkMode: 'always',
+    enabled,
   });
   const remote = useQuery({
     queryKey: ['assignments'],
@@ -61,6 +64,7 @@ export function useRoster() {
     },
     staleTime: 5 * 60 * 1000,
     retry: false,
+    enabled,
   });
   return { roster: saved.data ?? null, isLoading: saved.isLoading || (saved.data === null && remote.isLoading), refreshFailed: remote.isError, refresh: remote.refetch };
 }
@@ -77,4 +81,23 @@ export function useSubscription(subscriptionId: number, options: { refetchInterv
     refetchInterval: options.refetchInterval,
     retry: false,
   });
+}
+
+/** Admin writes kept on the phone after an uncertain answer (pending_writes). */
+export function usePendingWriteCount() {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...localKeys.pendingWrites, userId],
+    queryFn: async () => {
+      const row = await (await openDatabase()).getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM pending_writes WHERE user_id = ?', userId);
+      return row?.count ?? 0;
+    },
+    enabled: userId !== null,
+    networkMode: 'always',
+  });
+}
+
+/** Everything waiting on the phone for this user: readings, unconfirmed money and admin writes. */
+export function usePendingTotal(): number {
+  return (useQueue().data?.length ?? 0) + (usePendingMoney().data?.length ?? 0) + (usePendingWriteCount().data ?? 0);
 }

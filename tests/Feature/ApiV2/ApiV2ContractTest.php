@@ -166,6 +166,7 @@ class ApiV2ContractTest extends TestCase
         $this->check('patch', '/subscriptions/{subscription}/phone', $this->patchJson("/api/v2/subscriptions/{$subscription->id}/phone", ['operation_id' => $this->operationId(), 'phone' => '1']));
         $this->check('get', '/meter-readings', $this->getJson('/api/v2/meter-readings?status=all'));
         $this->check('post', '/meter-readings/approve', $this->postJson('/api/v2/meter-readings/approve', ['operation_id' => $this->operationId(), 'reading_ids' => [1]]));
+        $this->check('get', '/reading-cycles/current', $this->getJson('/api/v2/reading-cycles/current'));
         $this->check('get', '/reading-cycles/{cycle}/submissions', $this->getJson("/api/v2/reading-cycles/{$cycle->id}/submissions"));
         $this->check('post', '/reading-submissions/{submission}/review', $this->postJson('/api/v2/reading-submissions/999999/review', ['operation_id' => $this->operationId(), 'decision' => 'reject']));
         $this->check('get', '/branches/{branch}/cash-boxes', $this->getJson("/api/v2/branches/{$branch->id}/cash-boxes?place=open"));

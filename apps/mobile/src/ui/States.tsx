@@ -1,12 +1,20 @@
-import { Spinner } from 'heroui-native';
+import { Skeleton } from 'heroui-native';
 import { Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
-/** Waiting for the server. */
-export function LoadingState({ label = 'جارٍ التحميل…' }: { label?: string }) {
+import { tokens } from './tokens';
+
+/** Waiting for the server: skeleton rows shaped like the list to come (no spinner). */
+export function LoadingState({ label = 'جارٍ التحميل…', rows = 3 }: { label?: string; rows?: number }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <View className="items-center gap-3 py-8" accessibilityRole="progressbar" accessibilityLabel={label}>
-      <Spinner />
-      <Text className="text-base text-muted">{label}</Text>
+    <View className={tokens.gap.medium} accessibilityRole="progressbar" accessibilityLabel={label}>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} className={`${tokens.rowHeight} ${tokens.tile} justify-center ${tokens.gap.small}`}>
+          <Skeleton className="h-4 w-2/3 rounded-md" animation={reduceMotion ? 'disable-all' : undefined} />
+          <Skeleton className="h-3 w-1/3 rounded-md" animation={reduceMotion ? 'disable-all' : undefined} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -15,7 +23,7 @@ export function LoadingState({ label = 'جارٍ التحميل…' }: { label?:
 export function EmptyState({ label }: { label: string }) {
   return (
     <View className="items-center py-8">
-      <Text className="text-center text-base text-muted">{label}</Text>
+      <Text className={`text-center ${tokens.text.detail}`}>{label}</Text>
     </View>
   );
 }

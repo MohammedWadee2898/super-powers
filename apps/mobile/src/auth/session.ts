@@ -1,11 +1,12 @@
 import { Platform } from 'react-native';
 
+import { admin } from '@/api/adminEndpoints';
 import { appApi, endSession } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
 import type { Me } from '@/api/types';
 import { queryClient } from '@/api/queryClient';
-import { clearCaches, readCache, writeCache } from '@/db/cache';
+import { clearCaches, clearSavedDashboards, readCache, writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import { forgetTenant } from '@/db/tenant';
 import type { Db } from '@/db/types';
@@ -13,6 +14,7 @@ import { clearDrafts, queuedReadingCount } from '@/readings/queue';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import { pendingMoneyCount } from '@/sync/moneySubmitter';
+import { pendingWriteCount } from '@/sync/pendingWrites';
 
 import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
 
@@ -102,7 +104,7 @@ export async function signOut(): Promise<void> {
  */
 export async function forgetCompany(): Promise<boolean> {
   const db = await openDatabase();
-  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0) {
+  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0 || (await pendingWriteCount(db)) > 0) {
     return false;
   }
   await deleteStoredSession();
@@ -113,4 +115,19 @@ export async function forgetCompany(): Promise<boolean> {
   useSessionStore.getState().end(null);
   useTenantStore.getState().clearTenant();
   return true;
+}
+
+/**
+ * PUT /me/work-branch (the super admin's branch chip; no operation_id, as the
+ * API exempts it). What the screens showed belonged to the old branch, so the
+ * memory cache is emptied.
+ */
+export async function switchWorkBranch(branchId: number | null): Promise<Me> {
+  const me = await admin.setWorkBranch(appApi(), branchId);
+  const db = await openDatabase();
+  await writeCache(db, 'me', me);
+  await clearSavedDashboards(db);
+  queryClient.clear();
+  useSessionStore.getState().setMe(me);
+  return me;
 }

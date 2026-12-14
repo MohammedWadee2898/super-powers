@@ -13,12 +13,15 @@ interface SessionState {
   upgrade: { message: string; update: AppVersion | null } | null;
   /** An upload or a payment is under way: nothing may sign out or reload under it. */
   busy: boolean;
+  /** Whether the server answered the last request (the connection pill). */
+  online: boolean;
   setDeviceId: (deviceId: string) => void;
   signIn: (token: string, me: Me | null) => void;
   setMe: (me: Me) => void;
   end: (message: string | null) => void;
   requireUpgrade: (message: string, update: AppVersion | null) => void;
   setBusy: (busy: boolean) => void;
+  setOnline: (online: boolean) => void;
 }
 
 /** Who is signed in on this phone (small UI state, MOBILE-APP.md section 2). */
@@ -29,10 +32,12 @@ export const useSessionStore = create<SessionState>()((set) => ({
   endedMessage: null,
   upgrade: null,
   busy: false,
+  online: true,
   setDeviceId: (deviceId) => set({ deviceId }),
   signIn: (token, me) => set({ token, me, endedMessage: null }),
   setMe: (me) => set({ me }),
   end: (message) => set({ token: null, me: null, endedMessage: message }),
   requireUpgrade: (message, update) => set({ upgrade: { message, update } }),
   setBusy: (busy) => set({ busy }),
+  setOnline: (online) => set((state) => (state.online === online ? state : { online })),
 }));

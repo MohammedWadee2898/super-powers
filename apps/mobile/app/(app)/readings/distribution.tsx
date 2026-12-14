@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, View } from 'react-native';
 
 import { appApi } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
@@ -9,7 +8,7 @@ import { ApiError } from '@/api/errors';
 import type { Distribution } from '@/api/types';
 import { ar } from '@/i18n/ar';
 import { newOperationId } from '@/lib/ids';
-import { BodyText, CheckBox, ChoiceGroup, EmptyState, LoadingState, Notice, PrimaryKey, Screen, SecondaryKey, Section, StatusPill } from '@/ui';
+import { BodyText, CheckBox, ChoiceGroup, DataList, EmptyState, LoadingState, Notice, PrimaryKey, Row, Screen, SecondaryKey, Section, StatusPill, Tile } from '@/ui';
 
 type Box = Distribution['boxes'][number];
 
@@ -144,23 +143,22 @@ export default function ReadingDistributionScreen() {
           <ChoiceGroup label={ar.distribution.target} options={targets} value={target} onChange={setTarget} isDisabled={busy} />
         </Section>
       ) : null}
-      <FlatList
+      <DataList
         data={data.boxes}
-        keyExtractor={(box) => String(box.id)}
-        contentContainerClassName="gap-3 pb-6"
-        ListEmptyComponent={<EmptyState label={ar.distribution.noCycle} />}
-        renderItem={({ item: box }) => (
-          <View className="gap-1 rounded-2xl bg-surface px-4 py-3">
+        keyOf={(box) => box.id}
+        empty={<EmptyState label={ar.distribution.noCycle} />}
+        render={({ item: box }) => (
+          <Tile>
             {canManage ? (
               <CheckBox label={box.name ? `${box.number} · ${box.name}` : box.number} checked={selected.has(box.id)} onChange={(checked) => toggle(box, checked)} isDisabled={busy} />
             ) : (
               <BodyText>{box.name ? `${box.number} · ${box.name}` : box.number}</BodyText>
             )}
-            <View className="flex-row flex-wrap items-center gap-2">
+            <Row>
               <StatusPill label={columnLabel(box.column, data.readers)} tone={box.column === 'available' ? 'neutral' : 'info'} />
               <BodyText muted small>{`${box.sub_area_name} · ${ar.distribution.subscribers(box.subscribers)}`}</BodyText>
-            </View>
-          </View>
+            </Row>
+          </Tile>
         )}
       />
     </Screen>

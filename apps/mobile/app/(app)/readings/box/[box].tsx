@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, View } from 'react-native';
 
 import { trustedNow } from '@/clock/trustedClock';
 import { openDatabase } from '@/db/database';
@@ -12,7 +11,7 @@ import { latinDigits } from '@/money/amounts';
 import { loadDrafts, saveDraft, saveReadings } from '@/readings/queue';
 import { readingEntryIsOpen, type RosterSubscriber } from '@/readings/roster';
 import { acceptsReadingInput, formatReading, readingIsReady, readingVerdict, readingsCount } from '@/readings/rules';
-import { ltr, ListRow, Notice, PrimaryKey, Screen, StatusPill, TextInputField } from '@/ui';
+import { DataList, type DotState, ListRow, ltr, Notice, PrimaryKey, ProgressDots, QuietKey, ReadingCard, Row, Screen, StatusPill } from '@/ui';
 
 /** How long a typed value waits before it is kept as a draft (Flutter: 400 ms). */
 const DRAFT_DELAY_MS = 400;
@@ -71,6 +70,22 @@ export default function ReadingBoxScreen() {
   const editable = (subscriber: RosterSubscriber) => entryOpen && subscriber.reading_status === null && !queuedFor(subscriber);
   const ready = subscribers.filter((subscriber) => editable(subscriber) && readingIsReady(drafts[subscriber.id] ?? '', subscriber.previous_reading));
 
+  const [index, setIndex] = useState<number | null>(null);
+  // The card starts on the first subscriber still to be read.
+  const firstOpen = subscribers.findIndex((subscriber) => editable(subscriber));
+  const position = index ?? Math.max(0, firstOpen);
+  const current = subscribers[position];
+  const dotState = (subscriber: RosterSubscriber): DotState => {
+    if (subscriber.id === current?.id && editable(subscriber)) {
+      return 'current';
+    }
+    if (!editable(subscriber)) {
+      return 'done';
+    }
+    return readingIsReady(drafts[subscriber.id] ?? '', subscriber.previous_reading) ? 'ready' : 'empty';
+  };
+
+
   function type(subscriber: RosterSubscriber, value: string) {
     const input = latinDigits(value);
     if (!acceptsReadingInput(input)) {
@@ -126,40 +141,44 @@ export default function ReadingBoxScreen() {
     >
       {!entryOpen ? <Notice tone="warn" title={ar.readings.closed} /> : null}
       {saved ? <Notice tone="good" title={saved} /> : null}
-      <FlatList
+      {current && editable(current) ? (
+        <ReadingCard
+          title={current.full_name}
+          detail={`${ltr(current.account_number)}${current.meter_box_location ? ` · ${current.meter_box_location}` : ''}`}
+          previousLabel={ar.readings.previous(ltr(formatReading(current.previous_reading)))}
+          inputLabel={`${ar.readings.current} — ${current.full_name}`}
+          value={drafts[current.id] ?? ''}
+          onChangeText={(value) => type(current, value)}
+          verdict={readingVerdict(drafts[current.id] ?? '', current.previous_reading, current.recent_readings)}
+          footer={
+            <Row spread>
+              <QuietKey onPress={() => setIndex(Math.max(0, position - 1))} isDisabled={position === 0}>
+                {ar.readings.previousOne}
+              </QuietKey>
+              <QuietKey onPress={() => setIndex(Math.min(subscribers.length - 1, position + 1))} isDisabled={position >= subscribers.length - 1}>
+                {ar.readings.nextOne}
+              </QuietKey>
+            </Row>
+          }
+        />
+      ) : null}
+      {subscribers.length > 1 ? <ProgressDots states={subscribers.map(dotState)} label={ar.readings.progress(subscribers.filter((item) => dotState(item) === 'done').length, subscribers.length)} /> : null}
+      <DataList
         data={subscribers}
-        keyExtractor={(subscriber) => String(subscriber.id)}
-        contentContainerClassName="gap-3 pb-6"
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item: subscriber }) => {
+        keyOf={(subscriber) => subscriber.id}
+        render={({ item: subscriber, index: rowIndex }) => {
           const queued = queuedFor(subscriber);
           const detail = `${ltr(subscriber.account_number)} · ${ar.readings.previous(ltr(formatReading(subscriber.previous_reading)))}`;
-          if (!editable(subscriber)) {
-            const label = queued ? ar.readings.queued : subscriber.reading_status ? STATUS_LABEL[subscriber.reading_status] : ar.readings.closed;
-            const value = queued?.current_reading ?? subscriber.current_reading;
-            return (
-              <ListRow
-                title={subscriber.full_name}
-                detail={value ? `${detail} · ${ltr(formatReading(value))}` : detail}
-                trailing={<StatusPill label={label} tone={queued || subscriber.reading_status ? 'good' : 'neutral'} />}
-              />
-            );
-          }
-          const input = drafts[subscriber.id] ?? '';
-          const verdict = readingVerdict(input, subscriber.previous_reading, subscriber.recent_readings);
+          const label = queued ? ar.readings.queued : subscriber.reading_status ? STATUS_LABEL[subscriber.reading_status] : editable(subscriber) ? null : ar.readings.closed;
+          const value = queued?.current_reading ?? subscriber.current_reading ?? drafts[subscriber.id];
           return (
-            <View className="gap-2 rounded-2xl bg-surface px-4 py-3">
-              <ListRow title={subscriber.full_name} detail={detail} />
-              <TextInputField
-                label={`${ar.readings.current} — ${subscriber.full_name}`}
-                value={input}
-                onChangeText={(value) => type(subscriber, value)}
-                keyboardType="decimal-pad"
-                ltr
-                error={verdict?.tone === 'bad' ? verdict.text : null}
-                description={verdict && verdict.tone !== 'bad' ? verdict.text : null}
-              />
-            </View>
+            <ListRow
+              title={subscriber.full_name}
+              detail={value ? `${detail} · ${ltr(formatReading(value))}` : detail}
+              trailing={label ? <StatusPill label={label} tone={queued || subscriber.reading_status ? 'good' : 'neutral'} /> : undefined}
+              onPress={editable(subscriber) ? () => setIndex(rowIndex) : undefined}
+              accessibilityLabel={`${ar.readings.open} ${subscriber.full_name}`}
+            />
           );
         }}
       />

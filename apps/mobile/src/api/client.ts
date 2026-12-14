@@ -37,6 +37,8 @@ export interface ApiClientOptions {
   onUnauthorized?: (token: string | null, error: ApiError) => void;
   /** A 426: this build is too old; the app shows the update screen (F03). */
   onUpgradeRequired?: (error: ApiError) => void;
+  /** Whether the server answered at all (the connection pill). */
+  onReachability?: (online: boolean) => void;
   fetchImpl?: FetchLike;
 }
 
@@ -60,6 +62,11 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions['query']
     .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
   return params.length > 0 ? `${url}?${params.join('&')}` : url;
+}
+
+/** An address without its query, to tell a redirect from a re-encoded query. */
+function withoutQuery(address: string): string {
+  return address.split('?')[0].replace(/\/+$/, '');
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -86,6 +93,7 @@ export function createApiClient({
   getDeviceId,
   onUnauthorized,
   onUpgradeRequired,
+  onReachability,
   fetchImpl = fetch,
 }: ApiClientOptions): ApiClient {
   return {
@@ -112,24 +120,37 @@ export function createApiClient({
 
       let response: Response;
       const sentAt = Date.now();
+      const url = buildUrl(baseUrl, path, query);
       try {
-        response = await fetchImpl(buildUrl(baseUrl, path, query), {
+        response = await fetchImpl(url, {
           method,
           headers,
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal,
+          // The API is never meant to be reached through a redirect: a followed
+          // one can lose the token (another scheme, host or port) or leave
+          // https. Where the platform follows anyway, see `redirected` below.
+          redirect: 'manual',
         });
       } catch {
+        onReachability?.(false);
         throw ApiError.network();
       } finally {
         clearTimeout(timeout);
       }
 
+      onReachability?.(true);
       observeServerTime(response.headers.get('Date'), sentAt, Date.now());
       const payload = await readJson(response);
+      // Android's networking follows redirects whatever `redirect` says; an
+      // answer from another address is not this session's answer.
+      const redirected = response.redirected || (Boolean(response.url) && withoutQuery(response.url) !== withoutQuery(url));
+      if (response.status >= 300 && response.status < 400) {
+        throw parseApiError(response.status, undefined, response.headers);
+      }
       if (!response.ok) {
         const error = parseApiError(response.status, payload, response.headers);
-        if (response.status === 401) {
+        if (response.status === 401 && !redirected) {
           onUnauthorized?.(token ?? null, error);
         } else if (response.status === 426) {
           onUpgradeRequired?.(error);

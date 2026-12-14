@@ -5,6 +5,7 @@ namespace Tests\Feature\ApiV2;
 use App\Enums\MeterReadingStatus;
 use App\Enums\PermissionKey;
 use App\Enums\ReadingSubmissionStatus;
+use App\Enums\UserRole;
 use App\Models\MeterBox;
 use App\Models\MeterReading;
 use App\Models\ReadingAssignment;
@@ -14,6 +15,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Readings\ReadingWeeks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -173,5 +175,52 @@ class ApiV2ReadingApprovalTest extends TestCase
         $reviewer = $this->userWith([PermissionKey::ReviewReadingSubmissions]);
         $this->asApp($reviewer)->postJson("/api/v2/reading-submissions/{$foreign->id}/review", ['operation_id' => $this->operationId(), 'decision' => 'reject'])->assertForbidden();
         $this->assertSame(ReadingSubmissionStatus::NeedsReview, $foreign->refresh()->status);
+    }
+
+    private function cycleOn(int $branchId, string $readingDate): ReadingCycle
+    {
+        $day = Carbon::parse($readingDate);
+
+        return ReadingCycle::factory()->create([
+            'branch_id' => $branchId, 'week_start' => $day->copy()->subDays(6)->toDateString(), 'week_end' => $day->toDateString(), 'reading_date' => $day->toDateString(),
+        ]);
+    }
+
+    public function test_the_current_cycle_is_the_latest_whose_reading_day_came(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-14 10:00', 'Asia/Gaza'));
+        $reviewer = $this->userWith([PermissionKey::ReviewReadingSubmissions]);
+        // The latest ended week's round, with one reading held in it.
+        $held = $this->heldSubmission($reviewer);
+        $recent = ReadingCycle::query()->findOrFail($held->reading_cycle_id);
+        $this->cycleOn($reviewer->branch_id, '2026-11-20');
+        $this->cycleOn($reviewer->branch_id, '2026-12-17');
+        $this->cycleOn($this->userWith([])->branch_id, '2026-12-14');
+        $cycles = ReadingCycle::query()->count();
+
+        $this->asApp($reviewer)->getJson('/api/v2/reading-cycles/current')->assertOk()
+            ->assertJsonPath('cycle.id', $recent->id)->assertJsonPath('cycle.reading_date', $recent->reading_date->toDateString())
+            ->assertJsonPath('cycle.closed', false)->assertJsonPath('cycle.needs_review', 1);
+        // Looking never prepares the next round, as the distribution does.
+        $this->assertSame($cycles, ReadingCycle::query()->count());
+        $this->getJson('/api/v2/reading-cycles/current?branch=1')->assertUnprocessable()->assertJsonValidationErrors('branch');
+    }
+
+    public function test_the_current_cycle_is_null_before_any_round_and_needs_a_cycle_permission(): void
+    {
+        $viewer = $this->userWith([PermissionKey::ViewReadingAssignments]);
+        $this->cycleOn($viewer->branch_id, now(config('app.business_timezone'))->addDays(3)->toDateString());
+
+        $this->asApp($viewer)->getJson('/api/v2/reading-cycles/current')->assertOk()->assertJsonPath('cycle', null);
+        $this->asApp($this->userWith([PermissionKey::RecordCollections]))->getJson('/api/v2/reading-cycles/current')->assertForbidden();
+    }
+
+    public function test_the_super_admin_names_the_branch_of_the_current_cycle(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'branch_id' => null]);
+        $branchUser = $this->userWith([]);
+        $cycle = $this->cycleOn($branchUser->branch_id, now(config('app.business_timezone'))->subDay()->toDateString());
+
+        $this->asApp($admin)->getJson("/api/v2/reading-cycles/current?branch={$branchUser->branch_id}")->assertOk()->assertJsonPath('cycle.id', $cycle->id);
     }
 }

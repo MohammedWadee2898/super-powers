@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V2;
 
 use App\Enums\MeterReadingStatus;
+use App\Enums\ReadingSubmissionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V2\ApproveMeterReadingsRequest;
 use App\Http\Requests\Api\V2\ListMeterReadingsRequest;
 use App\Http\Requests\Api\V2\ListReadingSubmissionsRequest;
+use App\Http\Requests\Api\V2\ShowCurrentReadingCycleRequest;
 use App\Http\Requests\ReviewReadingSubmissionRequest;
 use App\Http\Resources\Api\V2\ReadingSubmissionResource;
 use App\Models\MeterReading;
@@ -96,6 +98,31 @@ class MeterReadingController extends Controller
     /**
      * The field readings a cycle's readers uploaded (ReadingCyclePolicy::view), held ones first by default.
      */
+    /**
+     * The branch's most recent round whose reading day has come: the one its
+     * field readings arrive for and are held in. Unlike the distribution's
+     * upcoming round it never looks ahead and never prepares a cycle.
+     */
+    public function currentCycle(ShowCurrentReadingCycleRequest $request): JsonResponse
+    {
+        $branchId = $request->branchId();
+        $today = now(config('app.business_timezone'))->toDateString();
+        $cycle = $branchId === null ? null : ReadingCycle::query()
+            ->where('branch_id', $branchId)
+            ->whereDate('reading_date', '<=', $today)
+            ->orderByDesc('reading_date')->orderByDesc('id')
+            ->first();
+
+        return response()->json(['cycle' => $cycle === null ? null : [
+            'id' => $cycle->id,
+            'week_start' => $cycle->week_start->toDateString(),
+            'week_end' => $cycle->week_end->toDateString(),
+            'reading_date' => $cycle->reading_date->toDateString(),
+            'closed' => $cycle->isClosed(),
+            'needs_review' => $cycle->submissions()->where('status', ReadingSubmissionStatus::NeedsReview)->count(),
+        ]]);
+    }
+
     public function submissions(ListReadingSubmissionsRequest $request, ReadingCycle $readingCycle): JsonResponse
     {
         $validated = $request->validated();

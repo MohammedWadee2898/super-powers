@@ -100,6 +100,7 @@ export interface Me {
     transfer_banks?: Bank[];
     sender_banks?: Bank[];
     currencies?: { code: CurrencyCode; label: string; rate: string | null }[];
+    charge_types?: ChargeType[];
   };
   server_time: string;
   business_date: string;
@@ -317,6 +318,7 @@ export interface SubscriptionDetail {
     status_label?: string;
     accounting_type_label?: string;
     tariff_name?: string | null;
+    minimum_payment?: string | null;
   };
   last_reading?: { week_start: string; current_reading: string; consumption: string; status_label?: string } | null;
   last_payment?: Collection | null;
@@ -325,8 +327,23 @@ export interface SubscriptionDetail {
     view_history?: boolean;
     record_payment?: boolean;
     record_split_payment?: boolean;
+    add_charge?: boolean;
+    add_discount?: boolean;
+    add_clearing?: boolean;
+    update_phone?: boolean;
+    view_statement?: boolean;
     payment_methods?: PaymentMethod[];
   };
+  charge_types?: ChargeType[];
+  messaging?: { can_send?: boolean; can_view_history?: boolean; sms_available?: boolean };
+}
+
+/** A kind of charge (penalty, fees), with its usual amount. */
+export interface ChargeType {
+  value: 'penalty' | 'disconnection_fee' | 'subscription_fee' | 'minimum_charge';
+  label: string;
+  usual_amount: string | null;
+  needs_reason: boolean;
 }
 
 /** components.schemas.PaymentInput */
@@ -393,6 +410,7 @@ export interface CashBox {
   opened_at?: string | null;
   closed_at?: string | null;
   totals?: Record<string, Money>;
+  can_confirm?: boolean;
   payments?: {
     id: number;
     amount: string;
@@ -410,5 +428,5 @@ export interface MyCashBoxes {
   started: boolean;
   boxes: CashBox[];
   debts: { id: number; cash_box_id: number; currency: string; amount: Money; remaining: Money }[];
-  notes: { id: number; cash_box_id: number; body: string; status: string }[];
+  notes: { id: number; cash_box_id: number; body: string; status: string; can_reply?: boolean }[];
 }

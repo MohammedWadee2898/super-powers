@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 
 import { appApi } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
@@ -18,7 +17,7 @@ import { localDate } from '@/money/paymentForm';
 import { EMPTY_SPLIT_FORM, splitProblem, type SplitForm, type SplitPart as Part } from '@/money/splitForm';
 import { useSessionStore } from '@/store/session';
 import { findPendingMoney, forgetPendingMoney, submitMoney, type PendingMoney } from '@/sync/moneySubmitter';
-import { BodyText, CheckBox, ChoiceGroup, DangerKey, Figure, ListRow, ltr, Notice, PrimaryKey, QuietKey, Screen, SearchInput, SecondaryKey, Section, TextInputField } from '@/ui';
+import { BodyText, CheckBox, ChoiceGroup, DangerKey, Figure, ListRow, ltr, Notice, PrimaryKey, QuietKey, Screen, SearchInput, SecondaryKey, Section, Stack, TextInputField } from '@/ui';
 
 /** F13: one bank transfer shared between subscribers, added up in exact agorot. */
 export default function SplitPaymentScreen() {
@@ -234,7 +233,7 @@ export default function SplitPaymentScreen() {
       <TextInputField label={ar.split.total} value={form.total} onChangeText={(total) => edit({ total: latinDigits(total) })} keyboardType="decimal-pad" ltr isDisabled={locked} />
       <Section title={ar.split.parts}>
         {parts.map((part, index) => (
-          <View key={part.id} className="gap-2">
+          <Stack key={part.id}>
             <TextInputField label={ar.split.partAmount(part.full_name)} value={part.amount} onChangeText={(amount) => setPartAmount(part.id, amount)} keyboardType="decimal-pad" ltr isDisabled={locked} />
             {index > 0 && !locked ? (
               <QuietKey
@@ -246,7 +245,7 @@ export default function SplitPaymentScreen() {
                 {ar.split.remove}
               </QuietKey>
             ) : null}
-          </View>
+          </Stack>
         ))}
         <BodyText muted>{ar.split.remaining(ltr(formatMoney(centsToAmount(allocated))), ltr(formatMoney(centsToAmount(totalCents - allocated))))}</BodyText>
         {!locked ? <SearchInput label={ar.split.addSubscriber} value={search} onChange={setSearch} /> : null}

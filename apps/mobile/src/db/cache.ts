@@ -1,7 +1,7 @@
 import type { Db } from './types';
 
 /** Keys of the droppable caches (MOBILE-APP.md 6.1). */
-export type CacheKey = 'me' | 'roster' | `subscriber:${number}` | 'last_subscriber';
+export type CacheKey = 'me' | 'roster' | `subscriber:${number}` | 'last_subscriber' | `dashboard:${number}`;
 
 export async function readCache<T>(db: Db, key: CacheKey): Promise<{ value: T; savedAt: string } | null> {
   const row = await db.getFirstAsync<{ value: string; saved_at: string }>('SELECT value, saved_at FROM cache WHERE key = ?', key);
@@ -22,6 +22,11 @@ export async function writeCache(db: Db, key: CacheKey, value: unknown): Promise
     JSON.stringify(value),
     new Date().toISOString(),
   );
+}
+
+/** The saved dashboards (one per period), which belong to the work branch they were made for. */
+export async function clearSavedDashboards(db: Db): Promise<void> {
+  await db.runAsync("DELETE FROM cache WHERE key LIKE 'dashboard:%'");
 }
 
 export async function deleteCache(db: Db, key: CacheKey): Promise<void> {
