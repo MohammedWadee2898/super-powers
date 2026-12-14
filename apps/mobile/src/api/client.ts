@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { observeServerTime } from '@/clock/trustedClock';
 import { APP_BUILD, PLATFORM_API_URL } from '@/config/app';
 
 import { ApiError, parseApiError } from './errors';
@@ -26,6 +27,16 @@ export interface ApiClientOptions {
   baseUrl: string;
   /** The current bearer token, read from secure storage; null before login. */
   getToken?: () => string | null;
+  /** The install's random id (X-Device-Id), sent with every request. */
+  getDeviceId?: () => string | null;
+  /**
+   * A 401 answered a request sent with `token`. The session compares it with
+   * the token it holds now, so a late 401 for an old token is ignored
+   * (Flutter api_client.dart:269-273).
+   */
+  onUnauthorized?: (token: string | null, error: ApiError) => void;
+  /** A 426: this build is too old; the app shows the update screen (F03). */
+  onUpgradeRequired?: (error: ApiError) => void;
   fetchImpl?: FetchLike;
 }
 
@@ -64,18 +75,29 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 /**
- * A small typed client for /api/v2. It adds the build and platform headers and
- * the bearer token, times requests out, and turns every failure into ApiError.
- * The trusted clock, 401/426 handling and generated types come later
- * (MOBILE-APP.md sections 4.3, 7 and 10.1).
+ * A small typed client for /api/v2. It adds the build, platform and device
+ * headers and the bearer token, times requests out, sets the trusted clock
+ * from every answer's `Date` header (errors too), reports 401 and 426, and
+ * turns every failure into ApiError (MOBILE-APP.md sections 4.3 and 7).
  */
-export function createApiClient({ baseUrl, getToken, fetchImpl = fetch }: ApiClientOptions): ApiClient {
+export function createApiClient({
+  baseUrl,
+  getToken,
+  getDeviceId,
+  onUnauthorized,
+  onUpgradeRequired,
+  fetchImpl = fetch,
+}: ApiClientOptions): ApiClient {
   return {
     async request<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions = {}): Promise<T> {
       const headers = baseHeaders();
       const token = getToken?.();
       if (token) {
         headers.Authorization = `Bearer ${token}`;
+      }
+      const deviceId = getDeviceId?.();
+      if (deviceId) {
+        headers['X-Device-Id'] = deviceId;
       }
       if (body !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -89,6 +111,7 @@ export function createApiClient({ baseUrl, getToken, fetchImpl = fetch }: ApiCli
       signal?.addEventListener('abort', () => controller.abort());
 
       let response: Response;
+      const sentAt = Date.now();
       try {
         response = await fetchImpl(buildUrl(baseUrl, path, query), {
           method,
@@ -102,9 +125,16 @@ export function createApiClient({ baseUrl, getToken, fetchImpl = fetch }: ApiCli
         clearTimeout(timeout);
       }
 
+      observeServerTime(response.headers.get('Date'), sentAt, Date.now());
       const payload = await readJson(response);
       if (!response.ok) {
-        throw parseApiError(response.status, payload, response.headers);
+        const error = parseApiError(response.status, payload, response.headers);
+        if (response.status === 401) {
+          onUnauthorized?.(token ?? null, error);
+        } else if (response.status === 426) {
+          onUpgradeRequired?.(error);
+        }
+        throw error;
       }
       if (payload === undefined) {
         throw parseApiError(response.status, undefined, response.headers);

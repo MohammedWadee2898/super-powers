@@ -86,9 +86,12 @@ export class ApiError extends Error {
     this.requestId = options.requestId ?? null;
   }
 
-  /** No response at all, or a 5xx: a write may or may not have happened. */
+  /**
+   * No response at all, a 5xx, or a success the app could not read: a write
+   * may or may not have happened, so it is sent again with the same operation_id.
+   */
   get isUncertain(): boolean {
-    return this.status === 0 || this.status >= 500;
+    return this.status === 0 || this.status >= 500 || (this.status >= 200 && this.status < 300);
   }
 
   static network(): ApiError {

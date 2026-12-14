@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { ApiError, createApiClient, parseApiError, type FetchLike } from '@/api';
+import { clockOffsetMs, resetClock } from '@/clock/trustedClock';
 
 function headers(values: Record<string, string>) {
   return { get: (name: string) => values[name] ?? null };
@@ -84,5 +85,34 @@ describe('createApiClient', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(0);
     expect((error as ApiError).isUncertain).toBe(true);
+  });
+});
+
+describe('the client around the session', () => {
+  it('reports a 401 with the token it was sent with, a 426 for the update screen, and reads the server clock', async () => {
+    const onUnauthorized = jest.fn();
+    const onUpgradeRequired = jest.fn();
+    const serverDate = new Date(Date.now() + 3 * 3_600_000).toUTCString();
+    let status = 401;
+    const fetchImpl = jest.fn<FetchLike>(async () => new Response(JSON.stringify({ message: 'انتهت الجلسة.', code: status === 401 ? 'unauthenticated' : 'upgrade_required' }), { status, headers: { Date: serverDate } }));
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', getToken: () => 'token-1', getDeviceId: () => 'device-1', onUnauthorized, onUpgradeRequired, fetchImpl });
+
+    await expect(client.request('me')).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(onUnauthorized).toHaveBeenCalledWith('token-1', expect.any(ApiError));
+    expect(fetchImpl.mock.calls[0][1]?.headers).toMatchObject({ 'X-Device-Id': 'device-1' });
+    expect(Math.round(clockOffsetMs() / 3_600_000)).toBe(3);
+
+    status = 426;
+    await expect(client.request('me')).rejects.toMatchObject({ code: 'upgrade_required' });
+    expect(onUpgradeRequired).toHaveBeenCalledTimes(1);
+    resetClock();
+  });
+
+  it('treats a success it cannot read as uncertain', async () => {
+    const fetchImpl = jest.fn<FetchLike>(async () => new Response('<html>', { status: 201 }));
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', fetchImpl });
+
+    const error = (await client.request('subscriptions/1/payments', { method: 'POST', body: {} }).catch((caught: unknown) => caught)) as ApiError;
+    expect(error.isUncertain).toBe(true);
   });
 });

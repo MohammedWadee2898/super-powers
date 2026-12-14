@@ -4,3 +4,5 @@
 // the resolver set in jest.config.js.
 require('react-native-gesture-handler/jestSetup');
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+// expo-crypto is native; operation ids in tests come from Node's crypto.
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
