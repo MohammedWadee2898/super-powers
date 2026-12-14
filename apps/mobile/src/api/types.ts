@@ -409,6 +409,7 @@ export interface CashBox {
   opened_at?: string | null;
   closed_at?: string | null;
   totals?: Record<string, Money>;
+  can_confirm?: boolean;
   payments?: {
     id: number;
     amount: string;
@@ -426,5 +427,5 @@ export interface MyCashBoxes {
   started: boolean;
   boxes: CashBox[];
   debts: { id: number; cash_box_id: number; currency: string; amount: Money; remaining: Money }[];
-  notes: { id: number; cash_box_id: number; body: string; status: string }[];
+  notes: { id: number; cash_box_id: number; body: string; status: string; can_reply?: boolean }[];
 }
