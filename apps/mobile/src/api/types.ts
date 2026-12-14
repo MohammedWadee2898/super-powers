@@ -100,6 +100,7 @@ export interface Me {
     transfer_banks?: Bank[];
     sender_banks?: Bank[];
     currencies?: { code: CurrencyCode; label: string; rate: string | null }[];
+    charge_types?: ChargeType[];
   };
   server_time: string;
   business_date: string;
@@ -325,8 +326,23 @@ export interface SubscriptionDetail {
     view_history?: boolean;
     record_payment?: boolean;
     record_split_payment?: boolean;
+    add_charge?: boolean;
+    add_discount?: boolean;
+    add_clearing?: boolean;
+    update_phone?: boolean;
+    view_statement?: boolean;
     payment_methods?: PaymentMethod[];
   };
+  charge_types?: ChargeType[];
+  messaging?: { can_send?: boolean; can_view_history?: boolean; sms_available?: boolean };
+}
+
+/** A kind of charge (penalty, fees), with its usual amount. */
+export interface ChargeType {
+  value: 'penalty' | 'disconnection_fee' | 'subscription_fee' | 'minimum_charge';
+  label: string;
+  usual_amount: string | null;
+  needs_reason: boolean;
 }
 
 /** components.schemas.PaymentInput */
