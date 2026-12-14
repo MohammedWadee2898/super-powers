@@ -33,7 +33,8 @@ class PlanFeaturesTest extends TestCase
 
         $this->assertFalse($owner->hasPermission(PermissionKey::ViewMessages));
         $this->assertFalse($owner->hasPermission(PermissionKey::ViewDebtAging));
-        $this->assertFalse(Gate::forUser($owner)->allows('manage-brand'));
+        // Every plan has the company's name and logo.
+        $this->assertTrue(Gate::forUser($owner)->allows('manage-brand'));
         $this->assertTrue($owner->hasPermission(PermissionKey::ViewSubscriptions));
         $this->actingAs($owner)->get(route('messages.index'))->assertForbidden();
     }

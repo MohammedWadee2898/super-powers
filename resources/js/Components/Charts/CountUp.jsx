@@ -38,7 +38,7 @@ export default function CountUp({ value, duration = 1200, decimals = 0, format =
     return <span className="tabular-nums">{format ? format(rounded) : rounded.toLocaleString('en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</span>;
 }
 
-/** Whether motion is off: the device's setting, or the company's (BrandDesign `motion`, `motionStyle`). */
+/** Whether motion is off: the device's setting, or the page's (`data-ui-motion`, `data-ui-motion-style`). */
 export function motionOff() {
     const root = document.documentElement.dataset;
 

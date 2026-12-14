@@ -311,7 +311,7 @@
     line-height: 1.6;
 }
 
-/* The record's card (the redesign's member card): charcoal with a glow in the company's colour, in both themes. */
+/* The record's card (the redesign's member card): charcoal with a glow in the brand colour, in both themes. */
 .gl-member {
     position: relative;
     display: flex;
@@ -485,7 +485,7 @@
  * ── A table's filters (Components/DataTable/DataTableFilterMenu.jsx) ─────
  * HeroUI's compact pills, as in the redesign: each filter's name on a soft
  * grey pill with a chevron; once it narrows the table, the pill carries the
- * choice in the company's colour. A filter that depends on another (a box's
+ * choice in the brand colour. A filter that depends on another (a box's
  * numbers) sits beside it in one soft frame.
  */
 .gl-filter-row {

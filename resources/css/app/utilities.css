@@ -105,7 +105,7 @@
  * Lists (every single-choice <select>): where the browser lets a list be
  * drawn (Chromium's customisable select), its open list takes the
  * identity's look, a rounded panel with the chosen option ticked in the
- * company's colour, instead of the system's grey box. Other browsers keep
+ * brand colour, instead of the system's grey box. Other browsers keep
  * their own list; the closed field already matches the other fields.
  */
 @supports (appearance: base-select) {

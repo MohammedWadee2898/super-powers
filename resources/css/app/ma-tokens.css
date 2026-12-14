@@ -69,3 +69,8 @@
 :root {
     --ma-pay-btn: #2d855c;
 }
+
+/* The light chip a company's logo sits on in the dark (Components/BrandLogo.jsx), whatever the logo's colours. */
+:root {
+    --ma-logo-chip: #f4f5f7;
+}

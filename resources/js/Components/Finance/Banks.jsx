@@ -44,7 +44,7 @@ export function BankMark({ bank, className = 'h-10 w-10 rounded-xl' }) {
 /**
  * The company's banks and e-wallets as chips on HeroUI's radio group, as
  * in the redesign: each with its mark and name, the chosen one ringed in
- * the company's colour. `name` is the field's name in the form.
+ * the brand colour. `name` is the field's name in the form.
  */
 export function BankChips({ banks, name, label, value, onChange, isRequired = false }) {
     return (

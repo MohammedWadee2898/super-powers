@@ -15,7 +15,7 @@ import NavigationMenu, { NavigationAccount } from './NavigationMenu';
  */
 export default function NavigationDrawer({ open, groups, badges, onClose, onOpenPalette, returnFocusTo }) {
     const { props, url } = usePage();
-    const { name: companyName, tagline } = useBrand();
+    const { name: companyName, nameEnglish } = useBrand();
     const user = props.auth?.user;
     const current = currentGroup(groups, url);
     const [shown, setShown] = useState(open);
@@ -120,7 +120,7 @@ export default function NavigationDrawer({ open, groups, badges, onClose, onOpen
                     <BrandLogo alt="" className="h-9 w-auto" />
                     <span className="min-w-0 flex-1">
                         <b dir="auto" className="block text-[16px]">{companyName}</b>
-                        <small dir="auto" className="block text-[12.5px] text-gray-500">{user?.branchName ?? tagline}</small>
+                        {(user?.branchName ?? nameEnglish) && <small dir="auto" className="block text-[12.5px] text-gray-500">{user?.branchName ?? nameEnglish}</small>}
                     </span>
                     <Button data-raw="" variant="ghost" className="tn-tool" onClick={onClose} aria-label="إغلاق القائمة"><Icon name="close" /></Button>
                 </div>

@@ -136,32 +136,32 @@
     box-shadow: 0 1px 2px rgb(var(--shadow-ink) / 0.06);
 }
 
-/* Semantic secondary actions inherit the company's secondary colour when supplied. */
+/* Secondary actions: a quiet key on the surface. */
 :root[data-ui-navigation] .ui-btn-secondary:not(.tone-print, .tone-excel) {
-    border-color: rgb(var(--brand-secondary-200, var(--gray-200)));
-    background: rgb(var(--brand-secondary-50, var(--surface)));
-    color: rgb(var(--brand-secondary-on-soft, var(--gray-900)));
+    border-color: rgb(var(--gray-200));
+    background: rgb(var(--surface));
+    color: rgb(var(--gray-900));
 }
 
 :root[data-ui-navigation] .ui-btn-secondary:not(.tone-print, .tone-excel):hover:not(:disabled) {
-    border-color: rgb(var(--brand-secondary-300, var(--gray-300)));
-    background: rgb(var(--brand-secondary-100, var(--gray-50)));
+    border-color: rgb(var(--gray-300));
+    background: rgb(var(--gray-50));
 }
 
 :root[data-ui-buttons='solid'] .ui-btn-secondary:not(.tone-print, .tone-excel) {
     border-color: transparent;
-    background: rgb(var(--brand-secondary-solid, var(--gray-100)));
-    color: rgb(var(--brand-secondary-on-solid, var(--gray-900)));
+    background: rgb(var(--gray-100));
+    color: rgb(var(--gray-900));
 }
 
 :root[data-ui-buttons='solid'] .ui-btn-secondary:not(.tone-print, .tone-excel):hover:not(:disabled) {
-    background: rgb(var(--brand-secondary-hover, var(--gray-200)));
+    background: rgb(var(--gray-200));
 }
 
 :root[data-ui-buttons='outline'] .ui-btn-secondary:not(.tone-print, .tone-excel) {
     background: transparent;
-    border-color: var(--ui-secondary, rgb(var(--gray-200)));
-    color: var(--ui-secondary, rgb(var(--gray-900)));
+    border-color: rgb(var(--gray-200));
+    color: rgb(var(--gray-900));
 }
 
 /* A ledger is a continuous reading surface, rather than a stack of row cards. */
@@ -194,7 +194,7 @@
     }
 
     :root[data-ui-table-variant='ledger'] .data-table th {
-        border-block: 2px solid var(--ui-accent, rgb(var(--brand-600)));
+        border-block: 2px solid rgb(var(--brand-600));
         letter-spacing: 0;
     }
 
@@ -226,7 +226,7 @@
     }
 
     :root:is([data-ui-table-variant='ledger'], [data-ui-table-variant='striped'], [data-ui-table-variant='bordered']) .data-table tbody tr:not(.bg-brand-50, .ledger-cancelled, .ledger-follow-up, .ledger-history, .ledger-focused, [data-chain]):is(:hover, :focus-within) td {
-        background: var(--ui-accent-t, rgb(var(--brand-50)));
+        background: rgb(var(--brand-50));
     }
 }
 
@@ -237,7 +237,7 @@
 /* On phones, keep the readable cards and distinguish the rows through their edge. */
 @container (max-width: 640px) {
     :root[data-ui-table-variant='ledger'] .data-table tbody tr {
-        border-inline-start: 3px solid var(--ui-accent, rgb(var(--brand-600)));
+        border-inline-start: 3px solid rgb(var(--brand-600));
         border-radius: calc(8px * var(--radius-scale, 1));
     }
 
@@ -286,17 +286,17 @@
 
 /* Secondary navigation marks a section; the accent can instead mark the current page. */
 :root[data-ui-nav-highlight='secondary'] {
-    --nav-role-solid: var(--brand-secondary-solid, var(--brand-solid));
-    --nav-role-ink: var(--brand-secondary-on-solid, 255 255 255);
-    --nav-role-line: var(--ui-secondary, rgb(var(--brand-600)));
-    --nav-role-tint: var(--ui-secondary-t, rgb(var(--brand-50)));
+    --nav-role-solid: var(--brand-solid);
+    --nav-role-ink: var(--brand-ink);
+    --nav-role-line: rgb(var(--brand-600));
+    --nav-role-tint: rgb(var(--brand-50));
 }
 
 :root[data-ui-nav-highlight='accent'] {
-    --nav-role-solid: var(--brand-accent-solid, var(--brand-solid));
-    --nav-role-ink: var(--brand-accent-on-solid, 255 255 255);
-    --nav-role-line: var(--ui-accent, rgb(var(--brand-600)));
-    --nav-role-tint: var(--ui-accent-t, rgb(var(--brand-50)));
+    --nav-role-solid: var(--brand-solid);
+    --nav-role-ink: var(--brand-ink);
+    --nav-role-line: rgb(var(--brand-600));
+    --nav-role-tint: rgb(var(--brand-50));
 }
 
 :root[data-ui-navigation]:is([data-ui-nav-highlight='secondary'], [data-ui-nav-highlight='accent']) .tn-drawer-group:is([aria-expanded='true'], [data-current='true']) {
@@ -451,7 +451,7 @@
  * HeroUI's table, in the default look (docs/redesign): the toolbar, the
  * table and its foot on one card with 24px corners; the column titles on a
  * soft rounded band, rows 56px tall (44px compact) parted by a fine line,
- * tinted under the pointer and in the company's colour when chosen; the
+ * tinted under the pointer and in the brand colour when chosen; the
  * pages as small round buttons, the current one in the text's colour.
  */
 :root[data-ui-background='graphite'][data-ui-navigation] :is(.data-table-toolbar, .data-table-container, .data-table-totals, .data-table-pagination) {
@@ -747,7 +747,7 @@ html:not(.dark)[data-ui-background='graphite'] .tone-excel:not(.tone-solid) svg 
     background-color: var(--gl-fill-2);
 }
 
-/* A chosen chip drawn dark by hand (bg-gray-900 or graphite with light text) takes the company's colour in the panel look. */
+/* A chosen chip drawn dark by hand (bg-gray-900 or graphite with light text) takes the brand colour in the panel look. */
 :root[data-ui-background='graphite'] .bg-gray-900:is(.text-surface, .text-white),
 :root[data-ui-background='graphite'] .bg-graphite-800.text-white {
     background-color: rgb(var(--brand-solid));
@@ -767,6 +767,7 @@ html:not(.dark)[data-ui-background='graphite'] .tone-excel:not(.tone-solid) svg 
 
 :root[data-ui-background='graphite'] .pm-group-icon {
     background: rgb(var(--brand-solid));
+    color: rgb(var(--brand-ink));
 }
 
 /* Under the panel look a main fill (bg-brand-gradient) is the main action's flat charcoal, with no glow under it, like the panel buttons. */
@@ -775,7 +776,7 @@ html:not(.dark)[data-ui-background='graphite'] .tone-excel:not(.tone-solid) svg 
     --shadow-glow: none;
 }
 
-/* The SMS page's segmented choices pick in the company's colour, like the panel segments. */
+/* The SMS page's segmented choices pick in the brand colour, like the panel segments. */
 :root[data-ui-background='graphite'] .sm-segments button[aria-pressed='true'] {
     background: rgb(var(--brand-solid));
     color: rgb(var(--brand-ink));

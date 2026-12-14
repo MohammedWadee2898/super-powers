@@ -1,96 +1,44 @@
-import { Button, Input } from '@heroui/react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import SettingsLayout from '@/Layouts/SettingsLayout';
 import PageHeader from '@/Components/PageHeader';
-import FormSection from '@/Components/Form/FormSection';
-import FormField from '@/Components/Form/FormField';
-import ChoiceChips from '@/Components/UI/ChoiceChips';
 import InputError from '@/Components/UI/InputError';
 import Icon from '@/Components/UI/Icon';
-import { isHex } from '@/lib/brandPalette';
-import { setBrandPreview } from '@/lib/brandPreview';
-import { BRAND_PALETTES } from '@/lib/brandPresets';
+import { SaveButton, SettingRow, SettingsSection } from '@/Components/Settings/SettingsKit';
+import { SecondaryKey, TextInput } from '@/Components/UI';
 import './Appearance.css';
-import { useFileUrl, useLogoColors } from './useAppearanceFiles';
-import { LOGOS, LogoSlot, ColorField, PresetCard, SampleTable, Sample } from './AppearanceParts';
-import { ConfirmDialog, DangerKey, PrimaryKey, SecondaryKey } from '@/Components/UI';
 
-/** The form's fields for the saved identity: no new logo files, none to remove. */
-function formFields(profile, themePrimary) {
-    return {
-        company: { name: profile.company.name ?? '', nameEnglish: profile.company.nameEnglish ?? '', shortName: profile.company.shortName ?? '', tagline: profile.company.tagline ?? '' },
-        colors: { ...profile.colors, primary: profile.colors.primary ?? themePrimary, print: profile.colors.print },
-        design: profile.design,
-        logos: { main: null, light: null, icon: null, print: null },
-        remove_logos: [],
-    };
+/** A chosen file as an address the page can show, released when it changes. */
+function useFileUrl(file) {
+    const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+
+    useEffect(() => () => url && URL.revokeObjectURL(url), [url]);
+
+    return url;
 }
 
 /**
- * The company's identity and look (Super Admin): its names, logos and
- * colours, and the layout and components of the whole interface, from a
- * ready preset or one choice at a time. Every change is tried on the real
- * interface at once (lib/brandPreview.js) and kept only when saved; the
- * same identity can be downloaded as a file, uploaded or reset.
+ * The company's name and logo (Super Admin): the only part of the look a
+ * company sets. They show in the top bar, on the sign-in page, on receipts
+ * and on printouts. Colours, fonts and the design are Super Powers' own,
+ * the same for every company.
  */
-export default function Appearance({ profile, isImported, options, presets, themePrimary }) {
-    const { brand: shared, errors } = usePage().props;
-    const form = useForm(formFields(profile, themePrimary));
+export default function Appearance({ profile, logoRules }) {
+    const { brand } = usePage().props;
+    const form = useForm({ name: profile.name ?? '', nameEnglish: profile.nameEnglish ?? '', logo: null, remove_logo: false });
     const { data } = form;
+    const fileInput = useRef(null);
+    const chosen = useFileUrl(data.logo);
+    const shown = chosen ?? (data.remove_logo ? null : brand.logo);
+    const types = logoRules.types.filter((type) => type !== 'jpeg').map((type) => type.toUpperCase()).join(' أو ');
 
-    // A save, upload or reset sends the identity back: start again from it.
-    const startFromProfile = useEffectEvent(() => {
-        const fields = formFields(profile, themePrimary);
-        form.setDefaults(fields);
-        form.setData(fields);
-    });
-    useEffect(() => {
-        startFromProfile();
-    }, [profile]);
-    const [confirmReset, setConfirmReset] = useState(false);
-    const importInput = useRef(null);
-    const fileUrls = {
-        main: useFileUrl(data.logos.main),
-        light: useFileUrl(data.logos.light),
-        icon: useFileUrl(data.logos.icon),
-        print: useFileUrl(data.logos.print),
-    };
-    const logoUrl = (key) => fileUrls[key] ?? (key !== 'main' && data.remove_logos.includes(key) ? null : profile.ownLogos.includes(key) ? shared.logos[key] : null);
-    const mainLogo = logoUrl('main') ?? shared.logos.main;
-    const suggestions = useLogoColors(mainLogo);
-    const lightLogo = logoUrl('light') ?? mainLogo;
-    const iconLogo = logoUrl('icon') ?? mainLogo;
-    const printLogo = logoUrl('print') ?? mainLogo;
-
-    // The identity being edited, as the interface draws it: tried on every part of the page until saved or left.
-    const tried = useMemo(() => ({
-        name: data.company.name || shared.name,
-        nameEnglish: data.company.nameEnglish || null,
-        shortName: data.company.shortName || data.company.name || shared.name,
-        tagline: data.company.tagline || null,
-        primaryColor: isHex(data.colors.primary) ? data.colors.primary : shared.primaryColor,
-        colors: data.colors,
-        printColor: isHex(data.colors.print) ? data.colors.print : isHex(data.colors.primary) ? data.colors.primary : shared.printColor,
-        design: data.design,
-        logos: { main: mainLogo, light: lightLogo, icon: iconLogo, print: printLogo },
-    }), [data, shared, mainLogo, lightLogo, iconLogo, printLogo]);
-
-    useEffect(() => setBrandPreview(tried), [tried]);
-    useEffect(() => () => setBrandPreview(null), []);
-
-    const preset = data.design.preset !== 'custom' ? data.design.preset : null;
-
-    function setCompany(key, value) {
-        form.setData('company', { ...data.company, [key]: value });
+    function pickFile(file) {
+        form.setData({ ...data, logo: file ?? null, remove_logo: false });
     }
 
-    function setDesign(key, value) {
-        form.setData('design', { ...data.design, [key]: value, preset: 'custom' });
-    }
-
-    function pickPreset(id) {
-        form.setData('design', { ...presets[id].design, preset: id });
+    function undoFile() {
+        pickFile(null);
+        fileInput.current.value = '';
     }
 
     function save(event) {
@@ -98,122 +46,62 @@ export default function Appearance({ profile, isImported, options, presets, them
         form.post('/settings/appearance', {
             forceFormData: true,
             preserveScroll: true,
+            onSuccess: () => {
+                form.setDefaults({ name: data.name, nameEnglish: data.nameEnglish, logo: null, remove_logo: false });
+                form.reset('logo', 'remove_logo');
+                fileInput.current.value = '';
+            },
         });
     }
 
-    function importFile(file) {
-        if (file) {
-            router.post('/settings/appearance/import', { file }, { forceFormData: true, preserveScroll: true, onFinish: () => (importInput.current.value = '') });
-        }
-    }
-
     return (
-        <SettingsLayout header={<PageHeader
-            title="الهوية والمظهر"
-            info="شعار الشركة واسمها وألوانها وشكل الواجهة كلها. كل تغيير يظهر مباشرة على الصفحة لتجربته، ولا يُعتمد إلا بعد الحفظ. هوية مطوّر البرنامج في الفوتر ثابتة ولا تتغير من هنا."
-            meta={isImported ? 'هوية خاصة بهذه الشركة' : 'الهوية الافتراضية'}
-            actions={<div className="flex flex-wrap gap-2">
-                <a href="/settings/appearance/export" className="inline-flex items-center gap-2 rounded-control border border-(--ma-line) bg-(--ma-solid) px-3 py-2 text-sm font-semibold text-(--ma-ink) hover:bg-(--ma-tile)"><Icon name="arrow-down-tray" className="h-4 w-4" />تنزيل ملف الهوية</a>
-                <input ref={importInput} type="file" accept="application/json,.json" className="sr-only" aria-label="ملف هوية" onChange={(event) => importFile(event.target.files?.[0])} />
-                <SecondaryKey onClick={() => importInput.current?.click()}><Icon name="arrow-up" className="h-4 w-4" />رفع ملف هوية</SecondaryKey>
-                {isImported && <DangerKey type="button" onClick={() => setConfirmReset(true)}>الرجوع للأصل</DangerKey>}
-            </div>}
-        />}>
-            <Head title="الهوية والمظهر" />
-            <InputError message={errors?.file} className="mb-4" />
+        <SettingsLayout header={<PageHeader title="اسم الشركة وشعارها" info="يظهران في الشريط العلوي وشاشة الدخول والإيصالات والمطبوعات، ليعرف المشترك لمن يدفع. ألوان الواجهة وخطوطها وتصميمها هوية Super Powers الثابتة لكل الشركات." />}>
+            <Head title="اسم الشركة وشعارها" />
+            <form onSubmit={save} className="gl-set-page">
+                <SettingsSection id="company-name" icon="building" title="اسم الشركة" description="كما يراه المشتركون في الإيصالات والمطبوعات وشاشة الدخول.">
+                    <SettingRow label="اسم الشركة" htmlFor="brand-name">
+                        <TextInput id="brand-name" className="w-full" value={data.name} onChange={(event) => form.setData('name', event.target.value)} maxLength={150} required />
+                        <InputError message={form.errors.name} className="mt-2" />
+                    </SettingRow>
+                    <SettingRow label="الاسم بالإنجليزية" hint="اختياري، يظهر تحت الاسم." htmlFor="brand-name-en">
+                        <TextInput id="brand-name-en" dir="ltr" className="w-full" value={data.nameEnglish} onChange={(event) => form.setData('nameEnglish', event.target.value)} maxLength={150} />
+                        <InputError message={form.errors.nameEnglish} className="mt-2" />
+                    </SettingRow>
+                </SettingsSection>
 
-            <form onSubmit={save} className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_420px]">
-                <div className="grid gap-6">
-                    <FormSection icon="sparkles" title="قوالب جاهزة" columns={1} info="شكل كامل تبدأ منه؛ يمكنك بعدها تغيير أي خيار وحده من الأسفل.">
-                        <div className="ap-presets">
-                            {Object.entries(presets).map(([id, item]) => <PresetCard key={id} id={id} preset={item} active={preset === id} onPick={pickPreset} />)}
+                <SettingsSection id="company-logo" icon="camera" tone="clr" title="الشعار" description={`صورة واحدة صغيرة: ${types}، حتى ${logoRules.maxKilobytes} كيلوبايت و${logoRules.maxPixels}×${logoRules.maxPixels} بكسل. في الوضع الداكن يظهر على خلفية فاتحة.`}>
+                    <div className="ap-logo">
+                        <div className="ap-logo-previews">
+                            <figure className="ap-logo-figure">
+                                <div className="ap-logo-frame">{shown ? <img src={shown} alt="الشعار على خلفية فاتحة" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}</div>
+                                <figcaption>فاتح</figcaption>
+                            </figure>
+                            <figure className="ap-logo-figure">
+                                <div className="ap-logo-frame dark">{shown ? <img src={shown} alt="الشعار على خلفية داكنة" className="brand-logo" /> : <span className="ap-logo-empty">الشعار الافتراضي</span>}</div>
+                                <figcaption>داكن</figcaption>
+                            </figure>
                         </div>
-                    </FormSection>
-
-                    <FormSection icon="building" title="الشركة" columns={2}>
-                        <FormField id="brand-name" label="اسم الشركة" required error={form.errors['company.name']}>
-                            <Input id="brand-name" className="w-full" value={data.company.name} onChange={(event) => setCompany('name', event.target.value)} maxLength={150} required />
-                        </FormField>
-                        <FormField id="brand-name-en" label="الاسم بالإنجليزية" error={form.errors['company.nameEnglish']}>
-                            <Input id="brand-name-en" dir="ltr" className="w-full" value={data.company.nameEnglish} onChange={(event) => setCompany('nameEnglish', event.target.value)} maxLength={150} />
-                        </FormField>
-                        <FormField id="brand-short" label="الاسم المختصر" hint="للعلامة المائية والمساحات الضيقة. يُستخدم الاسم الكامل إن تُرك فارغاً." error={form.errors['company.shortName']}>
-                            <Input id="brand-short" className="w-full" value={data.company.shortName} onChange={(event) => setCompany('shortName', event.target.value)} maxLength={80} />
-                        </FormField>
-                        <FormField id="brand-tagline" label="العبارة التعريفية" hint="العنوان الكبير في شاشة الدخول وتحت الاسم في النماذج." error={form.errors['company.tagline']}>
-                            <Input id="brand-tagline" className="w-full" value={data.company.tagline} onChange={(event) => setCompany('tagline', event.target.value)} maxLength={150} />
-                        </FormField>
-                    </FormSection>
-
-                    <FormSection icon="camera" title="الشعارات" columns={2} info="PNG أو JPEG أو WebP، حتى 2 ميغابايت لكل صورة.">
-                        {LOGOS.map((slot) => (
-                            <LogoSlot
-                                key={slot.key}
-                                slot={slot}
-                                current={slot.key === 'main' ? shared.logos.main : shared.logos[slot.key]}
-                                own={slot.key === 'main' || profile.ownLogos.includes(slot.key)}
-                                file={data.logos[slot.key]}
-                                removed={data.remove_logos.includes(slot.key)}
-                                error={form.errors[`logos.${slot.key}`]}
-                                onFile={(file) => form.setData('logos', { ...data.logos, [slot.key]: file })}
-                                onRemove={() => form.setData('remove_logos', [...data.remove_logos, slot.key])}
-                                onUndo={() => form.setData('remove_logos', data.remove_logos.filter((key) => key !== slot.key))}
-                            />
-                        ))}
-                    </FormSection>
-
-                    <FormSection icon="swatch" title="الألوان" columns={2} info="من اللون الرئيسي تتولد كل درجات الواجهة في الوضعين الفاتح والغامق. ألوان الأخطاء تبقى حمراء.">
-                        <div className="col-span-full flex flex-wrap gap-3" role="group" aria-label="لوحات ألوان الشركة">
-                            {BRAND_PALETTES.map((palette) => <Button data-raw="" variant="ghost" key={palette.id} className="rounded-xl border border-(--ma-line) bg-(--ma-solid) px-4 py-3 text-start text-sm font-semibold text-(--ma-ink) focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => form.setData('colors', { ...data.colors, ...palette.colors })}>
-                                <span className="mb-2 flex gap-1" aria-hidden="true">{Object.values(palette.colors).filter(Boolean).map((color, index) => <span key={index} className="h-5 w-5 rounded-full border border-(--ma-line)" style={{ backgroundColor: color }} />)}</span>
-                                {palette.name}
-                            </Button>)}
+                        <div className="ap-logo-actions">
+                            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="ملف الشعار" onChange={(event) => pickFile(event.target.files?.[0])} />
+                            <SecondaryKey onClick={() => fileInput.current?.click()}>
+                                <Icon name="arrow-up" className="h-4 w-4" />
+                                {profile.hasOwnLogo || data.logo ? 'تغيير الشعار' : 'رفع شعار'}
+                            </SecondaryKey>
+                            {data.logo && <SecondaryKey onClick={undoFile}>تراجع</SecondaryKey>}
+                            {profile.hasOwnLogo && !data.logo && (
+                                <SecondaryKey onClick={() => form.setData('remove_logo', !data.remove_logo)}>
+                                    {data.remove_logo ? 'إبقاء الشعار' : 'إزالة الشعار'}
+                                </SecondaryKey>
+                            )}
                         </div>
-                        <ColorField id="brand-primary" label="اللون الرئيسي" value={data.colors.primary} suggestions={suggestions} error={form.errors['colors.primary']}
-                            onChange={(value) => form.setData('colors', { ...data.colors, primary: value })} />
-                        {Object.entries({ secondary: 'اللون الثانوي', accent: 'لون الإبراز', background: 'خلفية الصفحة', surface: 'سطح البطاقات والنوافذ' }).map(([key, label]) => <ColorField key={key} id={`brand-${key}`} label={label} value={data.colors[key]} suggestions={suggestions} allowEmpty emptyLabel="تلقائي" error={form.errors[`colors.${key}`]} onChange={(value) => form.setData('colors', { ...data.colors, [key]: value })} />)}
-                        <ColorField id="brand-print" label="لون الطباعة" value={data.colors.print} suggestions={suggestions} allowEmpty emptyLabel="مثل الرئيسي" error={form.errors['colors.print']}
-                            onChange={(value) => form.setData('colors', { ...data.colors, print: value })} />
-                    </FormSection>
-
-                    <FormSection icon="columns" title="التخطيط والمكوّنات" columns={1} info="الجدول تحت الخيارات يتغير مع اختيارك، وكذلك الأزرار والقائمة والصفحة كلها.">
-                        {Object.entries(options).map(([key, choice]) => (
-                            <div key={key} className="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-center">
-                                <span id={`design-${key}`} className="text-sm font-semibold text-(--ma-ink)">{choice.label}</span>
-                                <ChoiceChips id={`design-${key}-choices`} label={choice.label} value={data.design[key]} onChange={(value) => setDesign(key, value)}
-                                    options={Object.entries(choice.options).map(([value, label]) => ({ value, label }))} />
-                            </div>
-                        ))}
-                        <SampleTable />
-                    </FormSection>
-                </div>
-
-                <aside className="grid gap-4 2xl:sticky 2xl:top-24">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-(--ma-muted)"><Icon name="eye" className="h-4 w-4" />معاينة مباشرة</div>
-                    <Sample brand={tried} />
-                </aside>
-
-                <div className="ap-savebar 2xl:col-span-2">
-                    <span className="text-sm text-(--ma-muted)">{form.isDirty ? 'تغييرات لم تُحفظ بعد: تراها الآن على الواجهة كلها.' : 'لا تغييرات غير محفوظة.'}</span>
-                    <div className="flex gap-2">
-                        {form.isDirty && <SecondaryKey onClick={() => form.reset()}>تجاهل التغييرات</SecondaryKey>}
-                        <PrimaryKey disabled={form.processing || !form.isDirty}><Icon name="check" className="h-4 w-4" />حفظ الهوية والمظهر</PrimaryKey>
+                        <InputError message={form.errors.logo} />
                     </div>
+                </SettingsSection>
+
+                <div className="gl-set-actions">
+                    <SaveButton processing={form.processing} isDisabled={!form.isDirty}>حفظ الاسم والشعار</SaveButton>
                 </div>
             </form>
-
-            <ConfirmDialog
-                show={confirmReset}
-                tone="danger"
-                title="الرجوع للهوية الأصلية؟"
-                message="تُحذف هوية هذه الشركة وشعاراتها، ويعود البرنامج للاسم والشعار والشكل الأصلي."
-                confirmLabel="الرجوع للأصل"
-                onCancel={() => setConfirmReset(false)}
-                onConfirm={() => {
-                    setConfirmReset(false);
-                    router.post('/settings/appearance/reset', {}, { preserveScroll: true });
-                }}
-            />
         </SettingsLayout>
     );
 }

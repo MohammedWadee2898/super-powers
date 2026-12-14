@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Enums\PlanFeature;
 use App\Models\CashBox;
 use App\Models\CashBoxPayment;
 use App\Models\DisconnectionListItem;
@@ -117,9 +116,8 @@ class AppServiceProvider extends ServiceProvider
         }
         Password::defaults(fn (): Password => Password::min(8));
 
-        // The company's identity and look: the Super Admin's, unless the server keeps it (powercollect.brand_editor_enabled)
-        // or the company's plan leaves it out.
-        Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin() && config('powercollect.brand_editor_enabled') && app(PlanFeatures::class)->allows(PlanFeature::Brand));
+        // The company's name and logo: every plan has them, set by the Super Admin.
+        Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin());
 
         $this->defineApiV2RateLimits();
     }

@@ -13,21 +13,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Identity and Appearance Screen
-    |--------------------------------------------------------------------------
-    |
-    | Whether the Super Admin may change the company's name, logos, colours
-    | and look from Settings (see app/Support/Brand.php). Off by default: the
-    | maker designs each company's identity file and the server takes it with
-    | `php artisan brand:import`. Turn it on for a copy whose company may
-    | change its own look.
-    |
-    */
-
-    'brand_editor_enabled' => (bool) env('BRAND_EDITOR_ENABLED', false),
-
-    /*
-    |--------------------------------------------------------------------------
     | Seeded Super Admin
     |--------------------------------------------------------------------------
     |

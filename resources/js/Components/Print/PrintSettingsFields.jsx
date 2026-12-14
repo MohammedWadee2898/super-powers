@@ -287,7 +287,7 @@ export function IconButton({ icon, label, onClick, disabled = false, tone = 'gra
             aria-label={label}
             title={label}
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-surface transition hover:border-gray-300 disabled:cursor-not-allowed disabled:opacity-30 ${
-                tone === 'danger' ? 'text-brand-600' : 'text-gray-600 hover:text-gray-900'
+                tone === 'danger' ? 'text-danger-600 dark:text-danger-400' : 'text-gray-600 hover:text-gray-900'
             } ${FOCUS_RING}`}
         >
             <Icon name={icon} className="h-4 w-4" />

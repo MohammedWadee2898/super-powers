@@ -96,7 +96,7 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
                 <header className="flex items-start justify-between gap-4 border-b-2 border-brand-600 pb-3">
                     <div className="flex items-center gap-3">
                         <img
-                            src={brand.logos.print}
+                            src={brand.logo}
                             alt={`شعار ${brand.name}`}
                             className="h-12 w-auto"
                             onLoad={() => setLogoReady(true)}

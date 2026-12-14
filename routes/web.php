@@ -206,9 +206,6 @@ Route::middleware('auth')->group(function () {
     Route::put('/settings/banks/{bank}', [BankController::class, 'update'])->name('settings.banks.update');
     Route::get('/settings/appearance', [BrandSettingController::class, 'edit'])->name('settings.appearance.edit');
     Route::post('/settings/appearance', [BrandSettingController::class, 'update'])->name('settings.appearance.update');
-    Route::get('/settings/appearance/export', [BrandSettingController::class, 'export'])->name('settings.appearance.export');
-    Route::post('/settings/appearance/import', [BrandSettingController::class, 'import'])->name('settings.appearance.import');
-    Route::post('/settings/appearance/reset', [BrandSettingController::class, 'reset'])->name('settings.appearance.reset');
     Route::get('/settings/sms', [SmsSettingController::class, 'edit'])->name('settings.sms.edit');
     Route::put('/settings/sms', [SmsSettingController::class, 'update'])->name('settings.sms.update');
     Route::post('/settings/sms/test', [SmsSettingController::class, 'test'])->middleware('throttle:6,1')->name('settings.sms.test');

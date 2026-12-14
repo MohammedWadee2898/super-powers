@@ -11,11 +11,16 @@ function renderBar(props = {}, brand) {
 describe('the top bar', () => {
     it.each([
         [undefined, 'مصعب العجل وأحمد الكفارنة'],
-        [{ name: 'شركة النور', logos: { main: '/logo.svg', light: '/logo.svg' } }, 'شركة النور'],
+        [{ name: 'شركة النور', logo: '/logo.svg' }, 'شركة النور'],
     ])('displays the company identity %j as %s', (brand, name) => {
         renderBar({}, brand);
 
         expect(screen.getByText(name, { exact: true })).toBeTruthy();
+    });
+
+    it('names the home link with the company and its English name, never an empty field', () => {
+        renderBar({}, { name: 'شركة النور', nameEnglish: null, logo: '/logo.png' });
+        expect(screen.getByRole('link', { name: 'شركة النور، الصفحة الرئيسية' })).toBeTruthy();
     });
 
     it("shows the section's pages as tabs inside the bar, one appearance key and no account menu", () => {

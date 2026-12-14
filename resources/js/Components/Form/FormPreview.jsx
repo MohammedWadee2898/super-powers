@@ -2,7 +2,7 @@ import Icon from '@/Components/UI/Icon';
 
 /**
  * The record a form is filling in, as it will look in the lists: its
- * avatar in the company's colour, its name as it is being typed in, a line
+ * avatar in the brand colour, its name as it is being typed in, a line
  * under it and a few chips, and a small pill counting the required fields
  * already filled. `avatar` is the text or icon in the badge, `dotClass`
  * colours a status dot on it, and `subtitleDir="ltr"` keeps a number (a

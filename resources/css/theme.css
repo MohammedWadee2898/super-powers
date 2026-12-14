@@ -10,14 +10,13 @@
  * `rgb(var(--brand-500) / 0.4)`.
  *
  * Sections, in the order to change them when rebranding:
- *   1. Brand            the main colour (buttons, links, focus, the logo's colour)
+ *   1. Brand            Super Powers' navy and amber (fills, links, focus), fixed for every company
  *   2. Neutrals         page, cards, lines and text; graphite for the dark panels
  *   3. Status           success, warning, danger and info
  *   4. Actions          editing (blue), printing (the identity's orange), exporting to Excel (green)
  *   5. Accents          extra colours for charts, tags and roles
  *   6. Named colours    what the pages with a stylesheet of their own read
- *   7. Dark navigation  the greys inside a dark or coloured navigation
- *   8. Panels           the solid panels and the page's own colour
+ *   7. Panels           the solid panels and the page's own colour
  *
  * Colours that change with the theme are set twice: in `:root` for the light
  * theme and in `.dark` for the dark one. Those set once look the same in both.
@@ -36,43 +35,45 @@
     /* ── 1. Brand ─────────────────────────────────────────────────────────── */
 
     /*
-     * MA's identity: its orange (#E2642A, the logo's A; `solid` 202 78 5
-     * where white sits on it) with black and white. As a fill (buttons,
-     * badges, the open page's pill) it carries white (`--brand-ink`). Brand
-     * text, links and fills that carry white use 500 and darker.
+     * Super Powers' identity, the same for every company: its deep navy
+     * (#14213D) with the amber accent (#F5A524). In the light theme the
+     * fills (buttons, badges, the open page's pill) are navy and carry white
+     * (`--brand-ink`); in the dark theme they are amber and carry navy (see
+     * `.dark`), as in the platform panel. Brand text, links and fills use 500
+     * and darker.
      */
-    --brand-50: 251 241 238;
-    --brand-100: 248 220 210;
-    --brand-200: 243 200 183;
-    --brand-300: 235 157 126;
-    --brand-400: 224 115 70;
-    --brand-500: 202 78 5;
-    --brand-600: 175 66 4;
-    --brand-700: 145 54 4;
-    --brand-800: 114 41 3;
-    --brand-900: 76 24 0;
+    --brand-50: 242 244 246;
+    --brand-100: 209 213 221;
+    --brand-200: 178 184 195;
+    --brand-300: 116 127 147;
+    --brand-400: 65 78 105;
+    --brand-500: 20 33 61;
+    --brand-600: 16 27 52;
+    --brand-700: 11 21 41;
+    --brand-800: 7 14 30;
+    --brand-900: 2 6 18;
 
     /*
-     * The brand colour where it must look the same in both themes: the
-     * buttons' orange (solid, with hi and lo for hover and press), the light
-     * orange used as text on dark panels (tint, soft) and the deep orange.
+     * The brand where a named shade is needed: the buttons' fill (solid, with
+     * hi and lo for hover and press), the amber used as text and accents on
+     * dark panels (tint, soft) and the deep navy.
      */
-    --brand-tint: 253 160 123;
-    --brand-soft: 222 119 76;
-    --brand-bright: 207 83 19;
-    --brand-glow: 184 71 8;
-    --brand-hi: 202 78 5;
-    --brand-solid: 202 78 5;
-    --brand-lo: 153 57 1;
-    --brand-deep: 114 41 3;
+    --brand-tint: 248 196 112;
+    --brand-soft: 245 165 36;
+    --brand-bright: 65 78 105;
+    --brand-glow: 37 52 86;
+    --brand-hi: 33 49 86;
+    --brand-solid: 20 33 61;
+    --brand-lo: 12 22 44;
+    --brand-deep: 7 14 30;
 
-    /* Text and icons drawn on a fill in the brand colour: white. */
+    /* Text and icons drawn on a fill in the brand colour: white on navy. */
     --brand-ink: 255 255 255;
 
-    /* The open page or section in the navigation: the identity's orange with white, in both themes. */
+    /* The open page or section in the navigation: the brand fill with its ink. */
     --nav-active: var(--brand-solid);
-    --nav-active-ink: 255 255 255;
-    --nav-active-icon: 255 255 255;
+    --nav-active-ink: var(--brand-ink);
+    --nav-active-icon: var(--brand-ink);
 
     /* The on/off switch when on: a familiar green, in both themes. */
     --switch-on: 22 163 74;
@@ -95,7 +96,7 @@
     /*
      * The main action of a page or window (its one solid button): the logo's
      * charcoal in the light theme, a quiet slate in the dark one, never the
-     * company's colour, which is kept for choice, focus and the identity.
+     * brand colour, which is kept for choice, focus and the identity.
      */
     --action: 36 39 46;
     --action-hover: 52 56 65;
@@ -319,16 +320,23 @@
     --field-shadow: 0 0 #0000;
     --field-hover-ring: rgb(255 255 255 / 0.22);
 
-    --brand-50: 41 18 8;
-    --brand-100: 57 23 8;
-    --brand-200: 91 32 4;
-    --brand-300: 136 50 2;
-    --brand-400: 194 78 17;
-    --brand-500: 225 88 10;
-    --brand-600: 220 100 46;
-    --brand-700: 234 135 94;
-    --brand-800: 241 169 140;
-    --brand-900: 248 207 191;
+    /* Navy sinks into the dark page, so the dark theme draws the brand in its amber, with navy on amber fills. */
+    --brand-50: 36 22 3;
+    --brand-100: 50 29 0;
+    --brand-200: 75 46 0;
+    --brand-300: 112 71 2;
+    --brand-400: 161 106 17;
+    --brand-500: 214 142 22;
+    --brand-600: 232 158 40;
+    --brand-700: 240 182 92;
+    --brand-800: 244 204 140;
+    --brand-900: 248 224 190;
+    --brand-bright: 245 165 36;
+    --brand-glow: 214 142 22;
+    --brand-hi: 255 184 63;
+    --brand-solid: 245 165 36;
+    --brand-lo: 222 146 24;
+    --brand-ink: 20 33 61;
 
     --switch-on: 34 197 94;
 
@@ -437,33 +445,7 @@
 }
 
 /*
- * ── 7. Dark navigation ───────────────────────────────────────────────────
- *
- * A company whose navigation is dark or in its own colour (BrandDesign
- * `navStyle`) draws the top bar in the dark theme's
- * greys, whatever the page's theme, so everything inside them (text, icons,
- * lines, the open section) reads on the dark panel. A neutral tone of the
- * company's own redraws these greys too (Brand::stylesheet()).
- */
-:root:is([data-ui-nav-style='dark'], [data-ui-nav-style='brand']) .tn-bar {
-    color-scheme: dark;
-
-    --gray-50: 12 14 17;
-    --gray-100: 28 32 38;
-    --gray-200: 38 43 50;
-    --gray-300: 54 60 69;
-    --gray-400: 141 148 158;
-    --gray-500: 162 169 179;
-    --gray-600: 190 195 203;
-    --gray-700: 210 214 220;
-    --gray-800: 228 231 236;
-    --gray-900: 238 240 243;
-    --gray-950: 247 248 250;
-    --surface: 21 24 29;
-}
-
-/*
- * ── 8. Panels ────────────────────────────────────────────────────────────
+ * ── 7. Panels ────────────────────────────────────────────────────────────
  *
  * The graphite palette, including the frosted white and charcoal surfaces
  * used by the signed-in shell. Solid fallbacks use the same RGB values.
@@ -526,7 +508,7 @@
 
 /*
  * The glass look, the person's own choice in the account menu (useSurface,
- * kept in this browser): panels let a faint wash of the company's colour,
+ * kept in this browser): panels let a faint wash of the brand colour,
  * the transfer blue and the payment green through, frosted. Solid where the
  * browser cannot blur, or less transparency is asked for (below).
  */
@@ -556,9 +538,8 @@
 /*
  * The named colours (section 6) in the charcoal look: the pages that keep a
  * stylesheet of their own (the ledger, reading entry, the profile, reading
- * schedule, SMS settings) draw on the same panels, lines, text and company
- * colour as the tokens above. Their hero cards keep white text on the
- * company's colour.
+ * schedule, SMS settings) draw on the same panels, lines, text and brand
+ * colour as the tokens above.
  */
 :root[data-ui-background='graphite'] {
     --ui-page: rgb(var(--panel-page));
@@ -582,12 +563,12 @@
     --ui-focus: rgb(var(--brand-solid));
     --ui-shadow: var(--panel-shadow);
     --ui-pop: var(--panel-shadow);
-    /* Cards and tiles with white text: the logo's charcoal, darkened toward the corner, in both themes (never the company's colour). */
+    /* Cards and tiles with white text: the logo's charcoal, darkened toward the corner, in both themes (never the brand colour). */
     --ui-hero: linear-gradient(135deg, rgb(var(--graphite-500)), rgb(var(--graphite-700)) 55%, rgb(var(--graphite-800)));
 }
 
 /*
- * Keyboard focus: one ring, in the company's colour, for every control the
+ * Keyboard focus: one ring, in the brand colour, for every control the
  * shared panel styles draw (buttons, icon buttons, segments, toggles, chips,
  * tabs, menu buttons and switches), so the keyboard's place looks the same
  * everywhere. Fields show theirs on the frame (.gl-field:focus-within); the

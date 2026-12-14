@@ -3,7 +3,7 @@
  * tables, drawers and board, prefixed
  * `gl-` so they never meet Tailwind's own names. Every colour comes from
  * theme.css (section 8, and the brand's shades), so both themes, the dark
- * backgrounds and the company's colour follow.
+ * backgrounds and the brand colour follow.
  */
 :root {
     --gl-ink: rgb(var(--panel-ink));
@@ -17,7 +17,7 @@
     --gl-warn: rgb(var(--panel-warning));
     --gl-bad: rgb(var(--panel-danger));
     --gl-info: rgb(var(--panel-info));
-    /* The company's colour as text and lines (brand), and as a fill for a choice (btn); buttons use `--action`. */
+    /* The brand colour as text and lines (brand), and as a fill for a choice (btn); buttons use `--action`. */
     --gl-brand: var(--brand-600);
     --gl-btn: var(--brand-solid);
     --gl-head: var(--font-heading, 'Cairo'), 'IBM Plex Sans Arabic', system-ui, sans-serif;

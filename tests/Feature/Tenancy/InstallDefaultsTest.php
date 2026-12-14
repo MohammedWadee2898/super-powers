@@ -65,18 +65,15 @@ class InstallDefaultsTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_a_created_company_shows_its_own_name_and_a_neutral_mark_until_it_sets_its_identity(): void
+    public function test_a_created_company_shows_its_own_name_and_a_neutral_mark_until_it_sets_its_logo(): void
     {
         $this->makeCompany('alpha');
 
         $this->get('http://alpha.test/login')->assertOk()->assertInertia(fn ($page) => $page
             ->where('appName', 'شركة alpha')
             ->where('brand.name', 'شركة alpha')
-            ->where('brand.shortName', 'شركة alpha')
-            ->where('brand.tagline', null)
-            ->where('brand.logos.main', Brand::NEUTRAL_LOGO)
-            ->where('brand.logos.print', Brand::NEUTRAL_LOGO)
-            ->where('brand.logos.icon', Brand::NEUTRAL_LOGO));
+            ->where('brand.nameEnglish', null)
+            ->where('brand.logo', Brand::NEUTRAL_LOGO));
 
         $mobile = $this->getJson('http://alpha.test/api/mobile/v1/brand')->assertOk();
         $this->assertSame('شركة alpha', $mobile->json('company.name'));
@@ -89,7 +86,7 @@ class InstallDefaultsTest extends TestCase
 
         $this->get('http://localhost/login')->assertOk()->assertInertia(fn ($page) => $page
             ->where('appName', config('app.name'))
-            ->where('brand.name', $shipped['company']['name'])
-            ->where('brand.logos.main', $shipped['logos']['main']));
+            ->where('brand.name', $shipped['name'])
+            ->where('brand.logo', $shipped['logo']));
     }
 }

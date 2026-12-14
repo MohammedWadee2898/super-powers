@@ -6,7 +6,6 @@ import NavigationDrawer from '@/Components/Layout/NavigationDrawer';
 import AppSidebar from '@/Components/Layout/AppSidebar';
 import AppFooter from '@/Components/Layout/AppFooter';
 import { handlePaletteShortcut, pageWindowOpen } from '@/Components/Layout/shortcuts';
-import { useBrandDocument } from '@/hooks/useBrand';
 import { useResponsiveTables } from '@/hooks/useResponsiveTables';
 import { useTheme } from '@/hooks/useTheme';
 import { HOME_LINK, MAIN_LINKS, allowedNavigationGroups, navigationGroups, pageTrail, sectionLinks } from '@/lib/navigation';
@@ -70,8 +69,6 @@ export function Shell({ children }) {
         }
     }, [branchKey]);
     const { dark, changePreference } = useTheme();
-    // Keeps the document drawn in the company's identity (design attributes, colours, icon).
-    useBrandDocument();
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);

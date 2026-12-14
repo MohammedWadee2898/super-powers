@@ -80,7 +80,7 @@ function useTopBarState({ layerOpen, url }) {
  */
 export default function TopBar({ where, onOpenPalette, onOpenDrawer, drawerOpen, layerOpen, onShowShortcuts, onStartTour, subnav = null, branchChip = null }) {
     const { props, url } = usePage();
-    const { name: companyName, tagline } = useBrand();
+    const { name: companyName, nameEnglish } = useBrand();
     const user = props.auth?.user;
     const branchLabel = props.branchView ? props.branchView.current?.name ?? 'جميع الفروع' : user?.branchName;
     const currentScope = props.branchView?.current ? branchLabel : where?.scope;
@@ -93,13 +93,13 @@ export default function TopBar({ where, onOpenPalette, onOpenDrawer, drawerOpen,
         <header className={`tn-header ${scrolled ? 'is-scrolled' : ''}`} data-subnav={subnav ? true : undefined}>
                 <div className="tn-bar">
                     <div className="tn-context flex min-w-0 items-center">
-                        <Link href={HOME_LINK.href} prefetch={shouldPrefetchPage(HOME_LINK.href)} className="tn-brand" data-tour="brand" aria-label={`${companyName}، ${branchLabel ?? tagline}، الصفحة الرئيسية`}>
+                        <Link href={HOME_LINK.href} prefetch={shouldPrefetchPage(HOME_LINK.href)} className="tn-brand" data-tour="brand" aria-label={[companyName, branchLabel ?? nameEnglish, 'الصفحة الرئيسية'].filter(Boolean).join('، ')}>
                             <span className="tn-top-logo"><BrandLogo alt="" /></span>
                             <span className="tn-brand-divider" aria-hidden="true" />
                             <span className="tn-brand-text">
                                 <span className="tn-brand-name" dir="auto">{companyName}</span>
                                 <span className="tn-brand-branch" dir="auto">
-                                    <span key={pageLabel ?? ''} className={`tn-brand-swap ${pageLabel ? 'is-page' : ''}`}>{pageLabel ?? branchLabel ?? tagline}</span>
+                                    <span key={pageLabel ?? ''} className={`tn-brand-swap ${pageLabel ? 'is-page' : ''}`}>{pageLabel ?? branchLabel ?? nameEnglish}</span>
                                 </span>
                             </span>
                         </Link>

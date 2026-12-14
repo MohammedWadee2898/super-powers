@@ -21,8 +21,8 @@ class CompanyForms
 
         return [
             'paper' => 'A4', 'orientation' => 'portrait', 'margin' => 16, 'fontSize' => 15,
-            'header' => ['company' => $brand['name'], 'subtitle' => $brand['tagline'] ?? '', 'logo' => true, 'enabled' => true],
-            'watermark' => ['enabled' => true, 'text' => $brand['shortName'], 'logo' => true, 'opacity' => 0.06],
+            'header' => ['company' => $brand['name'], 'subtitle' => $brand['nameEnglish'] ?? '', 'logo' => true, 'enabled' => true],
+            'watermark' => ['enabled' => true, 'text' => $brand['name'], 'logo' => true, 'opacity' => 0.06],
             'footer' => __('This request is filled in and its details reviewed before it is approved.'),
             'pages' => [['id' => 'page_1', 'blocks' => [
                 $block('title_1', 'heading', __('New subscription request')),

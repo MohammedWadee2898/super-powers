@@ -275,7 +275,7 @@
     /* HeroUI's card shadow, barely there (scaled by the company's shadow strength). */
     --shadow-card: 0 2px 4px 0 rgb(var(--shadow-ink) / calc(0.04 * var(--shadow-strength, 1))), 0 1px 2px 0 rgb(var(--shadow-ink) / calc(0.06 * var(--shadow-strength, 1))), 0 0 1px 0 rgb(var(--shadow-ink) / calc(0.06 * var(--shadow-strength, 1)));
     --shadow-lift: 0 2px 6px rgb(var(--shadow-ink) / calc(0.06 * var(--shadow-strength, 1))), 0 24px 44px -20px rgb(var(--shadow-ink) / calc(0.32 * var(--shadow-strength, 1)));
-    /* The main action's fill (bg-brand-gradient, the floating bars, a chosen tab): charcoal, never the company's colour. */
+    /* The main action's fill (bg-brand-gradient, the floating bars, a chosen tab): charcoal, never the brand colour. */
     --shadow-glow: 0 10px 22px -14px rgb(var(--action) / 0.7);
     --brand-fill: linear-gradient(rgb(var(--action)), rgb(var(--action)));
 }

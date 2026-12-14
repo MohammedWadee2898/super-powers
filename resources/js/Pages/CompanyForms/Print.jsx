@@ -42,7 +42,7 @@ export default function Print({ document: issued }) {
             {issued.paperReference && <p className="text-sm text-gray-600">رقم الطلب الورقي: <bdi>{issued.paperReference}</bdi>، التاريخ: {formatDate(issued.paperDate)}</p>}
             {issued.notes && <p className="text-sm text-gray-600">ملاحظات داخلية: {issued.notes}</p>}
             {source && <a href={`${source.url}?download=1`} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:underline"><Icon name="document" className="h-4 w-4" />تنزيل الملف الأصلي: {source.name}</a>}
-            {(error || sourceState.error) && <p role="alert" className="text-sm text-brand-600">{error || sourceState.error}</p>}
+            {(error || sourceState.error) && <p role="alert" className="text-sm text-danger-600 dark:text-danger-400">{error || sourceState.error}</p>}
             {Object.values(overflow).some(Boolean) && <p role="alert" className="rounded-control bg-amber-50 p-3 text-sm text-amber-800">محتوى هذه النسخة يتجاوز حدود الورقة. عدّل النموذج ثم أصدر نسخة جديدة لتجنب قص البيانات.</p>}
         </section>
         {sourceState.loading ? <div role="status" className="cf-print-toolbar animate-pulse rounded-card bg-surface p-8 text-center text-gray-500">جارٍ تجهيز صفحات المستند…</div> : pages.map((page, index) => <CompanyFormPaper key={index} layout={layout} page={layout.pages[index]} pageIndex={index} sourcePage={source ? page : null} blank={issued.mode === 'blank'} values={values} onOverflow={onOverflow} />)}

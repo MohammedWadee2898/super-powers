@@ -32,7 +32,6 @@ class SharedPermissionFlagsTest extends TestCase
 
     public function test_the_super_admin_gets_every_flag_on_except_audit_only(): void
     {
-        config(['powercollect.brand_editor_enabled' => true]);
         $owner = User::factory()->superAdmin()->create();
 
         $flags = $this->flagsFor($owner);

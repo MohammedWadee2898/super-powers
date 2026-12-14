@@ -2,7 +2,7 @@
  * HeroUI v3 (docs/redesign/HEROUI-REDESIGN-GUIDE.md): the names its
  * components read, drawn from this site's own palette (theme.css), so a
  * HeroUI button, radio, switch or field looks like the rest of the site in
- * both themes and in the company's colour.
+ * both themes and in the brand colour.
  *
  * HeroUI's own theme file is not imported: it would redefine the colour
  * and corner scales every page uses (`--color-surface`, `--radius-*`).
@@ -83,9 +83,9 @@
 }
 
 :root {
-    /* The company's colour marks a choice and keyboard focus (palette C); it never fills a button. */
+    /* The brand colour marks a choice and keyboard focus (palette C); it never fills a button. */
     --accent: rgb(var(--brand-solid));
-    --accent-foreground: #fff;
+    --accent-foreground: rgb(var(--brand-ink));
     --accent-hover: color-mix(in oklab, rgb(var(--brand-solid)) 88%, #000);
     --accent-soft: rgb(var(--brand-solid) / 0.12);
     --accent-soft-foreground: rgb(var(--brand-600));

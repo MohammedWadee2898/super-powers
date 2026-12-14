@@ -1,5 +1,4 @@
 {
-    "version": 1,
     "company": {
         "name": "سوبر باورز",
         "nameEnglish": "Super Powers",
@@ -9,69 +8,11 @@
     "logos": {
         "main": "/images/platform/logo.svg",
         "light": "/images/platform/logo-light.svg",
-        "icon": "/images/platform/icon.svg",
-        "print": null
+        "icon": "/images/platform/icon.svg"
     },
     "colors": {
         "primary": "#14213D",
-        "secondary": null,
         "accent": "#F5A524",
-        "background": null,
-        "surface": null,
-        "print": "#14213D",
-        "success": null,
-        "warning": null,
-        "danger": null,
-        "info": null
-    },
-    "design": {
-        "preset": "ma",
-        "tableVariant": "default",
-        "motionStyle": "standard",
-        "details": "modal",
-        "footerStyle": "full",
-        "navigation": "topbar",
-        "navStyle": "solid",
-        "width": "wide",
-        "background": "graphite",
-        "neutral": "graphite",
-        "radius": "rounded",
-        "buttons": "gradient",
-        "cards": "elevated",
-        "tables": "boxed",
-        "tableHeader": "plain",
-        "density": "comfortable",
-        "tableToolbar": "card",
-        "searchStyle": "default",
-        "inputs": "outlined",
-        "inputFocus": "ring",
-        "checkboxes": "square",
-        "switches": "pill",
-        "badges": "soft",
-        "pageTitle": "plain",
-        "textSize": "normal",
-        "bodyFont": "zain",
-        "headingFont": "zain",
-        "motion": "full",
-        "buttonHover": "brighten",
-        "buttonPress": "sink",
-        "buttonSize": "regular",
-        "cardHover": "none",
-        "rowHover": "tint",
-        "focusRing": "brand",
-        "navHighlight": "pill"
-    },
-    "tokens": {
-        "radiusScale": null,
-        "fontScale": null,
-        "contentWidth": null,
-        "buttonRadius": null,
-        "buttonHeight": null,
-        "buttonPaddingX": null,
-        "buttonFontWeight": null,
-        "hoverLift": null,
-        "shadowStrength": null,
-        "transitionMs": null
-    },
-    "customCss": null
+        "print": "#14213D"
+    }
 }

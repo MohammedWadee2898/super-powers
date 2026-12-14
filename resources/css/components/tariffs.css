@@ -114,7 +114,7 @@
 
 .gl-pt-pick-item[data-selected] .gl-pt-pick-ico {
     background: var(--ma-brand);
-    color: #fff;
+    color: rgb(var(--brand-ink));
 }
 
 .gl-pt-pick-ico svg {
