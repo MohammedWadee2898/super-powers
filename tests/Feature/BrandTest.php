@@ -79,4 +79,20 @@ class BrandTest extends TestCase
         $this->assertSame(['brand/main-1.png'], Storage::disk('public')->files('brand'));
         $this->assertSame('شركة قديمة', app(Brand::class)->profile()['name']);
     }
+
+    public function test_the_trim_migration_drops_a_hand_edited_logo_path_instead_of_failing(): void
+    {
+        Storage::disk('public')->put('brand/stray.png', 'stray');
+        $migration = require database_path('migrations/tenant/2026_12_16_000001_trim_brand_identity.php');
+
+        foreach (['../../.env', 'brand/../../.env', '/images/../../.env', 'https://evil.test/logo.png'] as $path) {
+            Storage::disk('local')->put('brand/brand.json', json_encode(['company' => ['name' => 'شركة'], 'logos' => ['main' => $path]]));
+
+            $migration->up();
+
+            $this->assertNull(json_decode(Storage::disk('local')->get('brand/brand.json'), true)['logo'], $path);
+        }
+
+        $this->assertSame([], Storage::disk('public')->files('brand'));
+    }
 }
