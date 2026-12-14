@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInOneTenant;
 use App\Enums\AccountingType;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TariffCategory;
@@ -18,6 +19,8 @@ use RuntimeException;
 
 class ImportSubscriptions extends Command
 {
+    use RunsInOneTenant;
+
     /** The columns the file must have, in any order. */
     private const COLUMNS = ['subscription_number', 'name', 'phone_number', 'balance', 'subscription_type', 'minimum_limit', 'area'];
 

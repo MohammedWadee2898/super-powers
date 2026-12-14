@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInOneTenant;
 use App\Support\Branding\Brand;
 use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
@@ -9,6 +10,8 @@ use JsonException;
 
 class ImportBrand extends Command
 {
+    use RunsInOneTenant;
+
     protected $signature = 'brand:import
         {file : The company\'s identity file (JSON, shaped like resources/brand/default.json); logo paths in it are read relative to the file}';
 

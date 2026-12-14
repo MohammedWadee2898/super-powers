@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInEveryTenant;
 use App\Enums\UserRole;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -9,13 +10,16 @@ use Illuminate\Console\Command;
 
 class PrepareFirstRun extends Command
 {
+    use RunsInEveryTenant;
+
     protected $signature = 'powercollect:install';
 
     protected $description = 'Prepare an empty live database: the full list of permissions and the first Super Admin, with no sample data';
 
     /**
-     * Safe to run on every deployment: the permission list is brought up to
-     * date each time, and an account is only made while there is no Super Admin.
+     * Safe to run on every deployment, for every company: the permission
+     * list is brought up to date each time, and an account is only made
+     * while there is no Super Admin.
      */
     public function handle(PermissionSeeder $permissions): int
     {
