@@ -46,8 +46,9 @@ class HealthCheckTest extends TestCase
         $this->allBeating();
 
         $this->getJson('/health')->assertOk()->assertExactJson(['status' => 'ok']);
-        $this->getJson('/health?token=wrong')->assertOk()->assertExactJson(['status' => 'ok']);
-        $this->getJson('/health?token[]=health-secret')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->getJson('/health', ['X-Health-Token' => 'wrong'])->assertOk()->assertExactJson(['status' => 'ok']);
+        // Only the header: an address with the token would be written to access logs.
+        $this->getJson('/health?token=health-secret')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->getJson('/health', ['X-Health-Token' => 'health-secret'])
             ->assertOk()
             ->assertJsonPath('checks.database.status', 'ok')
@@ -62,7 +63,7 @@ class HealthCheckTest extends TestCase
         $this->travel(11)->minutes();
         Heartbeat::record('backup:run', true);
 
-        $this->getJson('/health?token=health-secret')->assertStatus(503)
+        $this->getJson('/health', ['X-Health-Token' => 'health-secret'])->assertStatus(503)
             ->assertJsonPath('status', 'fail')
             ->assertJsonPath('checks.scheduler.status', 'fail');
     }
@@ -71,12 +72,12 @@ class HealthCheckTest extends TestCase
     {
         $this->allBeating();
         Heartbeat::record('backup:run', false);
-        $this->getJson('/health?token=health-secret')->assertStatus(503)->assertJsonPath('checks.backup.status', 'fail');
+        $this->getJson('/health', ['X-Health-Token' => 'health-secret'])->assertStatus(503)->assertJsonPath('checks.backup.status', 'fail');
 
         Heartbeat::record('backup:run', true);
         $this->travel(27)->hours();
         Heartbeat::record('scheduler', true);
-        $this->getJson('/health?token=health-secret')->assertStatus(503)->assertJsonPath('checks.backup.status', 'fail');
+        $this->getJson('/health', ['X-Health-Token' => 'health-secret'])->assertStatus(503)->assertJsonPath('checks.backup.status', 'fail');
     }
 
     public function test_a_queue_piling_up_fails_and_failed_jobs_warn(): void
@@ -87,11 +88,17 @@ class HealthCheckTest extends TestCase
         foreach (range(1, 3) as $index) {
             $central->table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
         }
+        // A job delayed on purpose is not waiting for a worker.
+        $central->table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->addHour()->getTimestamp(), 'created_at' => now()->getTimestamp()]);
         $central->table('failed_jobs')->insert(['uuid' => 'a-failed-job', 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()]);
 
-        $this->getJson('/health?token=health-secret')->assertStatus(503)
+        $this->getJson('/health', ['X-Health-Token' => 'health-secret'])->assertStatus(503)
             ->assertJsonPath('checks.queue.status', 'fail')
             ->assertJsonPath('checks.failed_jobs.status', 'warn');
+
+        // Three due and one delayed: within a limit of three.
+        config(['powercollect.health.queue_backlog' => 3]);
+        $this->getJson('/health', ['X-Health-Token' => 'health-secret'])->assertJsonPath('checks.queue.status', 'ok');
     }
 
     public function test_the_owner_sees_what_needs_attention_in_the_panel_and_other_roles_do_not(): void

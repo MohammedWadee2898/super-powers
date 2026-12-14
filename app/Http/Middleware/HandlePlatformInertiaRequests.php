@@ -9,6 +9,7 @@ use App\Models\SignupRequest;
 use App\Support\Operations\HealthCheck;
 use App\Support\Platform\PlatformIdentity;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 /**
@@ -38,8 +39,9 @@ class HandlePlatformInertiaRequests extends Middleware
                 'can' => $admin->role->abilities(),
             ] : null,
             // What needs the owner's attention in the platform's running (a stopped scheduler, a failed backup, failed jobs).
+            // Checked at most once a minute, not on every page the owner opens.
             'systemAlerts' => fn (): array => $admin instanceof PlatformAdmin && $admin->role === PlatformRole::Owner
-                ? collect(app(HealthCheck::class)->run())->reject(fn (array $check): bool => $check['status'] === 'ok')->map(fn (array $check): array => ['tone' => $check['status'] === 'fail' ? 'danger' : 'warn', 'message' => $check['message']])->values()->all()
+                ? Cache::remember('platform:system-alerts', 60, fn (): array => collect(app(HealthCheck::class)->run())->reject(fn (array $check): bool => $check['status'] === 'ok')->map(fn (array $check): array => ['tone' => $check['status'] === 'fail' ? 'danger' : 'warn', 'message' => $check['message']])->values()->all())
                 : [],
             // The landing requests waiting for an answer, shown beside the inbox's link.
             'newRequests' => fn (): int => $admin instanceof PlatformAdmin && $admin->may('requests') ? SignupRequest::query()->where('status', SignupRequestStatus::New)->count() : 0,

@@ -4,9 +4,12 @@ namespace Tests\Feature\Tenancy;
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -134,6 +137,64 @@ class RestoreCompanyBackupTest extends TestCase
             ->assertSuccessful();
 
         $this->alpha->run(fn () => $this->assertTrue(User::query()->where('username', 'before-backup')->exists()));
+    }
+
+    public function test_while_restoring_the_company_is_closed_for_maintenance_and_its_jobs_and_schedule_wait(): void
+    {
+        $this->alpha->forceFill(['restoring' => true])->save();
+
+        $this->get('http://alpha.test/login')->assertStatus(503)->assertHeader('Retry-After', '120');
+        $this->getJson('http://alpha.test/api/v2/brand', ['X-App-Build' => '100', 'X-App-Platform' => 'android'])
+            ->assertStatus(503)->assertJsonPath('code', 'tenant_maintenance');
+        $this->get('http://beta.test/login')->assertOk();
+
+        tenancy()->end();
+        $this->artisan('tenants:prune')->expectsOutputToContain('alpha: being restored, passed by')->assertSuccessful();
+
+        $job = \Mockery::mock(Job::class);
+        $job->shouldReceive('payload')->andReturn(['tenant_id' => 'alpha']);
+        $job->shouldReceive('release')->once()->with(120);
+        $job->shouldReceive('delete')->once();
+        $this->alpha->run(fn () => Event::dispatch(new JobProcessing('database', $job)));
+    }
+
+    public function test_the_safety_backup_is_labelled_never_taken_as_the_latest_and_the_company_reopens(): void
+    {
+        $this->backUpThenChange();
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])->assertSuccessful();
+        $this->assertFalse($this->alpha->fresh()->isRestoring());
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--list' => true])
+            ->expectsOutputToContain('safety (before restoring 20261007-023000)')
+            ->assertSuccessful();
+        $this->travel(1)->minutes();
+        $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])
+            ->expectsOutputToContain('back as it was at 20261007-023000')
+            ->assertSuccessful();
+    }
+
+    public function test_a_failed_restore_names_the_safety_backup_that_undoes_it_and_reopens_the_company(): void
+    {
+        $this->backUpThenChange();
+        $this->alpha->run(fn () => Storage::disk('local')->put('backups/powercollect-20261008-090000-database.sqlite.gz', gzencode('not a database')));
+        tenancy()->end();
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--stamp' => '20261008-090000', '--only' => 'database', '--force' => true])
+            ->expectsOutputToContain('--stamp=20261008-100000 --without-safety-backup')
+            ->assertFailed();
+
+        $this->assertFalse($this->alpha->fresh()->isRestoring());
+        $this->alpha->run(fn () => $this->assertTrue(User::query()->where('username', 'after-backup')->exists()));
+    }
+
+    public function test_without_a_safety_backup_the_question_says_there_is_no_way_back(): void
+    {
+        $this->backUpThenChange();
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--without-safety-backup' => true])
+            ->expectsConfirmation('Replace the database and files of alpha (شركة alpha) with the backup 20261007-023000? No safety backup will be taken: what is there now cannot be brought back.', 'no')
+            ->assertFailed();
     }
 
     public function test_nothing_changes_without_confirmation_or_a_backup_that_exists(): void

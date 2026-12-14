@@ -24,7 +24,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 4. **Environment variables:**
    - app: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<central>`;
    - tenancy: `TENANCY_CENTRAL_DOMAINS=<central>`, `TENANCY_SUBDOMAIN_BASE=<central>`, `TENANCY_DATABASE_PREFIX=tenant_`;
-   - queue, cache and sessions: `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database`, `SESSION_DRIVER=database`, `SESSION_DOMAIN` empty, `SESSION_SECURE_COOKIE=true`;
+   - queue, cache and sessions: `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database` (or `redis`: it must support atomic locks, which `onOneServer` uses across servers; `file` and `array` do not work there), `SESSION_DRIVER=database`, `SESSION_DOMAIN` empty, `SESSION_SECURE_COOKIE=true`;
    - landing and mail: `LANDING_WHATSAPP_NUMBER`, `MAIL_*`;
    - backups and health: `BACKUP_DISK`, `BACKUP_KEEP_DAYS=14`, `HEALTH_TOKEN`;
    - `LOG_LEVEL=warning`.
@@ -52,7 +52,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 
 ## Monitoring
 
-- `/health`, on any host, answers 200 or 503. With `X-Health-Token`, it also lists the checks:
+- `/health`, on any host, answers 200 or 503. With the `X-Health-Token` header (header only, never the query string), it also lists the checks:
   - the central DB;
   - queue size against `HEALTH_QUEUE_BACKLOG`;
   - failed jobs in the last 24 hours;
@@ -64,11 +64,14 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 ## Backups and restore
 
 - `backup:run`, daily at 02:30, backs up each active company (database, private and public files) and the central DB, then sends them to `BACKUP_DISK` and prunes by `BACKUP_KEEP_DAYS`. A suspended company is skipped (its data does not change), and its last backups are kept, not pruned. **(verify)** `mysqldump` must exist in the runtime image.
-- `backup:restore <code> [--list] [--stamp=] [--only=database|files] [--force]`:
+- `backup:restore <code> [--list] [--stamp=] [--only=database|files] [--force] [--without-safety-backup]`:
   - restores one company from the local or off-server copy;
-  - takes a safety backup first;
+  - closes the company for maintenance while it works (web and API answer 503, its jobs are released for later, the scheduler skips it), and reopens it on success or failure;
+  - takes a safety backup first, labelled `safety` in `--list` and never picked as the latest; on failure it prints the exact command to put it back;
+  - verifies the dump before dropping anything: it must be complete and free of GTID or binary-log statements (dumps use `--set-gtid-purged=OFF` with MySQL's mysqldump);
   - migrates the restored DB;
   - leaves other companies untouched.
+- `BACKUP_DISK` must be private: a public disk is refused.
 - Restore the central DB by hand: `gunzip -c … | mysql …`.
 
 ## VPS / Forge differences
@@ -77,4 +80,4 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 - Cron runs `schedule:run`. Supervisor or a Forge daemon runs `queue:work`, with `queue:restart` on deploy.
 - nginx: `server_name <central> *.<central>`, with a wildcard certificate through a DNS challenge.
 - The MySQL user needs `CREATE`. Install `mysql-client` for backups.
-- Behind a load balancer or CDN, set `TRUSTED_PROXIES` (`config/trustedproxy.php`).
+- Behind a load balancer or CDN, set `TRUSTED_PROXIES` (`config/trustedproxy.php`). Use `*` only when the origin is reachable through the proxy alone; otherwise anyone can spoof `X-Forwarded-For` past the sign-in limits.

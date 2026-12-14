@@ -9,7 +9,8 @@ use Illuminate\Http\Request;
 /**
  * /health, for an uptime monitor: 200 while the platform works, 503 when
  * something stopped. The checks and their figures are given only to a
- * caller with the health token (config powercollect.health.token).
+ * caller sending the health token (config powercollect.health.token) in
+ * the X-Health-Token header.
  */
 class HealthController extends Controller
 {
@@ -18,8 +19,8 @@ class HealthController extends Controller
         $checks = $health->run();
         $healthy = HealthCheck::healthy($checks);
         $token = (string) config('powercollect.health.token');
-        $given = $request->header('X-Health-Token') ?? $request->query('token');
-        $given = is_string($given) ? $given : '';
+        // A header, not the address: an address ends up in access logs.
+        $given = (string) $request->header('X-Health-Token');
 
         return response()->json(
             ['status' => $healthy ? 'ok' : 'fail', ...($token !== '' && hash_equals($token, $given) ? ['checks' => $checks] : [])],

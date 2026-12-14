@@ -18,18 +18,23 @@ on:
       - 'mobile-v*'
   workflow_dispatch:
 
+# Read-only by default: only the publish job may write (the release and its tag).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: mobile-release
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     name: Signed Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      tag: ${{ steps.version.outputs.tag }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -47,6 +52,8 @@ jobs:
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           version=$(node -p "require('./src/config/build.json').version")
           build=$(node -p "require('./src/config/build.json').build")
@@ -58,6 +65,10 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::build.json's version must be like 2.0.0."; exit 1; fi
           if [ "$build" -lt 10 ]; then echo "::error::build.json's build (the versionCode) must be 10 or more."; exit 1; fi
           if [ "$package" != "com.abuzayed.powercollect" ]; then echo "::error::The package id must stay com.abuzayed.powercollect."; exit 1; fi
+          # Run by hand, the version must be a new one: its tag is made on this commit, never moved.
+          if [ "$REF_TYPE" != "tag" ] && gh api "repos/$REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "::error::$tag already exists. Raise version and build in build.json first."; exit 1
+          fi
           {
             echo "version=$version"
             echo "build=$build"
@@ -97,7 +108,9 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           npx expo prebuild --platform android --clean --no-install
 
-      # Android Studio's injected signing settings override the generated project's debug signing.
+      # Android Studio's injected signing settings override the generated project's debug signing. They go
+      # in a Gradle properties file only this user reads (not the command line), and it and the key are
+      # removed however the build ends. Only this step sees the secrets.
       - name: Build the signed release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -105,15 +118,22 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          umask 077
           keystore="$RUNNER_TEMP/release.keystore"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-home"
+          mkdir -p "$GRADLE_USER_HOME"
+          properties="$GRADLE_USER_HOME/gradle.properties"
+          trap 'rm -f "$keystore" "$properties"' EXIT
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          escape() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+          {
+            echo "android.injected.signing.store.file=$(escape "$keystore")"
+            echo "android.injected.signing.store.password=$(escape "$ANDROID_KEYSTORE_PASSWORD")"
+            echo "android.injected.signing.key.alias=$(escape "$ANDROID_KEY_ALIAS")"
+            echo "android.injected.signing.key.password=$(escape "$ANDROID_KEY_PASSWORD")"
+          } > "$properties"
           cd android
-          ./gradlew assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$keystore" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-          rm -f "$keystore"
+          ./gradlew assembleRelease --no-daemon
 
       # Not the debug key, the owner's certificate when its fingerprint is given, and the package and versionCode of build.json.
       - name: Verify the APK
@@ -132,18 +152,39 @@ jobs:
           "$tools/aapt2" dump badging "$apk" | head -1 | tee "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='com.abuzayed.powercollect' versionCode='$BUILD'" "$RUNNER_TEMP/badging.txt" || { echo "::error::The APK's package or versionCode is not build.json's."; exit 1; }
 
+      - name: Keep the APK for the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that may write: it makes the tag (when run by hand) and the release.
+  publish:
+    name: Publish the GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      EXPO_PUBLIC_PLATFORM_API_URL: ${{ vars.EXPO_PUBLIC_PLATFORM_API_URL || 'https://superpowers.laravel.cloud/api/v2' }}
+    steps:
       # The asset keeps the name the site's download button expects (MobileAppDownloadController::ASSET).
-      - name: Publish the GitHub Release
+      - name: Publish the APK and its release.json
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-          BUILD: ${{ steps.version.outputs.build }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
           REPOSITORY: ${{ github.repository }}
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release/powercollect.apk"
           cd "$RUNNER_TEMP/release"
+          gh run download "$GITHUB_RUN_ID" --repo "$REPOSITORY" --name apk --dir .
+          mv app-release.apk powercollect.apk
           sha=$(sha256sum powercollect.apk | cut -d' ' -f1)
           size=$(stat -c %s powercollect.apk)
           server="${EXPO_PUBLIC_PLATFORM_API_URL%/api/v2}"

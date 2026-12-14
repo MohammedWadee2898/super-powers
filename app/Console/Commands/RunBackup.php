@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Console\Concerns\RunsInEveryTenant;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -80,6 +81,10 @@ class RunBackup extends Command
             $disk = $this->option('no-upload') ? null : config('powercollect.backup.disk');
 
             if ($disk !== null && $disk !== '') {
+                if ($disk === 'public' || config("filesystems.disks.{$disk}.visibility") === 'public') {
+                    throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups. Set BACKUP_DISK to a private disk.");
+                }
+
                 $this->store($made, $disk);
                 $this->components->twoColumnDetail('Sent to', $disk);
             }
@@ -147,22 +152,23 @@ class RunBackup extends Command
     }
 
     /**
-     * A mysqldump of the database, gzipped. The password goes to the tool
-     * in its environment, so it is never in the process list.
+     * A mysqldump of the database, gzipped (its connection details in an
+     * option file: runMysqlTool). MySQL's own mysqldump is told to leave
+     * out the GTID and binary log statements, which only a privileged user
+     * may run back (a managed MySQL keeps GTIDs on); MariaDB's writes none.
      *
      * @param  array<string, mixed>  $settings
      */
     private function dumpMysql(array $settings, string $directory, string $stamp): string
     {
         $dump = "{$directory}/powercollect-{$stamp}-database.sql";
-        $result = Process::timeout(3600)->env(['MYSQL_PWD' => (string) $settings['password']])->run([
-            'mysqldump',
-            ...self::mysqlServer($settings),
+        $result = self::runMysqlTool('mysqldump', $settings, [
             '--single-transaction',
             '--quick',
             '--routines',
             '--triggers',
             '--no-tablespaces',
+            ...(self::isMariaDbTool('mysqldump') ? [] : ['--set-gtid-purged=OFF']),
             '--default-character-set=utf8mb4',
             '--result-file='.$dump,
             $settings['database'],
@@ -178,34 +184,44 @@ class RunBackup extends Command
     }
 
     /**
-     * Archive a disk (all but its backups), keeping private and public
-     * restore paths separate. A disk on this server is archived where it
-     * is; any other (a bucket) is first copied into the working folder.
+     * Archive a disk (all but its backups folder), keeping private and
+     * public restore paths separate. A disk on this server is archived
+     * where it is; any other (a bucket) is first copied, file by file as a
+     * stream, into the working folder. An archive that comes out empty
+     * while the disk has files is refused.
      */
     private function backUpFiles(string $directory, string $stamp, string $sourceDisk = 'local'): string
     {
         $source = Storage::disk($sourceDisk);
         $suffix = $sourceDisk === 'local' ? 'files' : 'public-files';
         $tar = "{$directory}/powercollect-{$stamp}-{$suffix}.tar";
-        $archive = new PharData($tar);
+        $files = array_values(array_filter($source->allFiles(), fn (string $path): bool => ! str_starts_with($path, self::DIRECTORY.'/')));
 
         if ($source->getAdapter() instanceof LocalFilesystemAdapter) {
-            if (! $source->exists('/')) {
-                $source->makeDirectory('/');
-            }
-            $archive->buildFromDirectory(rtrim($source->path(''), '/'), '#^(?!.*/'.self::DIRECTORY.'(/|$)).*$#');
+            $root = rtrim($source->path(''), '/');
         } else {
-            // Buffered, the archive is written once at the end rather than again after every file.
-            $archive->startBuffering();
-            foreach ($source->allFiles() as $path) {
-                if (! str_starts_with($path, self::DIRECTORY.'/')) {
-                    $archive->addFromString($path, (string) $source->get($path));
-                }
+            $root = "{$directory}/{$suffix}";
+            foreach ($files as $path) {
+                File::ensureDirectoryExists(dirname("{$root}/{$path}"));
+                $input = $source->readStream($path);
+                $output = fopen("{$root}/{$path}", 'w');
+                stream_copy_to_stream($input, $output);
+                fclose($input);
+                fclose($output);
             }
-            $archive->stopBuffering();
+        }
+
+        $archive = new PharData($tar);
+        if (File::isDirectory($root)) {
+            // Only the disk's own backups folder is left out, matched from the disk's root.
+            $archive->buildFromDirectory($root, '#^(?!'.preg_quote($root.'/'.self::DIRECTORY, '#').'(/|$))#');
         }
 
         if (count($archive) === 0) {
+            if ($files !== []) {
+                throw new RuntimeException("The {$sourceDisk} disk has files but its archive came out empty.");
+            }
+
             // An empty disk still gets an archive, so that "no files" is a fact the backup records.
             $archive->addEmptyDir('empty');
         }
@@ -239,24 +255,50 @@ class RunBackup extends Command
     }
 
     /**
-     * The server and user options of the mysql tools (mysqldump, mysql) for
-     * a connection; its password goes in their environment (MYSQL_PWD),
-     * never on the command line.
+     * Run a mysql tool (mysqldump, mysql) on a connection. Its server, user
+     * and password go in an option file only this user can read
+     * (--defaults-extra-file), removed afterwards: never on the command line
+     * or in the environment.
      *
      * @param  array<string, mixed>  $settings
-     * @return list<string>
+     * @param  list<string>  $arguments
+     * @param  resource|null  $input
      */
-    public static function mysqlServer(array $settings): array
+    public static function runMysqlTool(string $tool, array $settings, array $arguments, $input = null): ProcessResult
     {
+        $quote = fn (mixed $value): string => '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $value).'"';
         $socket = $settings['unix_socket'] ?? null;
+        $options = tempnam(sys_get_temp_dir(), 'powercollect-mysql-');
+        chmod($options, 0600);
 
-        return [
-            ...(filled($socket) ? ['--socket='.$socket] : ['--host='.$settings['host'], '--port='.$settings['port']]),
-            '--user='.$settings['username'],
-        ];
+        try {
+            file_put_contents($options, implode("\n", [
+                '[client]',
+                'user='.$quote($settings['username']),
+                'password='.$quote($settings['password'] ?? ''),
+                ...(filled($socket) ? ['socket='.$quote($socket)] : ['host='.$quote($settings['host']), 'port='.(int) $settings['port']]),
+            ])."\n");
+
+            $process = Process::timeout(3600);
+
+            return ($input === null ? $process : $process->input($input))->run([$tool, '--defaults-extra-file='.$options, ...$arguments]);
+        } finally {
+            File::delete($options);
+        }
     }
 
-    /** Open the file again: an archive lists its entries, a dump reaches its end marker or a SQLite snapshot passes its integrity check. */
+    /** Whether a mysql tool is MariaDB's, which lacks MySQL's GTID options. */
+    private static function isMariaDbTool(string $tool): bool
+    {
+        return str_contains(Process::run([$tool, '--version'])->output(), 'MariaDB');
+    }
+
+    /**
+     * Open the file again: an archive lists its entries, a SQLite snapshot
+     * passes its integrity check, and a dump reaches its end marker without
+     * a statement only a privileged user may run (GTIDs, the binary log),
+     * so restoring it cannot stop half way for want of a privilege.
+     */
     public static function verify(string $file): void
     {
         if (str_ends_with($file, '-files.tar.gz')) {
@@ -267,37 +309,40 @@ class RunBackup extends Command
             return;
         }
 
-        $plain = tempnam(sys_get_temp_dir(), 'backup-check-');
+        if (str_contains($file, '.sqlite')) {
+            $plain = tempnam(sys_get_temp_dir(), 'backup-check-');
+
+            try {
+                copy('compress.zlib://'.$file, $plain);
+                $verdict = (new \PDO('sqlite:'.$plain))->query('PRAGMA integrity_check')->fetchColumn();
+            } finally {
+                File::delete($plain);
+            }
+
+            if ($verdict !== 'ok') {
+                throw new RuntimeException(basename($file)." failed its integrity check: {$verdict}");
+            }
+
+            return;
+        }
+
+        $dump = gzopen($file, 'rb');
+        $tail = '';
 
         try {
-            $input = gzopen($file, 'rb');
-            $output = fopen($plain, 'w');
-
-            while (! gzeof($input)) {
-                fwrite($output, gzread($input, 1024 * 1024));
-            }
-
-            gzclose($input);
-            fclose($output);
-
-            if (str_contains($file, '.sqlite')) {
-                $snapshot = new \PDO('sqlite:'.$plain);
-                $verdict = $snapshot->query('PRAGMA integrity_check')->fetchColumn();
-
-                if ($verdict !== 'ok') {
-                    throw new RuntimeException(basename($file)." failed its integrity check: {$verdict}");
+            while (! gzeof($dump)) {
+                $read = $tail.gzread($dump, 1024 * 1024);
+                if (preg_match('/SET @@(GLOBAL\.GTID_PURGED|SESSION\.SQL_LOG_BIN)\b/i', $read)) {
+                    throw new RuntimeException(basename($file).' sets GTIDs or the binary log, which the app\'s database user may not: it was made without --set-gtid-purged=OFF.');
                 }
-
-                return;
-            }
-
-            $tail = (string) file_get_contents($plain, false, null, max(0, filesize($plain) - 512));
-
-            if (! str_contains($tail, 'Dump completed')) {
-                throw new RuntimeException(basename($file).' is cut short: it does not end with the dump marker.');
+                $tail = substr($read, -512);
             }
         } finally {
-            File::delete($plain);
+            gzclose($dump);
+        }
+
+        if (! str_contains($tail, 'Dump completed')) {
+            throw new RuntimeException(basename($file).' is cut short: it does not end with the dump marker.');
         }
     }
 

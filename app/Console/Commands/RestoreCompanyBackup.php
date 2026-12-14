@@ -19,12 +19,21 @@ use Throwable;
 /**
  * Puts one company back as a nightly backup (`backup:run`) left it: its
  * database and its private and public files. Nothing of another company,
- * or of the platform's own database, is touched. Before anything is
- * replaced the company is backed up as it is now, so a restore can itself
- * be undone; the restored database is then migrated to the current code.
+ * or of the platform's own database, is touched. While it works the
+ * company is closed for maintenance (Tenant::isRestoring: its site and app
+ * answer 503, its jobs wait, the scheduler passes it by). Before anything
+ * is replaced the company is backed up as it is now (a "safety" backup,
+ * never taken as the latest), so a restore can itself be undone; the
+ * restored database is then migrated to the current code.
  */
 class RestoreCompanyBackup extends Command
 {
+    /** Beside a safety backup's files: which backup was being restored when it was taken. */
+    private const SAFETY_MARKER = '/^powercollect-(\d{8}-\d{6})-safety\.json$/';
+
+    /** The safety backup this run took, for the way back when it fails. */
+    private ?string $safetyStamp = null;
+
     protected $signature = 'backup:restore
         {company : The company\'s code}
         {--stamp= : The backup to restore, as in its file names (20261007-023000); default the latest}
@@ -64,21 +73,27 @@ class RestoreCompanyBackup extends Command
         } catch (Throwable $exception) {
             Log::error('The restore failed.', ['tenant' => $tenant->id, 'error' => $exception->getMessage()]);
             $this->components->error('The restore failed: '.$exception->getMessage());
-            $this->components->warn('If it stopped after the safety backup, that backup (the newest in --list) puts the company back as it was.');
+            $this->safetyStamp === null
+                ? $this->components->warn('No safety backup was taken in this run.')
+                : $this->components->warn("To put the company back as it was before: php artisan backup:restore {$tenant->id} --stamp={$this->safetyStamp} --without-safety-backup --force");
 
             return self::FAILURE;
         } finally {
             File::deleteDirectory($staging);
+            if ($tenant->isRestoring()) {
+                $tenant->forceFill(['restoring' => null])->save();
+            }
         }
     }
 
     private function restore(Tenant $tenant, ?string $only, string $staging): int
     {
-        $backups = $this->backups();
+        [$backups, $safety] = $this->backups();
 
         if ($this->option('list')) {
-            $this->table(['Backup', 'Parts', 'Where'], collect($backups)->sortKeysDesc()->map(fn (array $parts, string $stamp): array => [
+            $this->table(['Backup', 'Kind', 'Parts', 'Where'], collect($backups)->sortKeysDesc()->map(fn (array $parts, string $stamp): array => [
                 $stamp,
+                isset($safety[$stamp]) ? "safety (before restoring {$safety[$stamp]})" : 'nightly',
                 implode(', ', array_keys($parts)),
                 implode(', ', array_unique(array_column($parts, 'disk'))),
             ])->values()->all());
@@ -93,7 +108,8 @@ class RestoreCompanyBackup extends Command
         };
         $complete = array_filter($backups, fn (array $parts): bool => array_diff($needed, array_keys($parts)) === []);
         krsort($complete);
-        $stamp = $this->option('stamp') ?? array_key_first($complete);
+        // The latest is the latest nightly one: a safety backup is taken only by its stamp.
+        $stamp = $this->option('stamp') ?? array_key_first(array_diff_key($complete, $safety));
 
         if ($stamp === null || ! isset($complete[$stamp])) {
             $this->components->error("The company {$tenant->id} has no backup".($stamp === null ? '' : " {$stamp}").' with its '.implode(', ', $needed).'.');
@@ -102,11 +118,16 @@ class RestoreCompanyBackup extends Command
         }
 
         $what = $only ?? 'database and files';
-        if (! $this->option('force') && ! $this->confirm("Replace the {$what} of {$tenant->id} ({$tenant->name}) with the backup {$stamp}?")) {
+        $question = "Replace the {$what} of {$tenant->id} ({$tenant->name}) with the backup {$stamp}?"
+            .($this->option('without-safety-backup') ? ' No safety backup will be taken: what is there now cannot be brought back.' : '');
+        if (! $this->option('force') && ! $this->confirm($question)) {
             $this->components->warn('Nothing was changed.');
 
             return self::FAILURE;
         }
+
+        // Closed for maintenance until the end, whatever happens (handle() opens it again).
+        $tenant->forceFill(['restoring' => true])->save();
 
         // The chosen files are copied out first, so the safety backup's own clean-up cannot remove them.
         File::ensureDirectoryExists($staging);
@@ -118,12 +139,17 @@ class RestoreCompanyBackup extends Command
         }
 
         if (! $this->option('without-safety-backup')) {
+            $before = array_keys($backups);
             if (Artisan::call('backup:run', ['--no-upload' => true]) !== self::SUCCESS) {
                 $this->components->error('The company could not be backed up as it is now, so nothing was restored (--without-safety-backup skips it): '.trim(Artisan::output()));
 
                 return self::FAILURE;
             }
-            $this->components->twoColumnDetail('Backed up as it was', 'done');
+            $this->safetyStamp = collect(array_keys($this->backups()[0]))->diff($before)->sortDesc()->first();
+            if ($this->safetyStamp !== null) {
+                Storage::disk('local')->put(RunBackup::DIRECTORY."/powercollect-{$this->safetyStamp}-safety.json", json_encode(['before_restoring' => $stamp]));
+            }
+            $this->components->twoColumnDetail('Backed up as it was', $this->safetyStamp ?? 'done');
         }
 
         if (isset($staged['database'])) {
@@ -154,13 +180,15 @@ class RestoreCompanyBackup extends Command
 
     /**
      * The company's backups, by stamp and part: each part from this
-     * server's disk when it is there, else from the off-server one.
+     * server's disk when it is there, else from the off-server one; and the
+     * safety backups among them, with the backup each was taken before.
      *
-     * @return array<string, array<string, array{disk: string, path: string}>>
+     * @return array{0: array<string, array<string, array{disk: string, path: string}>>, 1: array<string, string>}
      */
     private function backups(): array
     {
         $backups = [];
+        $safety = [];
         $offServer = config('powercollect.backup.disk');
 
         foreach (array_filter([$offServer, 'local']) as $disk) {
@@ -178,10 +206,13 @@ class RestoreCompanyBackup extends Command
                         $backups[$match[1]][$part] = ['disk' => $disk, 'path' => $path];
                     }
                 }
+                if (preg_match(self::SAFETY_MARKER, basename($path), $match)) {
+                    $safety[$match[1]] = (string) (json_decode((string) Storage::disk($disk)->get($path), true)['before_restoring'] ?? '?');
+                }
             }
         }
 
-        return $backups;
+        return [$backups, $safety];
     }
 
     private function copyOut(string $disk, string $path, string $target): void
@@ -228,18 +259,23 @@ class RestoreCompanyBackup extends Command
 
         RunBackup::verify($backup);
         $copy = $path.'.restoring';
-        copy('compress.zlib://'.$backup, $copy);
 
-        DB::purge(DB::getDefaultConnection());
-        // A write-ahead log left beside the old database would be replayed onto the restored one.
-        File::delete(["{$path}-wal", "{$path}-shm"]);
-        File::move($copy, $path);
+        try {
+            copy('compress.zlib://'.$backup, $copy);
+            DB::purge(DB::getDefaultConnection());
+            // A write-ahead log left beside the old database would be replayed onto the restored one.
+            File::delete(["{$path}-wal", "{$path}-shm"]);
+            File::move($copy, $path);
+        } finally {
+            File::delete($copy);
+        }
     }
 
     /**
-     * Every table is dropped first (so one added since the backup does not
-     * stay), then the dump is fed to the mysql client; its password goes in
-     * its environment, never on the command line.
+     * Once the dump is known to be whole and free of statements the app's
+     * user may not run (RunBackup::verify), and the mysql client to answer,
+     * every table is dropped (so one added since the backup does not stay)
+     * and the dump is fed to the client (RunBackup::runMysqlTool).
      *
      * @param  array<string, mixed>  $settings
      */
@@ -249,7 +285,6 @@ class RestoreCompanyBackup extends Command
             throw new RuntimeException('This backup does not fit the company\'s database.');
         }
 
-        // Nothing is dropped until the dump is known to be whole and the mysql client to run.
         RunBackup::verify($backup);
         Process::run(['mysql', '--version'])->throw();
 
@@ -257,9 +292,7 @@ class RestoreCompanyBackup extends Command
         $dump = fopen('compress.zlib://'.$backup, 'r');
 
         try {
-            Process::timeout(3600)->input($dump)->env(['MYSQL_PWD' => (string) $settings['password']])->run([
-                'mysql', ...RunBackup::mysqlServer($settings), '--default-character-set=utf8mb4', $settings['database'],
-            ])->throw();
+            RunBackup::runMysqlTool('mysql', $settings, ['--default-character-set=utf8mb4', $settings['database']], $dump)->throw();
         } finally {
             if (is_resource($dump)) {
                 fclose($dump);

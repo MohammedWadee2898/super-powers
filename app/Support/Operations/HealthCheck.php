@@ -62,7 +62,8 @@ class HealthCheck
         $limit = (int) config('powercollect.health.queue_backlog');
 
         try {
-            $waiting = Queue::connection()->size();
+            // Jobs due now: one delayed on purpose (a retry later, a held company's) is not a backlog.
+            $waiting = Queue::connection()->pendingSize();
         } catch (Throwable) {
             return ['status' => 'fail', 'message' => __('The job queue could not be read.')];
         }

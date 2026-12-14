@@ -13,10 +13,14 @@ return [
     | forwards, so HTTPS is recognised (HSTS, secure links) and each visitor
     | keeps their own sign-in and request limits instead of sharing the
     | proxy's. Laravel Cloud's proxy is trusted without this. Leave empty
-    | when nothing stands in front of the web server.
+    | when nothing stands in front of the web server. Use "*" only when the
+    | web server cannot be reached except through the proxy: otherwise
+    | anyone can send their own X-Forwarded-For and dodge the sign-in
+    | limits.
     |
     */
 
-    'proxies' => env('TRUSTED_PROXIES'),
+    // Empty (TRUSTED_PROXIES=) is unset: the framework's default stays (Laravel Cloud's proxy).
+    'proxies' => env('TRUSTED_PROXIES') ?: null,
 
 ];

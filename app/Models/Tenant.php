@@ -18,7 +18,8 @@ use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
  * through its record: `tenancy_db_name` (the database), and, for one on
  * another server, `tenancy_db_host`, `tenancy_db_port`, `tenancy_db_username`
  * and `tenancy_db_password` (encrypted with APP_KEY). What is not set is
- * taken from the central connection. `install_defaults` marks the
+ * taken from the central connection. `restoring` is set while a backup is
+ * restored (isRestoring). `install_defaults` marks the
  * single-company install brought in by `tenants:adopt`: the server's own SMS
  * account (services.sms) and default identity (resources/brand/default.json)
  * are its, and no other company's.
@@ -76,6 +77,16 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function usesInstallDefaults(): bool
     {
         return $this->getAttribute('install_defaults') === true;
+    }
+
+    /**
+     * Whether the company is being restored from a backup (backup:restore):
+     * its site and app answer 503 for the while, its queued jobs wait and
+     * the scheduler passes it by.
+     */
+    public function isRestoring(): bool
+    {
+        return $this->getAttribute('restoring') === true;
     }
 
     /**
