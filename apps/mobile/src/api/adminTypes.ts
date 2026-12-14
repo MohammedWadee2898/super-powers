@@ -374,6 +374,8 @@ export interface BulkResult {
 export interface AppNotification {
   id: string;
   action: string | null;
+  /** How the server words `action` (lang/ar/actions.php); null for a key it doesn't know. */
+  label?: string | null;
   subject?: string | null;
   read_at: string | null;
   created_at: string;

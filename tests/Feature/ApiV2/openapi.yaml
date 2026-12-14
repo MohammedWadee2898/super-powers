@@ -2578,7 +2578,7 @@ paths:
       tags: [system]
       operationId: listNotifications
       summary: إشعارات المستخدم (جرس الويب) — 5ب
-      description: '`action` نفس المفتاح الذي يسمّي به الويب رسائله (`resources/js/lib/actionMessages.js`)؛ `subject` ما تخص.'
+      description: '`action` نفس المفتاح الذي يسمّي به الويب رسائله (`resources/js/lib/actionMessages.js`)، و`label` نصّه العربي منه (`lang/ar/actions.php`)، أو null لمفتاح لا يعرفه الخادم؛ `subject` ما تخص.'
       x-source:
         web: HandleInertiaRequests (activity)
       parameters:
@@ -2602,10 +2602,11 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [id, action, read_at, created_at]
+                          required: [id, action, label, read_at, created_at]
                           properties:
                             id: { type: string }
                             action: { type: [string, 'null'] }
+                            label: { type: [string, 'null'] }
                             subject: { type: [string, 'null'] }
                             read_at: { type: [string, 'null'], format: date-time }
                             created_at: { type: string, format: date-time }

@@ -52,7 +52,7 @@ export default function NotificationsScreen() {
         empty={list.query.isSuccess ? <EmptyState label={ar.notifications.empty} /> : undefined}
         footer={list.hasMore ? <SecondaryKey onPress={list.loadMore}>{ar.common.more}</SecondaryKey> : undefined}
         render={({ item }) => {
-          const text = notificationText(item.action, item.subject);
+          const text = notificationText(item);
           return (
             <ListRow
               title={text.title}
