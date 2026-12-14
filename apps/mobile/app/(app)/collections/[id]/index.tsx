@@ -8,6 +8,7 @@ import { readCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import { usePendingMoney, useSubscription } from '@/hooks/field';
 import { ar } from '@/i18n/ar';
+import { localDateTime, localDay } from '@/lib/dates';
 import { formatMoney } from '@/money/amounts';
 import { formatReading } from '@/readings/rules';
 import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, PrimaryKey, Screen, SecondaryKey, Section } from '@/ui';
@@ -32,7 +33,9 @@ export default function SubscriberScreen() {
   });
 
   const detail = live.data ?? cached.data?.value;
-  const offline = !live.data && Boolean(cached.data);
+  // The latest refresh failed: what shows is an older copy, read only.
+  const offline = live.isError;
+  const shownAt = live.data ? new Date(live.dataUpdatedAt).toISOString() : (cached.data?.savedAt ?? null);
 
   if (!detail) {
     return (
@@ -63,7 +66,7 @@ export default function SubscriberScreen() {
         )
       }
     >
-      {offline && cached.data ? <Notice tone="info" title={ar.subscriber.cachedTitle} description={ar.subscriber.cachedBody(new Date(cached.data.savedAt).toLocaleString('ar'))} /> : null}
+      {offline && shownAt ? <Notice tone="info" title={ar.subscriber.cachedTitle} description={ar.subscriber.cachedBody(ltr(localDateTime(shownAt)))} /> : null}
       {pending.map((item) => (
         <Notice
           key={item.operation_id}
@@ -87,7 +90,7 @@ export default function SubscriberScreen() {
       ) : null}
       {detail.last_payment ? (
         <Section title={ar.subscriber.lastPayment}>
-          <BodyText>{`${ltr(formatMoney(detail.last_payment.amount))} ${detail.last_payment.currency} · ${ltr(detail.last_payment.recorded_at.slice(0, 10))}`}</BodyText>
+          <BodyText>{`${ltr(formatMoney(detail.last_payment.amount))} ${detail.last_payment.currency} · ${ltr(localDay(detail.last_payment.recorded_at))}`}</BodyText>
         </Section>
       ) : null}
       <Section title={ar.subscriber.statement}>

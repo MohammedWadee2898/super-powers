@@ -3,6 +3,8 @@ import { ar } from '@/i18n/ar';
 
 import { amountCents, inShekelsCents } from './amounts';
 
+export { localDate } from '@/lib/dates';
+
 /** What the collector typed on the payment screen (payment_form.dart). */
 export interface PaymentFormState {
   method: PaymentMethod;
@@ -43,11 +45,6 @@ export function paymentInShekelsCents(form: PaymentFormState, rates: Partial<Rec
   }
   const rate = rates[form.currency];
   return rate ? inShekelsCents(form.amount, rate) : null;
-}
-
-/** The trusted "today" as YYYY-MM-DD on the phone's calendar. */
-export function localDate(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 /** What is still missing, in the order the form asks for it; null when it may be sent. */

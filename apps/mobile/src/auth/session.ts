@@ -4,12 +4,17 @@ import { appApi, endSession } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
 import type { Me } from '@/api/types';
-import { readCache, writeCache } from '@/db/cache';
+import { queryClient } from '@/api/queryClient';
+import { clearCaches, readCache, writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
+import { forgetTenant } from '@/db/tenant';
 import type { Db } from '@/db/types';
+import { clearDrafts, queuedReadingCount } from '@/readings/queue';
 import { useSessionStore } from '@/store/session';
+import { useTenantStore } from '@/store/tenant';
+import { pendingMoneyCount } from '@/sync/moneySubmitter';
 
-import { readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
+import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
 
 /**
  * The users whose readings still wait on the phone. Unconfirmed money does not
@@ -62,6 +67,7 @@ export async function signIn({ username, password, remember }: { username: strin
 
   await writeStoredSession({ token: response.token, remember, userId: response.me.user.id });
   await writeCache(db, 'me', response.me);
+  queryClient.clear();
   useSessionStore.getState().signIn(response.token, response.me);
   return response.me;
 }
@@ -81,6 +87,30 @@ export async function signOut(): Promise<void> {
   if ((queued?.count ?? 0) > 0) {
     throw new ApiError({ status: 409, code: 'forbidden', message: SIGN_OUT_BLOCKED });
   }
+  const userId = useSessionStore.getState().me?.user.id ?? null;
   await endpoints.logout(appApi()).catch(() => undefined);
+  if (userId !== null) {
+    await clearDrafts(db, userId);
+  }
   await endSession(null);
+}
+
+/**
+ * «تغيير الشركة»: refused while readings or money wait on the phone; otherwise
+ * everything of the old company goes (caches, drafts, the token, the memory
+ * cache) before the new code is asked for.
+ */
+export async function forgetCompany(): Promise<boolean> {
+  const db = await openDatabase();
+  if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0) {
+    return false;
+  }
+  await deleteStoredSession();
+  await clearCaches(db);
+  await clearDrafts(db, null);
+  await forgetTenant(db);
+  queryClient.clear();
+  useSessionStore.getState().end(null);
+  useTenantStore.getState().clearTenant();
+  return true;
 }

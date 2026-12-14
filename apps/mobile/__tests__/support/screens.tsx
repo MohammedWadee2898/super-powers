@@ -10,9 +10,12 @@ import { AppProviders } from '@/ui';
 
 export const API = 'https://ma.example.test/api/v2';
 
+export function testQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
+}
+
 /** A screen inside the providers the app's root layout gives it. */
-export function renderScreen(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
+export function renderScreen(ui: ReactElement, client: QueryClient = testQueryClient()) {
   return render(
     <QueryClientProvider client={client}>
       <AppProviders>{ui}</AppProviders>

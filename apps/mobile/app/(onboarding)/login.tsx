@@ -2,14 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ApiError } from '@/api/errors';
-import { signIn } from '@/auth/session';
-import { openDatabase } from '@/db/database';
-import { forgetTenant } from '@/db/tenant';
+import { forgetCompany, signIn } from '@/auth/session';
 import { ar } from '@/i18n/ar';
-import { queuedReadingCount } from '@/readings/queue';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
-import { pendingMoneyCount } from '@/sync/moneySubmitter';
 import { BodyText, CheckBox, CompanyBadge, Notice, PrimaryKey, QuietKey, Screen, TextInputField } from '@/ui';
 
 /** F02, sign in: POST /auth/login on the company's server. */
@@ -41,14 +37,11 @@ export default function LoginScreen() {
 
   /** «تغيير الشركة», refused while readings or money wait on the phone. */
   async function changeCompany() {
-    const db = await openDatabase();
-    if ((await queuedReadingCount(db)) > 0 || (await pendingMoneyCount(db)) > 0) {
+    if (await forgetCompany()) {
+      router.replace('/company');
+    } else {
       setError(ar.login.changeCompanyBlocked);
-      return;
     }
-    await forgetTenant(db);
-    useTenantStore.getState().clearTenant();
-    router.replace('/company');
   }
 
   return (

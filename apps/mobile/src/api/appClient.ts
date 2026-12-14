@@ -5,14 +5,16 @@ import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 
 import { createApiClient, type ApiClient } from './client';
+import { queryClient } from './queryClient';
 
 /**
  * Ends the session after a 401 for the token in use: the token leaves secure
- * storage (unlike Flutter, which kept it), the roster and caches are cleared,
- * and the reading queue and unconfirmed money stay.
+ * storage (unlike Flutter, which kept it), the roster, the caches on the phone
+ * and in memory are cleared, and the reading queue and unconfirmed money stay.
  */
 export async function endSession(message: string | null): Promise<void> {
   useSessionStore.getState().end(message);
+  queryClient.clear();
   await deleteStoredSession();
   await clearCaches(await openDatabase());
 }

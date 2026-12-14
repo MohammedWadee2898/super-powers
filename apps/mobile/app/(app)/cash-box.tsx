@@ -6,6 +6,7 @@ import { appApi } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
 import { ar } from '@/i18n/ar';
+import { localDateTime } from '@/lib/dates';
 import { formatMoney } from '@/money/amounts';
 import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, Screen, Section, StatusPill } from '@/ui';
 
@@ -32,7 +33,7 @@ export default function CashBoxScreen() {
             <ListRow
               key={payment.id}
               title={payment.subscription?.full_name ?? (payment.voucher_number ? ltr(payment.voucher_number) : `#${payment.id}`)}
-              detail={ltr(payment.occurred_at.replace('T', ' ').slice(0, 16))}
+              detail={ltr(localDateTime(payment.occurred_at))}
               trailing={
                 <View className="items-end gap-1">
                   <BodyText>{`${ltr(formatMoney(payment.amount))} ${payment.currency}`}</BodyText>
