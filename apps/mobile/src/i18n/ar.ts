@@ -227,7 +227,8 @@ export const ar = {
   },
   submissions: {
     title: 'قراءات تحتاج مراجعة',
-    noCycle: 'تعذّر معرفة دورة القراءة الحالية. افتح توزيع القراءات أو راجعها من الموقع.',
+    noCycle: 'لا توجد دورة قراءة حلّ يومها بعد.',
+    cycle: (date: string, held: number) => `دورة يوم ${date} · ${held} بانتظار المراجعة`,
     statuses: { needs_review: 'تحتاج مراجعة', accepted: 'مقبولة', rejected: 'مرفوضة', all: 'الكل' },
     detail: (reader: string, reading: string, previous: string) => `القارئ ${reader} · القراءة ${reading} · السابقة ${previous}`,
     accept: 'قبول',

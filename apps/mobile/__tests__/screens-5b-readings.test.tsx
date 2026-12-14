@@ -125,11 +125,13 @@ function submissions(canReview: boolean) {
   };
 }
 
+const currentCycle = { id: 3, week_start: '2026-12-04', week_end: '2026-12-10', reading_date: '2026-12-10', closed: false, needs_review: 1 };
+
 describe('readings to review (M06)', () => {
-  it('finds the round from the distribution and accepts after confirmation', async () => {
+  it('takes the round from the current-cycle endpoint and accepts after confirmation', async () => {
     const reviews: unknown[] = [];
-    mockServer({
-      'GET reading-distribution': () => ({ body: { branch: null, cycle: { id: 3, week_start: '2026-12-10', week_end: '2026-12-16', reading_date: '2026-12-14', closed: false }, readers: [], boxes: [] } }),
+    const server = mockServer({
+      'GET reading-cycles/current': () => ({ body: { cycle: currentCycle } }),
       'GET reading-cycles/3/submissions': () => ({ body: submissions(true) }),
       'POST reading-submissions/7/review': (body) => {
         reviews.push(body);
@@ -143,11 +145,14 @@ describe('readings to review (M06)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
 
     await waitFor(() => expect(reviews).toEqual([{ operation_id: expect.any(String), decision: 'accept', note: null }]));
+    expect(screen.getByText(/1 بانتظار المراجعة/)).toBeOnTheScreen();
+    // Never the distribution, which looks ahead and needs other rights.
+    expect(server.mock.calls.some(([url]) => String(url).includes('reading-distribution'))).toBe(false);
   });
 
-  it('shows no review keys without the review right, and says when the round is unknown', async () => {
+  it('shows no review keys without the review right', async () => {
     mockServer({
-      'GET reading-distribution': () => ({ body: { branch: null, cycle: { id: 3, week_start: '2026-12-10', week_end: '2026-12-16', reading_date: '2026-12-14', closed: false }, readers: [], boxes: [] } }),
+      'GET reading-cycles/current': () => ({ body: { cycle: currentCycle } }),
       'GET reading-cycles/3/submissions': () => ({ body: submissions(false) }),
     });
 
@@ -156,11 +161,11 @@ describe('readings to review (M06)', () => {
     expect(screen.queryByRole('button', { name: 'قبول' })).toBeNull();
   });
 
-  it('says the round is unknown when the distribution is not open to the user', async () => {
-    mockServer({ 'GET reading-distribution': () => ({ status: 403, body: { message: 'لا صلاحية.', code: 'forbidden' } }) });
+  it('says so when no round has reached its reading day', async () => {
+    mockServer({ 'GET reading-cycles/current': () => ({ body: { cycle: null } }) });
 
     await renderScreen(<ReadingSubmissionsScreen />);
 
-    expect(await screen.findByText(/تعذّر معرفة دورة القراءة الحالية/)).toBeOnTheScreen();
+    expect(await screen.findByText('لا توجد دورة قراءة حلّ يومها بعد.')).toBeOnTheScreen();
   });
 });

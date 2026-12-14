@@ -98,6 +98,7 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 Route::post('/readings', [ReadingController::class, 'store'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('readings.store');
                 Route::get('/meter-readings', [MeterReadingController::class, 'index'])->middleware('throttle:v2-read')->name('meter-readings.index');
                 Route::post('/meter-readings/approve', [MeterReadingController::class, 'approve'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('meter-readings.approve');
+                Route::get('/reading-cycles/current', [MeterReadingController::class, 'currentCycle'])->middleware('throttle:v2-read')->name('reading-cycles.current');
                 Route::get('/reading-cycles/{readingCycle}/submissions', [MeterReadingController::class, 'submissions'])->whereNumber('readingCycle')->middleware('throttle:v2-read')->name('reading-cycles.submissions');
                 Route::post('/reading-submissions/{readingSubmission}/review', [MeterReadingController::class, 'review'])->whereNumber('readingSubmission')->middleware(['throttle:v2-write', 'v2.idempotent'])->name('reading-submissions.review');
             });

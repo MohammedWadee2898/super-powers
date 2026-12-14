@@ -5,27 +5,26 @@ import { useState } from 'react';
 import { admin } from '@/api/adminEndpoints';
 import type { ReadingSubmission } from '@/api/adminTypes';
 import { appApi } from '@/api/appClient';
-import { endpoints } from '@/api/endpoints';
 import { WritePanel } from '@/components/WritePanel';
 import { useOnlineWrite } from '@/hooks/useOnlineWrite';
 import { usePaged } from '@/hooks/usePaged';
 import { ar } from '@/i18n/ar';
 import { errorText } from '@/lib/errorText';
 import { formatReading } from '@/readings/rules';
-import { ChoiceGroup, DangerKey, DataList, EmptyState, ListRow, LoadingState, ltr, Notice, PrimaryKey, Row, Screen, SecondaryKey, StatusPill, TextInputField, Tile } from '@/ui';
+import { BodyText, ChoiceGroup, DangerKey, DataList, EmptyState, ListRow, LoadingState, ltr, Notice, PrimaryKey, Row, Screen, SecondaryKey, StatusPill, TextInputField, Tile } from '@/ui';
 
 type Status = 'needs_review' | 'accepted' | 'rejected' | 'all';
 type ReviewBody = { submissionId: number; name: string; reading: string; decision: 'accept' | 'reject'; note: string | null };
 
 /**
- * M06: field readings the server held back for review, in the current round.
- * The round comes from the reading distribution (no other v2 endpoint names
- * it). Accepting or rejecting asks first; online only.
+ * M06: field readings the server held back for review, in the round whose
+ * reading day came last (GET /reading-cycles/current, open to the same users
+ * as this screen). Accepting or rejecting asks first; online only.
  */
 export default function ReadingSubmissionsScreen() {
   const [status, setStatus] = useState<Status>('needs_review');
   const [notes, setNotes] = useState<Record<number, string>>({});
-  const cycle = useQuery({ queryKey: ['reading-distribution'], queryFn: () => endpoints.distribution(appApi()), retry: false });
+  const cycle = useQuery({ queryKey: ['reading-cycle-current'], queryFn: () => admin.currentCycle(appApi()), retry: false });
   const cycleId = cycle.data?.cycle?.id ?? null;
   const list = usePaged(['submissions', cycleId, status], (page) => admin.submissions(appApi(), cycleId as number, { status, page }), { enabled: cycleId !== null });
   const write = useOnlineWrite(({ submissionId, decision, note, operation_id }: ReviewBody & { operation_id: string }) => admin.reviewSubmission(appApi(), submissionId, { operation_id, decision, note }), {
@@ -40,7 +39,9 @@ export default function ReadingSubmissionsScreen() {
 
   return (
     <Screen title={ar.submissions.title} onBack={() => router.back()}>
-      {cycle.isError || (cycle.isSuccess && cycleId === null) ? <Notice tone="info" title={ar.submissions.noCycle} /> : null}
+      {cycle.isError ? <Notice tone="bad" title={errorText(cycle.error)} actionLabel={ar.common.retry} onAction={() => void cycle.refetch()} /> : null}
+      {cycle.isSuccess && cycleId === null ? <Notice tone="info" title={ar.submissions.noCycle} /> : null}
+      {cycle.data?.cycle ? <BodyText muted small>{ar.submissions.cycle(ltr(cycle.data.cycle.reading_date), cycle.data.cycle.needs_review)}</BodyText> : null}
       <WritePanel
         write={write}
         title={write.pending?.decision === 'reject' ? ar.submissions.confirmRejectTitle : ar.submissions.confirmAcceptTitle}

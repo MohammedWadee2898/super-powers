@@ -59,6 +59,9 @@ export const admin = {
     api.request<MeterReadings>('meter-readings', { query, signal }),
   approveReadings: (api: ApiClient, body: Op & { all: boolean; week?: string; reading_ids?: number[]; confirm_unusual?: boolean; search?: string | null }) =>
     api.request<{ approved: number; held_back: number }>('meter-readings/approve', { method: 'POST', body }),
+  /** The round whose field readings are reviewed now (the latest whose reading day came). */
+  currentCycle: (api: ApiClient) =>
+    api.request<{ cycle: { id: number; week_start: string; week_end: string; reading_date: string; closed: boolean; needs_review: number } | null }>('reading-cycles/current'),
   submissions: (api: ApiClient, cycleId: number, query: { status: string; page: number }) => api.request<ReadingSubmissions>(`reading-cycles/${cycleId}/submissions`, { query }),
   reviewSubmission: (api: ApiClient, submissionId: number, body: Op & { decision: 'accept' | 'reject'; note?: string | null }) =>
     api.request<ReadingSubmission>(`reading-submissions/${submissionId}/review`, { method: 'POST', body }),
