@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V2\TenantResolveController;
 use App\Http\Controllers\CompanySignInController;
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\MobileAppDownloadController;
 use App\Http\Controllers\Platform\AuditLogController;
@@ -87,3 +88,6 @@ foreach (config('tenancy.central_domains') as $index => $domain) {
     // The app's company code, turned into the company's own address (API v2).
     Route::domain($domain)->get('/api/v2/tenants/resolve', TenantResolveController::class)->middleware('throttle:v2-resolve');
 }
+
+// The platform's health, on every address and outside any company (IdentifyTenant lets it through).
+Route::get('/health', HealthController::class)->middleware('throttle:60,1')->name('health');

@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\PlatformRole;
 use App\Enums\SignupRequestStatus;
 use App\Models\PlatformAdmin;
 use App\Models\SignupRequest;
+use App\Support\Operations\HealthCheck;
 use App\Support\Platform\PlatformIdentity;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -36,6 +38,10 @@ class HandlePlatformInertiaRequests extends Middleware
                 'can' => $admin->role->abilities(),
             ] : null,
             // The landing requests waiting for an answer, shown beside the inbox's link.
+            // What needs the owner's attention in the platform's running (a stopped scheduler, a failed backup, failed jobs).
+            'systemAlerts' => fn (): array => $admin instanceof PlatformAdmin && $admin->role === PlatformRole::Owner
+                ? collect(app(HealthCheck::class)->run())->reject(fn (array $check): bool => $check['status'] === 'ok')->map(fn (array $check): array => ['tone' => $check['status'] === 'fail' ? 'danger' : 'warn', 'message' => $check['message']])->values()->all()
+                : [],
             'newRequests' => fn (): int => $admin instanceof PlatformAdmin && $admin->may('requests') ? SignupRequest::query()->where('status', SignupRequestStatus::New)->count() : 0,
         ];
     }

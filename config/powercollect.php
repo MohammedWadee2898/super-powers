@@ -212,4 +212,22 @@ return [
         'keep_days' => (int) env('BACKUP_KEEP_DAYS', 14),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Health Check
+    |--------------------------------------------------------------------------
+    |
+    | /health answers 200 while the platform works and 503 when something
+    | stopped (App\Support\Operations\HealthCheck). Its checks, with their
+    | figures, are shown only to a caller that sends `token` (the
+    | X-Health-Token header or ?token=); others get the verdict alone.
+    | `queue_backlog` is how many waiting jobs mean the worker has stopped.
+    |
+    */
+
+    'health' => [
+        'token' => env('HEALTH_TOKEN'),
+        'queue_backlog' => (int) env('HEALTH_QUEUE_BACKLOG', 100),
+    ],
+
 ];

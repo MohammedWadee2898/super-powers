@@ -122,6 +122,12 @@
     padding: 24px 16px 32px;
 }
 
+.sp-panel-alerts {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
 .sp-panel-head {
     display: flex;
     flex-wrap: wrap;

@@ -26,9 +26,12 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\QueueBusy;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -96,6 +99,16 @@ class AppServiceProvider extends ServiceProvider
             if (tenancy()->initialized) {
                 OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
             }
+        });
+        // A background job that failed for good is one line in the log (its company comes from the log context);
+        // the health check counts them for the platform panel. The exception itself is reported by the worker.
+        Queue::failing(function (JobFailed $event): void {
+            Log::error('A queued job failed.', [
+                'job' => $event->job->resolveName(),
+                'connection' => $event->connectionName,
+                'queue' => $event->job->getQueue(),
+                'exception' => $event->exception::class,
+            ]);
         });
         // Report figures stay cached until what they count changes (ReportCache).
         SubscriptionTransaction::updated(fn () => ReportCache::touch(ReportCache::HISTORY));

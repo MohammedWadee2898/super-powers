@@ -1,8 +1,10 @@
 <?php
 
+use App\Support\Operations\Heartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -23,3 +25,12 @@ Schedule::command('platform:expire-companies')->dailyAt('00:20')->withoutOverlap
 
 // A queue that keeps more than 100 jobs waiting (a stopped worker) is reported, through the QueueBusy event.
 Schedule::command('queue:monitor database:default --max=100')->everyFiveMinutes();
+
+// Every duty runs on one server only when the site runs on several (a lock in the cache), and leaves a
+// heartbeat (when it last finished, and whether it succeeded) for the health check (/health, the panel).
+foreach (Schedule::events() as $event) {
+    $duty = (string) Str::of($event->command)->after('artisan')->trim(" '")->before(' ');
+    $event->onOneServer()
+        ->onSuccess(fn () => Heartbeat::record($duty, true))
+        ->onFailure(fn () => Heartbeat::record($duty, false));
+}

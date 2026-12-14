@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use Phar;
 use PharData;
 use RuntimeException;
@@ -19,7 +20,7 @@ class RunBackup extends Command
     use RunsInEveryTenant;
 
     /** Where the backups are kept, on the local disk (and on the off-server one). */
-    private const DIRECTORY = 'backups';
+    public const DIRECTORY = 'backups';
 
     protected $signature = 'backup:run
         {--keep= : Days to keep older backups (default: BACKUP_KEEP_DAYS, 14)}
@@ -42,48 +43,37 @@ class RunBackup extends Command
      * Three files per run: the database dump (gzipped SQL for MySQL, a
      * snapshot for SQLite), the private files and the public uploads.
      * Private and public files have separate gzipped tar archives. Each is
-     * opened again to check it is whole before anything is sent or deleted.
-     * With `BACKUP_DISK` set to an off-server disk (S3, say) all are
-     * copied there too; backups older than the retention are removed from
-     * both places. Each company is backed up from its own connection into
-     * its own folder of the disks; the platform's database alone, without
-     * files, into the disks' own backups folder.
+     * made in a working folder of this server and opened again to check it
+     * is whole, then saved in the backups folder of the `local` disk and,
+     * with `BACKUP_DISK` set to an off-server disk (S3, say), copied there
+     * too; backups older than the retention are removed from both places.
+     * The disks are used through the Storage API only, so a bucket mounted
+     * as `local` or `public` (Laravel Cloud) is backed up like a folder.
+     * Each company is backed up from its own connection into its own
+     * folder of the disks; the platform's database alone, without files,
+     * into the disks' own backups folder.
      */
     public function handle(): int
     {
-        $local = Storage::disk('local');
-        $local->makeDirectory(self::DIRECTORY);
         $stamp = now()->format('Ymd-His');
+        $work = sys_get_temp_dir().'/powercollect-backup-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists($work);
 
         try {
             $made = tenancy()->initialized
-                ? [$this->backUpDatabase($stamp), $this->backUpFiles($stamp), $this->backUpFiles($stamp, 'public')]
-                : [$this->backUpDatabase($stamp)];
+                ? [$this->backUpDatabase($work, $stamp), $this->backUpFiles($work, $stamp), $this->backUpFiles($work, $stamp, 'public')]
+                : [$this->backUpDatabase($work, $stamp)];
 
             foreach ($made as $file) {
                 $this->verify($file);
                 $this->components->twoColumnDetail(basename($file), number_format(filesize($file) / 1024, 1).' KB — checked');
             }
 
+            $this->store($made, 'local');
             $disk = $this->option('no-upload') ? null : config('powercollect.backup.disk');
 
             if ($disk !== null && $disk !== '') {
-                foreach ($made as $file) {
-                    $stream = fopen($file, 'r');
-                    if ($stream === false) {
-                        throw new RuntimeException('Could not open '.basename($file).' for upload.');
-                    }
-                    try {
-                        if (! Storage::disk($disk)->writeStream(self::DIRECTORY.'/'.basename($file), $stream)) {
-                            throw new RuntimeException('Could not upload '.basename($file).' to '.$disk.'.');
-                        }
-                    } finally {
-                        if (is_resource($stream)) {
-                            fclose($stream);
-                        }
-                    }
-                }
-
+                $this->store($made, $disk);
                 $this->components->twoColumnDetail('Sent to', $disk);
             }
 
@@ -92,19 +82,44 @@ class RunBackup extends Command
 
             return self::SUCCESS;
         } catch (Throwable $exception) {
-            Log::error('The backup failed: '.$exception->getMessage());
+            Log::error('The backup failed: '.$exception->getMessage(), ['tenant' => tenant()?->getTenantKey()]);
             $this->components->error('The backup failed: '.$exception->getMessage());
 
             return self::FAILURE;
+        } finally {
+            File::deleteDirectory($work);
         }
     }
 
-    /** The database as a file in the backups directory (absolute path). */
-    private function backUpDatabase(string $stamp): string
+    /**
+     * Copy the checked files into the backups folder of a disk.
+     *
+     * @param  list<string>  $files
+     */
+    private function store(array $files, string $disk): void
+    {
+        foreach ($files as $file) {
+            $stream = fopen($file, 'r');
+            if ($stream === false) {
+                throw new RuntimeException('Could not open '.basename($file).' for upload.');
+            }
+            try {
+                if (! Storage::disk($disk)->writeStream(self::DIRECTORY.'/'.basename($file), $stream)) {
+                    throw new RuntimeException('Could not upload '.basename($file).' to '.$disk.'.');
+                }
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+        }
+    }
+
+    /** The database as a file in the working folder (absolute path). */
+    private function backUpDatabase(string $directory, string $stamp): string
     {
         $connection = config('database.default');
         $settings = config("database.connections.{$connection}");
-        $directory = Storage::disk('local')->path(self::DIRECTORY);
 
         return match ($settings['driver']) {
             'sqlite' => $this->snapshotSqlite($directory, $stamp),
@@ -158,18 +173,30 @@ class RunBackup extends Command
         return $this->gzip($dump, "{$dump}.gz");
     }
 
-    /** Archive a local uploads disk, keeping private and public restore paths separate. */
-    private function backUpFiles(string $stamp, string $sourceDisk = 'local'): string
+    /**
+     * Archive a disk (all but its backups), keeping private and public
+     * restore paths separate. A disk on this server is archived where it
+     * is; any other (a bucket) is first copied into the working folder.
+     */
+    private function backUpFiles(string $directory, string $stamp, string $sourceDisk = 'local'): string
     {
         $source = Storage::disk($sourceDisk);
-        if (! $source->exists('/')) {
-            $source->makeDirectory('/');
-        }
-        $root = $source->path('');
         $suffix = $sourceDisk === 'local' ? 'files' : 'public-files';
-        $tar = Storage::disk('local')->path(self::DIRECTORY."/powercollect-{$stamp}-{$suffix}.tar");
+        $tar = "{$directory}/powercollect-{$stamp}-{$suffix}.tar";
         $archive = new PharData($tar);
-        $archive->buildFromDirectory(rtrim($root, '/'), '#^(?!.*/'.self::DIRECTORY.'(/|$)).*$#');
+
+        if ($source->getAdapter() instanceof LocalFilesystemAdapter) {
+            if (! $source->exists('/')) {
+                $source->makeDirectory('/');
+            }
+            $archive->buildFromDirectory(rtrim($source->path(''), '/'), '#^(?!.*/'.self::DIRECTORY.'(/|$)).*$#');
+        } else {
+            foreach ($source->allFiles() as $path) {
+                if (! str_starts_with($path, self::DIRECTORY.'/')) {
+                    $archive->addFromString($path, (string) $source->get($path));
+                }
+            }
+        }
 
         if (count($archive) === 0) {
             // An empty disk still gets an archive, so that "no files" is a fact the backup records.

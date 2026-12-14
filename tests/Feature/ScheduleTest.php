@@ -38,5 +38,7 @@ class ScheduleTest extends TestCase
         $this->assertSame($expression, $events->first()->expression);
         $this->assertSame($withoutOverlapping, $events->first()->withoutOverlapping);
         $this->assertSame($lockMinutes, $events->first()->expiresAt);
+        // Several servers (Laravel Cloud replicas) still run it once.
+        $this->assertTrue($events->first()->onOneServer);
     }
 }

@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Finds the company a request is for by the address it came to (a row of
  * the central `domains` table: the company's subdomain, a domain of its own
  * or one of its branches' domains) and enters it, before anything else
- * runs. The central domains and the health check stay outside any company;
+ * runs. The central domains and the health checks (/up, /health) stay outside any company;
  * an unknown address is not found, and a stopped company's is refused.
  */
 class IdentifyTenant
@@ -28,7 +28,7 @@ class IdentifyTenant
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->is('up') || in_array($request->getHost(), config('tenancy.central_domains'), true)) {
+        if ($request->is('up', 'health') || in_array($request->getHost(), config('tenancy.central_domains'), true)) {
             return $next($request);
         }
 
