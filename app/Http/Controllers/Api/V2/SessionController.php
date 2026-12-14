@@ -8,7 +8,7 @@ use App\Http\Resources\Api\V2\MeResource;
 use App\Models\MobileAccessToken;
 use App\Models\User;
 use App\Support\Api\ApiError;
-use App\Support\MobileSignInThrottle;
+use App\Support\SignInThrottle;
 use App\Support\UserDeviceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,20 +28,18 @@ class SessionController extends Controller
     public function store(LoginRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        // The same counts as v1, so the two versions share them.
-        $wait = MobileSignInThrottle::waitFor($validated['username'], $request->ip());
+        // The same counts as v1 and the website.
+        $wait = SignInThrottle::attempt($validated['username'], $request->ip());
         if ($wait !== null) {
             throw ApiError::rateLimited($wait);
         }
 
         $user = User::query()->where('username', $validated['username'])->first();
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
-            MobileSignInThrottle::failed($validated['username'], $request->ip());
-
             throw new ApiError(422, 'invalid_credentials', trans('auth.failed'), ['errors' => ['username' => [trans('auth.failed')]]]);
         }
 
-        MobileSignInThrottle::succeeded($validated['username'], $request->ip());
+        SignInThrottle::succeeded($validated['username'], $request->ip());
 
         if ($user->isAuditOnly()) {
             throw new ApiError(403, 'audit_only', __('Audit-only accounts work on the website, not in the app.'));

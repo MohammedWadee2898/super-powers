@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Support\Api\OperationLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
@@ -95,7 +97,7 @@ class ApiV2IdempotencyTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'operation_in_progress')->assertHeader('Retry-After', '2');
 
         // A request that never finished gives its id up once its time is over, to the same data only.
-        $this->travel(2)->minutes();
+        $this->travel(OperationLedger::LOCK_SECONDS + 60)->seconds();
         $this->postJson($this->url(), $this->payment($operationId))->assertCreated();
         $this->assertSame(1, SubscriptionTransaction::query()->where('type', SubscriptionTransaction::TYPE_PAYMENT)->count());
     }
@@ -121,12 +123,54 @@ class ApiV2IdempotencyTest extends TestCase
         $this->assertSame(0, SubscriptionTransaction::query()->where('type', SubscriptionTransaction::TYPE_PAYMENT)->count());
     }
 
-    private function fingerprintOfFirstTry(string $operationId): string
+    public function test_a_request_that_outlived_its_lock_leaves_the_id_to_the_retry_that_took_it_over(): void
+    {
+        $operationId = $this->operationId();
+        $ledger = app(OperationLedger::class);
+
+        $first = $ledger->run($this->routedRequest($operationId), $this->collector, $operationId, function () use ($ledger, $operationId): Response {
+            // The first request hangs past its lock; the app's retry takes the id over and succeeds.
+            $this->travel(OperationLedger::LOCK_SECONDS + 1)->seconds();
+            $retry = $ledger->run($this->routedRequest($operationId), $this->collector, $operationId, fn (): Response => response()->json(['id' => 7], 201));
+            $this->assertSame(201, $retry->getStatusCode());
+
+            return response()->json(['message' => 'refused'], 422);
+        });
+
+        $this->assertSame(422, $first->getStatusCode());
+        $this->assertDatabaseHas('api_operations', ['operation_id' => $operationId, 'status_code' => 201, 'response' => '{"id":7}']);
+    }
+
+    public function test_an_uploaded_file_is_part_of_the_fingerprint(): void
+    {
+        $withFile = function (string $content): Request {
+            $request = $this->routedRequest($this->operationId());
+            $request->files->set('proof', UploadedFile::fake()->createWithContent('proof.jpg', $content));
+
+            return $request;
+        };
+
+        $this->assertNotSame(
+            OperationLedger::fingerprint($withFile('first image'), 'v2.subscriptions.payments'),
+            OperationLedger::fingerprint($withFile('second image'), 'v2.subscriptions.payments'),
+        );
+        $this->assertSame(
+            OperationLedger::fingerprint($withFile('same image'), 'v2.subscriptions.payments'),
+            OperationLedger::fingerprint($withFile('same image'), 'v2.subscriptions.payments'),
+        );
+    }
+
+    private function routedRequest(string $operationId): Request
     {
         $request = Request::create($this->url(), 'POST', $this->payment($operationId));
         $route = app('router')->getRoutes()->match($request);
         $request->setRouteResolver(fn () => $route->bind($request));
 
-        return OperationLedger::fingerprint($request, 'v2.subscriptions.payments');
+        return $request;
+    }
+
+    private function fingerprintOfFirstTry(string $operationId): string
+    {
+        return OperationLedger::fingerprint($this->routedRequest($operationId), 'v2.subscriptions.payments');
     }
 }

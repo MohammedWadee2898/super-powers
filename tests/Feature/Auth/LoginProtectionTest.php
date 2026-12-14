@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -53,6 +54,47 @@ class LoginProtectionTest extends TestCase
         $this->post('/login', ['username' => $other->username, 'password' => 'password']);
 
         $this->assertAuthenticatedAs($other);
+    }
+
+    public function test_one_address_cannot_spray_a_password_across_usernames_on_the_site_and_the_app(): void
+    {
+        foreach (range(1, 30) as $attempt) {
+            match ($attempt % 3) {
+                0 => $this->post('/login', ['username' => "user{$attempt}", 'password' => 'Summer2026']),
+                1 => $this->postJson('/api/mobile/login', ['username' => "user{$attempt}", 'password' => 'Summer2026'])->assertUnprocessable(),
+                2 => $this->postJson('/api/v2/auth/login', ['username' => "user{$attempt}", 'password' => 'Summer2026'])->assertUnprocessable(),
+            };
+        }
+        $user = User::factory()->create();
+
+        $this->post('/login', ['username' => $user->username, 'password' => 'password'])->assertSessionHasErrors('username');
+        $this->postJson('/api/mobile/v1/login', ['username' => $user->username, 'password' => 'password'])->assertTooManyRequests();
+        $this->postJson('/api/v2/auth/login', ['username' => $user->username, 'password' => 'password'])->assertTooManyRequests();
+        $this->assertGuest();
+        $this->assertDatabaseCount('mobile_access_tokens', 0);
+    }
+
+    public function test_one_username_is_locked_after_twenty_failures_from_any_addresses(): void
+    {
+        $user = User::factory()->create();
+        foreach (range(1, 20) as $attempt) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$attempt}"])
+                ->postJson('/api/mobile/login', ['username' => $user->username, 'password' => 'wrong'])->assertUnprocessable();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->postJson('/api/mobile/login', ['username' => $user->username, 'password' => 'password'])->assertTooManyRequests();
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->postJson('/api/mobile/login', ['username' => 'someone-else', 'password' => 'wrong'])->assertUnprocessable();
+    }
+
+    public function test_successful_sign_ins_do_not_use_up_the_address_limit(): void
+    {
+        $user = User::factory()->create();
+        foreach (range(1, 35) as $attempt) {
+            $this->postJson('/api/mobile/login', ['username' => $user->username, 'password' => 'password'])->assertOk();
+        }
+        $this->assertSame(0, RateLimiter::attempts('sign-in-address|127.0.0.1'));
     }
 
     public function test_an_unknown_username_gets_the_same_answer_as_a_wrong_password(): void

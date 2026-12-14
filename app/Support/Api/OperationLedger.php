@@ -4,9 +4,11 @@ namespace App\Support\Api;
 
 use App\Models\ApiOperation;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -32,14 +34,19 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class OperationLedger
 {
-    /** How long a request holds its id before a retry may take it over. */
-    public const LOCK_SECONDS = 60;
+    /**
+     * How long a request holds its id before a retry may take it over: far
+     * longer than any request runs (a write waiting on a branch lock
+     * included), so only a request that died loses it.
+     */
+    public const LOCK_SECONDS = 600;
 
     public function run(Request $request, User $user, string $operationId, Closure $next): Response
     {
         $route = (string) $request->route()?->getName();
         $fingerprint = self::fingerprint($request, $route);
-        $operation = $this->claim($operationId, $user, $route, $fingerprint);
+        $lockedUntil = now()->addSeconds(self::LOCK_SECONDS)->startOfSecond();
+        $operation = $this->claim($operationId, $user, $route, $fingerprint, $lockedUntil);
 
         if (! $operation->wasRecentlyCreated) {
             if ($operation->user_id !== $user->id) {
@@ -53,7 +60,7 @@ class OperationLedger
             }
             $takenOver = ApiOperation::query()->whereKey($operation->id)->whereNull('status_code')
                 ->where(fn ($query) => $query->whereNull('locked_until')->orWhere('locked_until', '<', now()))
-                ->update(['locked_until' => now()->addSeconds(self::LOCK_SECONDS)]);
+                ->update(['locked_until' => $lockedUntil]);
             if ($takenOver === 0) {
                 throw new ApiError(409, 'operation_in_progress', __('This operation is still being processed. Try again in a moment.'), ['retry_after' => 2], ['Retry-After' => '2']);
             }
@@ -62,18 +69,20 @@ class OperationLedger
         $response = $next($request);
         $status = $response->getStatusCode();
 
+        // Only while this request still holds the id: one that outlived its lock leaves the row to the retry that took it over.
+        $held = ApiOperation::query()->whereKey($operation->id)->where('locked_until', $lockedUntil);
         if ($status >= 200 && $status < 300) {
-            $operation->update(['status_code' => $status, 'response' => $response->getContent(), 'locked_until' => null]);
+            $held->update(['status_code' => $status, 'response' => $response->getContent(), 'locked_until' => null]);
         } elseif ($status < 500) {
-            $operation->delete();
+            $held->delete();
         } else {
-            $operation->update(['locked_until' => null]);
+            $held->update(['locked_until' => null]);
         }
 
         return $response;
     }
 
-    private function claim(string $operationId, User $user, string $route, string $fingerprint): ApiOperation
+    private function claim(string $operationId, User $user, string $route, string $fingerprint, CarbonInterface $lockedUntil): ApiOperation
     {
         $existing = ApiOperation::query()->where('operation_id', $operationId)->first();
         if ($existing !== null) {
@@ -83,7 +92,7 @@ class OperationLedger
         try {
             return ApiOperation::query()->create([
                 'operation_id' => $operationId, 'user_id' => $user->id, 'route' => $route,
-                'fingerprint' => $fingerprint, 'locked_until' => now()->addSeconds(self::LOCK_SECONDS),
+                'fingerprint' => $fingerprint, 'locked_until' => $lockedUntil,
             ]);
         } catch (UniqueConstraintViolationException) {
             return ApiOperation::query()->where('operation_id', $operationId)->firstOrFail();
@@ -91,11 +100,13 @@ class OperationLedger
     }
 
     /**
-     * The route, its parameters and everything sent but the id itself, keys sorted.
+     * The route, its parameters and everything sent but the id itself, keys
+     * sorted; an uploaded file by the hash of its content.
      */
     public static function fingerprint(Request $request, string $route): string
     {
-        $data = ['route' => $route, 'parameters' => $request->route()?->originalParameters() ?? [], 'input' => Arr::except($request->all(), ['operation_id'])];
+        $files = Arr::map(Arr::dot($request->allFiles()), fn (UploadedFile $file): string => (string) hash_file('sha256', $file->getRealPath()));
+        $data = ['route' => $route, 'parameters' => $request->route()?->originalParameters() ?? [], 'input' => Arr::except($request->input(), ['operation_id']), 'files' => $files];
 
         return hash('sha256', (string) json_encode(self::sorted($data)));
     }

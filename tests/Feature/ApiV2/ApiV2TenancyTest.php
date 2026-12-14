@@ -97,4 +97,18 @@ class ApiV2TenancyTest extends TestCase
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=Bad%20Code')->assertUnprocessable()->assertJsonPath('errors.code.0', 'رمز الشركة غير صحيح.');
         $this->getJson('http://alpha.test/api/v2/tenants/resolve?code=beta')->assertNotFound();
     }
+
+    public function test_the_resolved_address_comes_from_configuration_not_the_request(): void
+    {
+        config(['tenancy.central_domains' => ['superpowers.test'], 'app.url' => 'https://superpowers.test']);
+        Route::group([], base_path('routes/central.php'));
+
+        // As a TLS-terminating proxy forwards it: plain http, on an inner port.
+        $this->asApp()->getJson('http://superpowers.test:8080/api/v2/tenants/resolve?code=alpha')
+            ->assertOk()->assertJsonPath('api_base_url', 'https://alpha.test/api/v2')->assertJsonPath('web_url', 'https://alpha.test');
+
+        config(['app.url' => 'http://superpowers.test']);
+        $this->app['env'] = 'production';
+        $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=alpha')->assertOk()->assertJsonPath('api_base_url', 'https://alpha.test/api/v2');
+    }
 }

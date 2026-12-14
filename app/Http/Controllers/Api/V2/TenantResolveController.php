@@ -30,8 +30,9 @@ class TenantResolveController extends Controller
             return response()->json(['code' => $tenant->id, 'status' => 'suspended']);
         }
 
-        $port = $request->getPort();
-        $base = $request->getScheme().'://'.$domain.(in_array($port, [80, 443], true) ? '' : ':'.$port);
+        // From configuration, never the request: behind a TLS proxy the request reads as plain http on an inner port.
+        $scheme = app()->isProduction() ? 'https' : (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https');
+        $base = $scheme.'://'.$domain;
 
         return response()->json([
             'code' => $tenant->id,

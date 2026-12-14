@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMobileSessionRequest;
 use App\Http\Resources\Mobile\SessionUserResource;
 use App\Models\User;
-use App\Support\MobileSignInThrottle;
+use App\Support\SignInThrottle;
 use App\Support\UserDeviceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +18,7 @@ class MobileSessionController extends Controller
     {
         $validated = $request->validated();
 
-        $wait = MobileSignInThrottle::waitFor($validated['username'], $request->ip());
+        $wait = SignInThrottle::attempt($validated['username'], $request->ip());
 
         if ($wait !== null) {
             return response()->json(['message' => trans('auth.throttle', [
@@ -30,12 +30,10 @@ class MobileSessionController extends Controller
         $user = User::query()->where('username', $validated['username'])->first();
 
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
-            MobileSignInThrottle::failed($validated['username'], $request->ip());
-
             return response()->json(['message' => trans('auth.failed')], 422);
         }
 
-        MobileSignInThrottle::succeeded($validated['username'], $request->ip());
+        SignInThrottle::succeeded($validated['username'], $request->ip());
 
         abort_if($user->isAuditOnly(), 403);
 
