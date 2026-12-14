@@ -106,12 +106,15 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                     Route::get('/subscriptions/{subscription}/transactions', [SubscriptionController::class, 'transactions'])->whereNumber('subscription')->name('subscriptions.transactions');
                     Route::get('/payments/reference-status', [MobileCollectionController::class, 'referenceStatus'])->name('payments.reference-status');
                     Route::get('/collections/today', [MobileCollectionController::class, 'index'])->name('collections.today');
+                    Route::get('/subscriptions/{subscription}/statement', [SubscriptionController::class, 'statement'])->whereNumber('subscription')->name('subscriptions.statement');
+                    Route::get('/subscriptions/{subscription}/payments/{transaction}/receipt', [SubscriptionController::class, 'receipt'])->whereNumber(['subscription', 'transaction'])->name('subscriptions.payments.receipt');
                 });
                 Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
                     Route::post('/subscriptions/{subscription}/payments', [CollectionController::class, 'payment'])->whereNumber('subscription')->name('subscriptions.payments');
                     foreach (['charges' => 'charge', 'discounts' => 'discount', 'clearings' => 'clearing'] as $path => $adjustment) {
                         Route::post("/subscriptions/{subscription}/{$path}", [CollectionController::class, 'adjustment'])->whereNumber('subscription')->defaults('adjustment', $adjustment)->name("subscriptions.{$path}");
                     }
+                    Route::patch('/subscriptions/{subscription}/phone', [SubscriptionController::class, 'updatePhone'])->whereNumber('subscription')->name('subscriptions.phone');
                     Route::post('/split-payments', [CollectionController::class, 'splitPayment'])->middleware('v2.feature:split_payments')->name('split-payments');
                 });
             });
