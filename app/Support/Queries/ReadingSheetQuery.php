@@ -56,6 +56,22 @@ class ReadingSheetQuery
     }
 
     /**
+     * The field app's sheet: the subscriptions in scope (subscriptionsInScope,
+     * with the request's `filter[branch_id]`) found by the app's `search` the
+     * way every app list finds subscriptions (Subscription::matchingSearch).
+     * Its list and its "approve all" both read this, so approving all never
+     * reaches a reading the list did not show.
+     *
+     * @return Builder<Subscription>
+     */
+    public static function appSheet(Request $request, User $actor): Builder
+    {
+        return self::subscriptionsInScope($actor, $request)
+            ->when($request->input('filter.branch_id'), fn (Builder $query, int|string $branch) => $query->where('subscriptions.branch_id', $branch))
+            ->matchingSearch(trim((string) $request->input('search')));
+    }
+
+    /**
      * Subscriptions matching the selected status, active by default.
      *
      * @return Builder<Subscription>

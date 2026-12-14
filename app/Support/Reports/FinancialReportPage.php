@@ -14,6 +14,7 @@ use App\Support\Ledger\LedgerAmounts;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Queries\DataTableFilters;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -236,6 +237,49 @@ class FinancialReportPage
             ->orderBy('subscription_transactions.id');
 
         return ['chosen' => $chosen, 'from' => $from, 'to' => $to, 'lines' => $lines];
+    }
+
+    /**
+     * The period's collections against the period before it (`$previous`,
+     * from ReportPeriod::describe), worked out in agorot.
+     *
+     * @param  Collection<int, Branch>  $chosen
+     * @param  array{total: string}  $collections
+     * @param  array{from: string, to: string}  $previous
+     * @return array{from: string, to: string, total: string, difference: string, percentage: ?float}
+     */
+    public static function comparison(Collection $chosen, array $collections, array $previous): array
+    {
+        $before = (new BranchReport($chosen, ClosingPeriods::date($previous['from']), ClosingPeriods::date($previous['to'])))->collections(includeReceipts: false);
+        $previousCents = Closing::cents($before['total']);
+        $difference = Closing::cents($collections['total']) - $previousCents;
+
+        return [
+            ...$previous,
+            'total' => $before['total'],
+            'difference' => Closing::money($difference),
+            'percentage' => $previousCents === 0 ? null : round($difference / $previousCents * 100, 1),
+        ];
+    }
+
+    /**
+     * Each chosen branch's flow and collections, for a report over several branches.
+     *
+     * @param  Collection<int, Branch>  $chosen
+     * @return Collection<int, array{id: int, name: string, flow: array<string, mixed>, collections: array<string, mixed>}>
+     */
+    public static function branchSummary(Collection $chosen, CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        return $chosen->map(function (Branch $item) use ($from, $to): array {
+            $branchReport = new BranchReport(collect([$item]), $from, $to);
+
+            return [
+                'id' => $item->id,
+                'name' => $item->name,
+                'flow' => $branchReport->flow(),
+                'collections' => $branchReport->collections(includeReceipts: false),
+            ];
+        })->values();
     }
 
     /**

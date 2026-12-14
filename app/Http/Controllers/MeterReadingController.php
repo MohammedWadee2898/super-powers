@@ -11,16 +11,13 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\ActionCompleted;
 use App\Notifications\ReadingNeedsReapproval;
-use App\Support\Queries\ReadingSheetQuery;
 use App\Support\Readings\AdjustLastReading;
 use App\Support\Readings\ApproveCorrectedReading;
+use App\Support\Readings\ApproveMeterReadings;
 use App\Support\Readings\ApproveReading;
 use App\Support\Readings\MeterReadingPage;
-use App\Support\Readings\ReadingConsumption;
-use App\Support\Readings\ReadingWeeks;
 use App\Support\Readings\RecordReading;
 use App\Support\Readings\RepriceReading;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -137,32 +134,8 @@ class MeterReadingController extends Controller
      */
     public function approve(ApproveMeterReadingsRequest $request): RedirectResponse
     {
-        $actor = $request->user();
-        $query = $request->boolean('all')
-            ? ReadingSheetQuery::pendingInSheet($request, $actor, ReadingWeeks::weekStartFor($request->date('week'), ReadingSheetQuery::sheetBranchId($request, $actor))->toDateString())
-            : ReadingSheetQuery::pendingReadings($actor)->whereKey($request->validated('reading_ids'));
+        $result = ApproveMeterReadings::handle($request, $request->user());
 
-        // An unusual reading is only approved when ticked on its own and confirmed, never as part of "all".
-        $confirmUnusual = ! $request->boolean('all') && $request->boolean('confirm_unusual');
-        $approved = $heldBack = 0;
-        $query->with('subscription')->chunkById(200, function (Collection $readings) use ($actor, $confirmUnusual, &$approved, &$heldBack): void {
-            foreach ($readings as $reading) {
-                if (ApproveReading::handle($reading, $actor, $confirmUnusual)) {
-                    $approved++;
-                } elseif (ReadingConsumption::isUnusual($reading) && ! $confirmUnusual) {
-                    $heldBack++;
-                }
-            }
-        });
-
-        if ($approved === 0) {
-            return back()->withErrors(['reading_ids' => $heldBack > 0
-                ? 'القراءات المختارة استهلاكها أعلى بكثير من المعتاد؛ راجعها، ثم حدّدها واعتمدها بعد تأكيدها.'
-                : 'لا توجد قراءات بانتظار الاعتماد ضمن اختيارك.']);
-        }
-
-        $actor->notify(new ActionCompleted('meter-readings-approved', "عدد القراءات: {$approved}"));
-
-        return back()->with('status', $heldBack > 0 ? 'meter-readings-approved-partly' : 'meter-readings-approved');
+        return back()->with('status', $result['held_back'] > 0 ? 'meter-readings-approved-partly' : 'meter-readings-approved');
     }
 }

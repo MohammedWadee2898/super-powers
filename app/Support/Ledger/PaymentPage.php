@@ -293,6 +293,7 @@ class PaymentPage
             'transfers' => $sumOf($payments->reject(fn (SubscriptionTransaction $payment): bool => $payment->payment_method === PaymentMethod::Cash)),
             'payments' => $payments->take(self::RECENT_PAYMENTS)->map(fn (SubscriptionTransaction $payment): array => [
                 'id' => $payment->id,
+                'subscriptionId' => $payment->subscription_id,
                 'subscriptionName' => $payment->subscription->displayName(),
                 'amount' => LedgerAmounts::formatAmount(ltrim($payment->amount, '-')),
                 'methodLabel' => $payment->payment_method ? __($payment->payment_method->label()) : null,

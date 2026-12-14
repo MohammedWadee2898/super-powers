@@ -6,6 +6,8 @@ use App\Enums\DisconnectionEventType;
 use App\Enums\MessageChannel;
 use App\Enums\MessageKind;
 use App\Enums\MessageStatus;
+use App\Http\Requests\ConfirmDisconnectionItemsRequest;
+use App\Http\Requests\PreviewDisconnectionItemsRequest;
 use App\Http\Requests\RemoveDisconnectionItemsRequest;
 use App\Http\Requests\RescheduleDisconnectionItemsRequest;
 use App\Http\Requests\WarnDisconnectionItemsRequest;
@@ -16,11 +18,15 @@ use App\Models\MessageBatch;
 use App\Models\Subscription;
 use App\Models\SubscriptionMessage;
 use App\Notifications\ActionCompleted;
+use App\Support\Ledger\Money;
 use App\Support\Messaging\MessageComposer;
+use App\Support\Queries\DisconnectionItemsQuery;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 /**
@@ -77,15 +83,51 @@ class DisconnectionItemPage
 
     public static function warn(WarnDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): RedirectResponse
     {
+        $result = self::sendWarning($request, $disconnectionList);
+
+        if ($result['replayed']) {
+            return redirect()->route('messages.show', $result['batch'])->with('status', 'disconnection-warning-already-sent');
+        }
+
+        if ($result['batch'] === null) {
+            Inertia::flash('disconnectionResult', ['action' => 'warn', 'succeeded' => 0, 'failed' => $result['failed']]);
+
+            return back()->withErrors(['ids' => $result['error']]);
+        }
+
+        Inertia::flash('disconnectionResult', [
+            'action' => 'warn',
+            'succeeded' => $result['succeeded'],
+            'failed' => $result['failed'],
+            'batchId' => $result['batch']->id,
+            'channel' => $result['batch']->channel->value,
+        ]);
+
+        return back()->with('status', $result['batch']->channel === MessageChannel::Sms ? 'disconnection-warnings-queued' : 'disconnection-warnings-ready');
+    }
+
+    /**
+     * Warn the chosen subscriptions who wait on the list and have a phone
+     * number, on the website and in the app: one message batch per send
+     * (`operation_id`), queued at once for SMS. The same send arriving again
+     * sends nothing more (`replayed`, with its batch). With nothing to send,
+     * `batch` is null and `error` says why.
+     *
+     * @return array{batch: ?MessageBatch, replayed: bool, succeeded: int, failed: list<array{id: ?int, name: string, accountNumber: ?string, reason: string}>, error: ?string}
+     */
+    public static function sendWarning(WarnDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): array
+    {
         $actor = $request->user();
         $operationId = $request->validated('operation_id');
+        $nothing = fn (string $error, array $failed = []): array => ['batch' => null, 'replayed' => false, 'succeeded' => 0, 'failed' => $failed, 'error' => $error];
+        $replayed = fn (MessageBatch $batch): array => ['batch' => $batch, 'replayed' => true, 'succeeded' => 0, 'failed' => [], 'error' => null];
 
         if ($existing = MessageBatch::query()->where('operation_id', $operationId)->first()) {
-            return redirect()->route('messages.show', $existing)->with('status', 'disconnection-warning-already-sent');
+            return $replayed($existing);
         }
 
         if ($disconnectionList->isClosed()) {
-            return back()->withErrors(['ids' => __('The list is closed.')]);
+            return $nothing(__('The list is closed.'));
         }
 
         $channel = MessageChannel::from($request->validated('channel'));
@@ -106,9 +148,7 @@ class DisconnectionItemPage
         }
 
         if ($recipients === []) {
-            Inertia::flash('disconnectionResult', ['action' => 'warn', 'succeeded' => 0, 'failed' => $failed]);
-
-            return back()->withErrors(['ids' => __('None of the chosen subscribers awaits disconnection and has a phone number.')]);
+            return $nothing(__('None of the chosen subscribers awaits disconnection and has a phone number.'), $failed);
         }
 
         try {
@@ -146,24 +186,75 @@ class DisconnectionItemPage
             });
         } catch (UniqueConstraintViolationException) {
             // The same send arrived twice at once: the other request sent it.
-            $existing = MessageBatch::query()->where('operation_id', $operationId)->firstOrFail();
-
-            return redirect()->route('messages.show', $existing)->with('status', 'disconnection-warning-already-sent');
+            return $replayed(MessageBatch::query()->where('operation_id', $operationId)->firstOrFail());
         }
 
         if ($channel === MessageChannel::Sms) {
             $batch->messages()->where('status', MessageStatus::Pending)->each(fn (SubscriptionMessage $message) => SendSubscriptionMessage::dispatch($message));
         }
 
-        Inertia::flash('disconnectionResult', [
-            'action' => 'warn',
-            'succeeded' => count($recipients),
-            'failed' => $failed,
-            'batchId' => $batch->id,
-            'channel' => $channel->value,
-        ]);
         $actor->notify(new ActionCompleted('disconnection-warnings-created', $disconnectionList->title.' — '.count($recipients)));
 
-        return back()->with('status', $channel === MessageChannel::Sms ? 'disconnection-warnings-queued' : 'disconnection-warnings-ready');
+        return ['batch' => $batch, 'replayed' => false, 'succeeded' => count($recipients), 'failed' => $failed, 'error' => null];
+    }
+
+    /**
+     * Confirm that the chosen subscriptions have really been disconnected,
+     * on the website and in the app: each is disconnected and charged the
+     * fee chosen for it on its own, after checking again under lock that it
+     * still waits and its service is still on. Each one's result is
+     * reported; the actor is told when at least one was disconnected.
+     *
+     * @return array{succeeded: int, failed: list<array{id: ?int, name: string, accountNumber: ?string, reason: string}>, feesTotal: string}
+     */
+    public static function confirm(ConfirmDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): array
+    {
+        $actor = $request->user();
+        $succeeded = 0;
+        $failed = [];
+        $feesTotal = '0.00';
+        foreach ($request->items() as $item) {
+            $outcome = $item->confirmDisconnection($actor, $request->feeFor($item->id));
+            if ($outcome === 'disconnected') {
+                $succeeded++;
+                $feesTotal = Money::add($feesTotal, $item->fee_amount);
+            } else {
+                $failed[] = self::failure($item, __(DisconnectionListItem::OUTCOMES[$outcome]));
+            }
+        }
+        $missing = count($request->validated('ids')) - $request->items()->count();
+        if ($missing > 0) {
+            $failed[] = ['id' => null, 'name' => $missing.' من المختارين', 'accountNumber' => null, 'reason' => 'ليسوا في هذه القائمة'];
+        }
+
+        Log::info('Disconnections confirmed', [
+            'list_id' => $disconnectionList->id,
+            'user_id' => $actor->id,
+            'succeeded' => $succeeded,
+            'failed' => count($failed),
+            'fees_total' => $feesTotal,
+        ]);
+
+        if ($succeeded > 0) {
+            $actor->notify(new ActionCompleted('disconnections-confirmed', $disconnectionList->title.' — '.$succeeded));
+        }
+
+        return ['succeeded' => $succeeded, 'failed' => $failed, 'feesTotal' => Money::amount($feesTotal)];
+    }
+
+    /**
+     * Exactly which items an action would reach — the ticked ones, or every
+     * match of the list's search and filters — at most one more than an
+     * action may take, so the caller can tell there are too many.
+     *
+     * @return Collection<int, DisconnectionListItem>
+     */
+    public static function previewItems(PreviewDisconnectionItemsRequest $request, DisconnectionList $disconnectionList): Collection
+    {
+        $query = $request->boolean('all')
+            ? DisconnectionItemsQuery::filteredDisconnectionItems($disconnectionList, $request)
+            : $disconnectionList->items()->whereIn('id', array_map('intval', $request->input('ids')))->orderBy('id');
+
+        return $query->with(DisconnectionItemPresenter::disconnectionItemRelations())->limit(RescheduleDisconnectionItemsRequest::MAX_ITEMS + 1)->get();
     }
 }

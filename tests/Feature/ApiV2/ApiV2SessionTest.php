@@ -115,7 +115,11 @@ class ApiV2SessionTest extends TestCase
             ->json();
 
         $this->assertEqualsCanonicalizing([PermissionKey::RecordCollections->value, PermissionKey::RecordCashPayments->value], $me['permissions']);
-        $this->assertSame(['home', 'collections.search', 'collections.subscriber', 'collections.payment', 'collections.receipt_reader', 'cash_boxes.mine', 'account'], array_column($me['screens'], 'key'));
+        $this->assertSame([
+            'home', 'collections.search', 'collections.subscriber', 'collections.payment', 'collections.receipt_reader', 'cash_boxes.mine', 'account',
+            'dashboard', 'payments.receipt', 'subscriptions.browse', 'cash_boxes.mine_actions', 'collections.summary',
+        ], array_column($me['screens'], 'key'));
+        $this->assertSame('5b', $me['screens'][7]['phase']);
         $this->assertSame(['key' => 'collections.payment', 'phase' => '5a', 'group' => 'collections', 'title' => 'تسجيل دفعة', 'icon' => 'wallet', 'offline' => false], $me['screens'][3]);
     }
 

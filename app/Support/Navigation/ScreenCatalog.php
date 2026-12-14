@@ -2,16 +2,23 @@
 
 namespace App\Support\Navigation;
 
+use App\Enums\AuditAction;
 use App\Enums\PermissionKey;
+use App\Models\DisconnectionList;
 use App\Models\MessageBatch;
 use App\Models\MeterReading;
+use App\Models\ReadingCycle;
 use App\Models\Subscription;
+use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Closing\BankTransferAuditing;
+use App\Support\Closing\BranchClosingAccess;
 use App\Support\Platform\PlanFeatures;
+use App\Support\Reports\FinancialReportAccess;
 use Closure;
 
 /**
- * The app's screens (phase 5a of docs/saas/api-v2/SCREENS.md) and who sees
+ * The app's screens (phases 5a and 5b of docs/saas/api-v2/SCREENS.md) and who sees
  * each, for `GET /api/v2/me` (GAPS G1). Each screen is shown when the
  * company's plan has its feature and the user passes the same check the
  * screen's endpoints authorize with: the rule below names that Policy or
@@ -36,7 +43,7 @@ class ScreenCatalog
         $screens = [];
         foreach (self::screens() as $key => $screen) {
             if ($this->features->enabled($screen['feature']) && ($screen['allows'])($user)) {
-                $screens[] = ['key' => $key, 'phase' => '5a', 'group' => $screen['group'], 'title' => __($screen['title']), 'icon' => $screen['icon'], 'offline' => $screen['offline']];
+                $screens[] = ['key' => $key, 'phase' => $screen['phase'] ?? '5a', 'group' => $screen['group'], 'title' => __($screen['title']), 'icon' => $screen['icon'], 'offline' => $screen['offline']];
             }
         }
 
@@ -44,7 +51,7 @@ class ScreenCatalog
     }
 
     /**
-     * @return array<string, array{group: string, title: string, icon: string, offline: bool, feature: string, allows: Closure(User): bool}>
+     * @return array<string, array{group: string, title: string, icon: string, offline: bool, feature: string, allows: Closure(User): bool, phase?: string}>
      */
     public static function screens(): array
     {
@@ -92,6 +99,60 @@ class ScreenCatalog
             'cash_boxes.mine' => ['group' => 'finance', 'title' => 'My cash boxes', 'icon' => 'box', 'offline' => false, 'feature' => 'cash_boxes',
                 'allows' => fn (User $user): bool => $user->can('viewOwnCashBoxes', Subscription::class) && $user->workBranchId() !== null],
             'account' => ['group' => 'account', 'title' => 'Account', 'icon' => 'account', 'offline' => true, 'feature' => 'mobile_app', 'allows' => $always],
+            ...self::dailyAdministration(),
+        ];
+    }
+
+    /**
+     * Phase 5b: daily administration. Each rule is the one its endpoints
+     * authorize with (the Policy or helper named beside it).
+     *
+     * @return array<string, array{group: string, title: string, icon: string, offline: bool, feature: string, allows: Closure(User): bool, phase: string}>
+     */
+    private static function dailyAdministration(): array
+    {
+        $viewsSubscriptions = fn (User $user): bool => $user->can('viewAny', Subscription::class);
+        // SubscriptionPolicy::viewOwnCashBoxes, in a work branch (Api\V2\CashBoxController@confirm, @reply, @summary).
+        $ownsBoxes = fn (User $user): bool => $user->can('viewOwnCashBoxes', Subscription::class) && $user->workBranchId() !== null;
+        $screen = fn (string $group, string $title, string $icon, string $feature, Closure $allows, bool $offline = false): array => [
+            'group' => $group, 'title' => $title, 'icon' => $icon, 'offline' => $offline, 'feature' => $feature, 'allows' => $allows, 'phase' => '5b',
+        ];
+
+        return [
+            // DashboardOverview: the page is open to all; each section checks its own Policy.
+            'dashboard' => $screen('reports', 'Dashboard', 'dashboard', 'dashboard', fn (User $user): bool => true, offline: true),
+            // SubscriptionPolicy::view (per subscription).
+            'subscriptions.statement' => $screen('collections', 'Account statement', 'statement', 'field_collections', $viewsSubscriptions),
+            // SubscriptionPolicy::viewReceipt: view or recordPayment (per subscription).
+            'payments.receipt' => $screen('collections', 'Receipt', 'receipt', 'field_collections',
+                fn (User $user): bool => $user->can('viewAny', Subscription::class) || $user->can('recordAnyPayment', Subscription::class), offline: true),
+            // The search's own rule (ListMobileSubscriptionsRequest), which browsing shares; the phone change SubscriptionPolicy::update (per subscription).
+            'subscriptions.browse' => $screen('collections', 'Subscribers', 'users', 'field_collections', fn (User $user): bool => $viewsSubscriptions($user)
+                || $user->can('recordAnyPayment', Subscription::class)
+                || $user->hasAnyPermission(PermissionKey::AddCharges, PermissionKey::AddDiscounts, PermissionKey::AddClearings)),
+            // MeterReadingPolicy::approveAny (ApproveMeterReadingsRequest).
+            'readings.approval' => $screen('field', 'Approve readings', 'check', 'field_readings', fn (User $user): bool => $user->can('approveAny', MeterReading::class)),
+            // ReadingCyclePolicy::view (per cycle); the decision ReadingCyclePolicy::review.
+            'readings.submissions' => $screen('field', 'Readings to review', 'review', 'field_readings', fn (User $user): bool => $user->can('viewAny', ReadingCycle::class)),
+            // BranchClosingAccess::view (Api\V2\CashBoxController@branch); each action BranchClosingActions::allowed.
+            'cash_boxes.branch' => $screen('finance', 'Branch cash boxes', 'boxes', 'cash_boxes', fn (User $user): bool => BranchClosingAccess::view($user)),
+            'cash_boxes.mine_actions' => $screen('finance', 'Confirm my boxes', 'box-check', 'cash_boxes', $ownsBoxes),
+            // BankTransferAuditing::allowed (ApproveCashBoxAuditRequest, StorePeriodAuditRequest, StoreBankTransferAuditRequest).
+            'audit.approvals' => $screen('finance', 'Audit approvals', 'shield', 'financial_audit',
+                fn (User $user): bool => BankTransferAuditing::allowed($user) || BankTransferAuditing::allowed($user, AuditAction::ApproveBoxes)),
+            // SubscriptionTransactionPolicy::viewTransactionAudit.
+            'audit.transactions' => $screen('finance', 'Transaction audit', 'audit', 'financial_audit', fn (User $user): bool => $user->can('viewTransactionAudit', SubscriptionTransaction::class)),
+            // SubscriptionTransactionPolicy::viewAny (ViewLedgerRequest).
+            'finance.ledger' => $screen('finance', 'Financial log', 'ledger', 'advanced_reports', fn (User $user): bool => $user->can('viewAny', SubscriptionTransaction::class)),
+            // SubscriptionTransactionPolicy::viewDebtAging.
+            'finance.receivables' => $screen('finance', 'Debt aging', 'aging', 'advanced_reports', fn (User $user): bool => $user->can('viewDebtAging', SubscriptionTransaction::class)),
+            // FinancialReportAccess::view (ViewFinancialReportRequest).
+            'reports.summary' => $screen('finance', 'Financial report', 'report', 'advanced_reports', fn (User $user): bool => FinancialReportAccess::view($user)),
+            // SubscriptionTransactionPolicy::viewBranchPerformance (viewForBranch per branch).
+            'reports.branch_performance' => $screen('reports', 'Branch performance', 'trend', 'advanced_reports', fn (User $user): bool => $user->can('viewBranchPerformance', SubscriptionTransaction::class)),
+            'collections.summary' => $screen('collections', 'My collection summary', 'summary', 'field_collections', $ownsBoxes),
+            // DisconnectionListPolicy::viewAny; warn and execute per list.
+            'disconnections.field' => $screen('field', 'Disconnections', 'power', 'disconnections', fn (User $user): bool => $user->can('viewAny', DisconnectionList::class)),
         ];
     }
 }

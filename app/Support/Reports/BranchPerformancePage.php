@@ -22,6 +22,90 @@ class BranchPerformancePage
     public const WORK_LOG_DAYS = 14;
 
     /**
+     * Every branch's figures ranked by one of them (`$by`, a key of
+     * branchSummary), with the company's totals.
+     *
+     * @return array{summary: array<string, mixed>, branches: Collection<int, array<string, mixed>>}
+     */
+    public static function ranking(string $by, int $sparklineDays): array
+    {
+        $branches = self::withFigures(Branch::query())->with(['governorate', 'area'])->orderBy('name')->get();
+        $entries = self::entriesPerDay($branches->modelKeys(), $sparklineDays);
+        $debts = self::debtsByBranch($branches->modelKeys());
+        $summaries = $branches
+            ->map(fn (Branch $branch): array => [...self::branchSummary($branch, $entries[$branch->id] ?? []), ...$debts[$branch->id]])
+            ->sortByDesc(fn (array $branch): float => (float) ($branch[$by] ?? -1))
+            ->values()
+            ->map(fn (array $branch, int $index): array => [...$branch, 'rank' => $index + 1]);
+
+        return [
+            'summary' => [
+                'branches' => $branches->count(),
+                'activeBranches' => $branches->where('is_active', true)->count(),
+                'chargesTotal' => Money::sum($summaries->pluck('chargesTotal')),
+                'collectedTotal' => Money::sum($summaries->pluck('collectedTotal')),
+                'owed' => Money::sum($summaries->pluck('owed')),
+                'older' => Money::sum($summaries->pluck('older')),
+                'subscriptions' => $summaries->sum('subscriptions'),
+                'activeSubscriptions' => $summaries->sum('activeSubscriptions'),
+                'weekEntries' => $summaries->sum('weekEntries'),
+                'todayEntries' => $summaries->sum('todayEntries'),
+                'staff' => $summaries->sum('staff'),
+            ],
+            'branches' => $summaries,
+        ];
+    }
+
+    /**
+     * One branch's page: its figures, the last `$days` of charges and
+     * registrations, its team and work log, and its latest registrations.
+     *
+     * @return array<string, mixed>
+     */
+    public static function detail(Branch $branch, int $days, int $latestRegistrations): array
+    {
+        $branch = self::withFigures(Branch::query())->with(['governorate', 'area'])->findOrFail($branch->id);
+        $entries = self::entriesPerDay([$branch->id], $days)[$branch->id] ?? [];
+        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id));
+        $statusCounts = $branch->subscriptions()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return [
+            'branch' => [
+                ...self::branchSummary($branch, $entries),
+                'phone' => $branch->phone,
+                'statusCounts' => array_map(fn (array $status): array => [
+                    ...$status,
+                    'count' => (int) ($statusCounts[$status['value']] ?? 0),
+                ], SubscriptionStatus::options()),
+                'monthChargesTotal' => Money::amount($charges()
+                    ->where('subscription_transactions.created_at', '>=', DailySeries::startOfDay($days - 1))
+                    ->toBase()
+                    ->selectRaw('coalesce(sum(abs(amount)), 0) as total')
+                    ->value('total')),
+                'monthEntries' => array_sum($entries),
+            ],
+            'dailyRegistrations' => DailySeries::counts(Subscription::query()->where('branch_id', $branch->id), 'subscriptions.created_at', $days),
+            'dailyCharges' => DailySeries::sums($charges(), 'subscription_transactions.created_at', 'subscription_transactions.amount', $days),
+            'team' => self::team($branch),
+            'workLog' => self::workLog($branch, $charges()),
+            'latestRegistrations' => $branch->subscriptions()
+                ->with('registeredBy')
+                ->latest()
+                ->latest('id')
+                ->take($latestRegistrations)
+                ->get()
+                ->map(fn (Subscription $subscription): array => [
+                    'id' => $subscription->id,
+                    'name' => $subscription->displayName(),
+                    'phone' => $subscription->contactPhone(),
+                    'status' => $subscription->status->value,
+                    'registeredByName' => $subscription->registeredBy?->name,
+                    'createdAt' => $subscription->created_at->toIso8601String(),
+                ]),
+        ];
+    }
+
+    /**
      * Adds each branch's subscription and staff counts, what it charged its
      * subscriptions, and when its last subscription and reading were entered.
      *
