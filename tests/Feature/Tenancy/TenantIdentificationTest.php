@@ -5,7 +5,10 @@ namespace Tests\Feature\Tenancy;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Stancl\Tenancy\Database\Models\Domain;
+use Stancl\Tenancy\Exceptions\DomainOccupiedByOtherTenantException;
 use Tests\TestCase;
 
 /**
@@ -102,7 +105,71 @@ class TenantIdentificationTest extends TestCase
         $url = 'http://localhost/branch-domains/'.$branch->id;
 
         $this->actingAs($owner)->from('http://localhost/branches')->put($url, ['domain' => 'admin.superpowers.test', 'domain_enabled' => true])->assertSessionHasErrors('domain');
+        $this->put($url, ['domain' => 'superpowers.test', 'domain_enabled' => true])->assertSessionHasErrors('domain');
         $this->put($url, ['domain' => 'north.test.superpowers.test', 'domain_enabled' => true])->assertSessionHasNoErrors();
         $this->assertSame('north.test.superpowers.test', $branch->fresh()->domain);
+    }
+
+    public function test_a_branch_link_cannot_be_under_or_above_another_companys_address(): void
+    {
+        config(['powercollect.branch_domains_enabled' => true]);
+        Tenant::query()->findOrFail('alpha')->createDomain('ops.kahraba-beta.com');
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        $owner = User::factory()->superAdmin()->create();
+        $branch = Branch::factory()->create();
+        $url = 'http://localhost/branch-domains/'.$branch->id;
+
+        $this->actingAs($owner)->from('http://localhost/branches')->put($url, ['domain' => 'shop.kahraba-alpha.com', 'domain_enabled' => true])->assertSessionHasErrors('domain');
+        $this->put($url, ['domain' => 'kahraba-beta.com', 'domain_enabled' => true])->assertSessionHasErrors('domain');
+        $this->put($url, ['domain' => 'north.kahraba-test.com', 'domain_enabled' => true])->assertSessionHasNoErrors();
+        $this->assertSame('north.kahraba-test.com', $branch->fresh()->domain);
+    }
+
+    public function test_an_address_another_company_took_first_leaves_the_branch_and_its_old_address_as_they_were(): void
+    {
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        $branch = Branch::factory()->create(['domain' => 'old.kahraba-test.com']);
+        // Taken by another company between the form's check and the save.
+        Tenant::query()->findOrFail('alpha')->createDomain('new.kahraba-test.com');
+
+        $this->assertThrows(fn () => $branch->forceFill(['domain' => 'new.kahraba-test.com'])->save(), DomainOccupiedByOtherTenantException::class);
+
+        $this->assertSame('old.kahraba-test.com', Branch::query()->findOrFail($branch->id)->domain);
+        $this->assertSame(['new.kahraba-test.com' => 'alpha', 'old.kahraba-test.com' => self::TENANT], $this->owners(['old.kahraba-test.com', 'new.kahraba-test.com']));
+    }
+
+    public function test_a_branch_that_is_not_saved_lets_its_new_address_go_and_keeps_the_old_one(): void
+    {
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        $branch = Branch::factory()->create(['domain' => 'old.kahraba-test.com']);
+
+        $this->assertThrows(fn () => $branch->forceFill(['domain' => 'new.kahraba-test.com', 'name' => null])->save(), QueryException::class);
+
+        $this->assertSame(['old.kahraba-test.com' => self::TENANT], $this->owners(['old.kahraba-test.com', 'new.kahraba-test.com']));
+    }
+
+    public function test_a_branch_link_whose_address_is_another_companys_cannot_be_sent_again(): void
+    {
+        config(['powercollect.branch_domains_enabled' => true]);
+        Tenant::query()->findOrFail('alpha')->createDomain('north.kahraba-test.com');
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        $owner = User::factory()->superAdmin()->create();
+        $branch = Branch::factory()->create();
+        // As a save from before claims came first left it: the branch holds an address that is another company's.
+        Branch::query()->whereKey($branch->id)->update(['domain' => 'north.kahraba-test.com']);
+
+        $this->actingAs($owner)->from('http://localhost/branches')->put('http://localhost/branch-domains/'.$branch->id, ['domain' => 'north.kahraba-test.com', 'domain_enabled' => true])
+            ->assertSessionHasErrors('domain');
+    }
+
+    /**
+     * The company each of the addresses belongs to, by address.
+     *
+     * @param  list<string>  $domains
+     * @return array<string, string>
+     */
+    private function owners(array $domains): array
+    {
+        return Domain::query()->whereIn('domain', $domains)->orderBy('domain')->pluck('tenant_id', 'domain')->all();
     }
 }

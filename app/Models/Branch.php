@@ -28,8 +28,17 @@ class Branch extends Model
 
     protected static function booted(): void
     {
-        static::saved(TenantDomains::syncBranch(...));
-        static::deleted(TenantDomains::syncBranch(...));
+        static::deleted(TenantDomains::forgetBranch(...));
+    }
+
+    /**
+     * Saved with its domain claimed as one of its company's addresses first (TenantDomains).
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        return TenantDomains::saveBranch($this, fn (): bool => parent::save($options));
     }
 
     public function governorate(): BelongsTo
