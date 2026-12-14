@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
-import { Link, usePoll } from '@inertiajs/react';
+import { Link, router, usePoll } from '@inertiajs/react';
 import { Spinner } from '@heroui/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
-import { Notice } from '@/Components/UI';
+import { Notice, PrimaryKey } from '@/Components/UI';
 import { notify } from '@/lib/notify';
 
 /**
  * A company being prepared: the page asks again every few seconds until it
  * is ready or has failed. Once ready it shows the sign-in address and the
- * first Super Admin's password, this one time.
+ * first Super Admin's password until «تم النسخ», then never again.
  */
 export default function Provisioning({ provisioning, credentials }) {
     const pending = ['pending', 'running'].includes(provisioning.status);
@@ -44,10 +44,11 @@ export default function Provisioning({ provisioning, credentials }) {
 
                 {provisioning.status === 'ready' && credentials && (
                     <div className="sp-stack">
-                        <Notice tone="success" title="الشركة جاهزة">انسخ بيانات الدخول الآن وأرسلها للشركة: كلمة المرور لا تظهر مرة أخرى.</Notice>
+                        <Notice tone="success" title="الشركة جاهزة">انسخ بيانات الدخول وأرسلها للشركة، ثم اضغط «تم النسخ»: بعدها لا تظهر كلمة المرور مرة أخرى.</Notice>
                         <Secret label="رابط الدخول" value={provisioning.loginUrl} onCopy={copy} />
                         <Secret label="اسم المستخدم" value={credentials.username} onCopy={copy} />
                         <Secret label="كلمة المرور" value={credentials.password} onCopy={copy} />
+                        <PrimaryKey type="button" onClick={() => router.post(`/panel/provisionings/${provisioning.id}/copied`)}>تم النسخ</PrimaryKey>
                     </div>
                 )}
 

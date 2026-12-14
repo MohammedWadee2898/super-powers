@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Platform;
 use App\Enums\SignupRequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\UpdateSignupRequestStatusRequest;
+use App\Models\PlatformAuditLog;
 use App\Models\SignupRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,12 @@ class SignupRequestController extends Controller
 
     public function update(UpdateSignupRequestStatusRequest $request, SignupRequest $signupRequest): RedirectResponse
     {
+        $from = $signupRequest->status;
         $signupRequest->forceFill($request->validated())->save();
+
+        if ($from !== $signupRequest->status) {
+            PlatformAuditLog::record('request.status', $signupRequest->tenant_id, ['request' => $signupRequest->company_name, 'from' => $from->value, 'to' => $signupRequest->status->value]);
+        }
 
         return back()->with('status', 'تم تحديث حالة الطلب.');
     }

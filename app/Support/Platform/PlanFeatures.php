@@ -7,6 +7,9 @@ use App\Enums\PlanFeature;
 use App\Enums\PlanLimit;
 use App\Models\Plan;
 use App\Models\TenantPlan;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,6 +22,9 @@ use Illuminate\Validation\ValidationException;
  */
 class PlanFeatures
 {
+    /** How long an add waits for another one under the same limit to finish. */
+    public const LOCK_WAIT_SECONDS = 5;
+
     private bool $resolved = false;
 
     private ?Plan $plan = null;
@@ -45,6 +51,36 @@ class PlanFeatures
         $feature = PlanFeature::forPermission($key);
 
         return $feature === null || $this->allows($feature);
+    }
+
+    /**
+     * Add one more of what the plan limits, after checking there is room:
+     * the check and the adding hold the company's lock on that limit, so two
+     * adds at once cannot both take the last place. Without a limit it is
+     * added at once.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $add
+     * @return TResult
+     *
+     * @throws ValidationException
+     */
+    public function withRoomFor(PlanLimit $limit, Closure $add): mixed
+    {
+        if ($this->plan()?->limit($limit) === null) {
+            return $add();
+        }
+
+        try {
+            return Cache::lock('plan-limit:'.tenant()->getTenantKey().':'.$limit->value, 30)->block(self::LOCK_WAIT_SECONDS, function () use ($limit, $add): mixed {
+                $this->ensureCanAdd($limit);
+
+                return $add();
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['plan_limit' => __('Another addition is being saved. Try again in a moment.')]);
+        }
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -48,6 +49,16 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
         return $this->provisioning->tenant_id;
     }
 
+    /**
+     * Never two runs for one provisioning at the same time; a second is dropped, not put back.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping((string) $this->provisioning->getKey()))->dontRelease()->expireAfter($this->timeout + 60)];
+    }
+
     public function handle(TenantProvisioner $provisioner): void
     {
         $claimed = CompanyProvisioning::query()->whereKey($this->provisioning->getKey())->where('status', ProvisioningStatus::Pending)->update(['status' => ProvisioningStatus::Running]);
@@ -75,6 +86,22 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        try {
+            $this->finish($provisioning, $password);
+        } catch (Throwable $exception) {
+            // Never left open without the status and plan it was made with, or with a password nobody will see: undone, as a failed step of the provisioner is.
+            report($exception);
+            $this->undo($provisioning);
+            $this->failed($exception);
+        }
+    }
+
+    /**
+     * The company's status and plan, the request it came from, and its first
+     * sign-in kept for the panel: all saved, or none.
+     */
+    private function finish(CompanyProvisioning $provisioning, string $password): void
+    {
         DB::connection($provisioning->getConnectionName())->transaction(function () use ($provisioning, $password): void {
             Tenant::query()->findOrFail($provisioning->tenant_id)->forceFill(['status' => $provisioning->company_status])->save();
 
@@ -104,11 +131,36 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * The run failed or was stopped (its timeout): marked failed unless it got as far as ready.
+     * Remove the company just made: its record, addresses and the database
+     * made for it (a database made beforehand on the hosting panel is kept).
+     */
+    private function undo(CompanyProvisioning $provisioning): void
+    {
+        $tenant = Tenant::query()->find($provisioning->tenant_id);
+
+        if ($tenant === null) {
+            return;
+        }
+
+        if ($provisioning->database_name === null) {
+            rescue(fn () => $tenant->database()->manager()->deleteDatabase($tenant));
+        }
+
+        $tenant->delete();
+    }
+
+    /**
+     * The run failed or was stopped (its timeout): marked failed and audited,
+     * only while it is still pending or running (claimed by this run), so a
+     * provisioning that got as far as ready is never touched.
      */
     public function failed(?Throwable $exception): void
     {
-        CompanyProvisioning::query()->whereKey($this->provisioning->getKey())->whereIn('status', ProvisioningStatus::inProgress())
+        $marked = CompanyProvisioning::query()->whereKey($this->provisioning->getKey())->whereIn('status', ProvisioningStatus::inProgress())
             ->update(['status' => ProvisioningStatus::Failed, 'error' => $exception?->getMessage()]);
+
+        if ($marked > 0) {
+            PlatformAuditLog::record('company.failed', $this->provisioning->tenant_id, ['error' => $exception?->getMessage()], PlatformAdmin::query()->find($this->provisioning->platform_admin_id));
+        }
     }
 }

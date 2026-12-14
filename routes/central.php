@@ -52,6 +52,7 @@ foreach (config('tenancy.central_domains') as $index => $domain) {
                     Route::get('/companies/create', [CompanyController::class, 'create'])->name('companies.create');
                     Route::post('/companies', [CompanyController::class, 'store'])->name('companies.store');
                     Route::get('/provisionings/{provisioning}', [CompanyController::class, 'provisioning'])->name('provisionings.show');
+                    Route::post('/provisionings/{provisioning}/copied', [CompanyController::class, 'credentialsCopied'])->name('provisionings.copied');
                     Route::put('/companies/{tenant}/status', [CompanyController::class, 'updateStatus'])->name('companies.status');
                 });
 

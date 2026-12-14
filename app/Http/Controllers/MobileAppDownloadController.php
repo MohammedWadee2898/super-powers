@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -54,9 +55,15 @@ class MobileAppDownloadController extends Controller
             ->timeout(15);
 
         try {
-            $assets = $github->acceptJson()->get('releases/tags/android-v'.$version)->throw()->json('assets');
-            $asset = collect(is_array($assets) ? $assets : [])->firstWhere('name', self::ASSET);
-            abort_if(! is_array($asset) || ! is_int($asset['id'] ?? null), 404);
+            // The asset's id is looked up once in 10 minutes, so visitors do not spend the token's quota; the signed link itself is short-lived and asked for each time.
+            $assetId = Cache::remember("mobile-app-asset:{$version}", now()->addMinutes(10), function () use ($github, $version): ?int {
+                $assets = $github->acceptJson()->get('releases/tags/android-v'.$version)->throw()->json('assets');
+                $asset = collect(is_array($assets) ? $assets : [])->firstWhere('name', self::ASSET);
+
+                return is_array($asset) && is_int($asset['id'] ?? null) ? $asset['id'] : null;
+            });
+            abort_if($assetId === null, 404);
+            $asset = ['id' => $assetId];
 
             $location = $github->withOptions(['allow_redirects' => false])->accept('application/octet-stream')
                 ->get('releases/assets/'.$asset['id'])->throw()->header('Location');

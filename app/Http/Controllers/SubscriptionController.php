@@ -110,7 +110,6 @@ class SubscriptionController extends Controller
      */
     public function store(StoreSubscriptionRequest $request, PlanFeatures $plan): RedirectResponse
     {
-        $plan->ensureCanAdd(PlanLimit::Subscriptions);
         $actor = auth()->user();
         $data = $request->safe()->except(['charge_subscription_fee', 'source_subscription_id']);
         $chargeSubscriptionFee = $request->boolean('charge_subscription_fee');
@@ -128,7 +127,7 @@ class SubscriptionController extends Controller
         $data = SubscriptionPage::enforceMinimumChargePermission($actor, $data);
         $data = SubscriptionPage::enforceKilowattPricePermission($actor, $data);
 
-        $subscription = DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
+        $subscription = $plan->withRoomFor(PlanLimit::Subscriptions, fn (): Subscription => DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
             $subscription = new Subscription($data);
 
             if ($sourceSubscription !== null) {
@@ -143,7 +142,7 @@ class SubscriptionController extends Controller
             }
 
             return $subscription;
-        });
+        }));
 
         $actor->notify(new ActionCompleted('subscription-created', $subscription->displayName()));
 

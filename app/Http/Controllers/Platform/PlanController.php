@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Platform;
 
 use App\Enums\BillingPeriod;
 use App\Enums\PlanFeature;
+use App\Enums\ProvisioningStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\PlanRequest;
+use App\Models\CompanyProvisioning;
 use App\Models\Plan;
 use App\Models\PlatformAuditLog;
 use Illuminate\Http\RedirectResponse;
@@ -63,6 +65,10 @@ class PlanController extends Controller
     {
         if ($plan->tenantPlans()->exists()) {
             throw ValidationException::withMessages(['delete' => 'لا يمكن حذف خطة عليها شركات. انقل الشركات إلى خطة أخرى أولاً.']);
+        }
+
+        if (CompanyProvisioning::query()->where('plan_id', $plan->id)->whereIn('status', ProvisioningStatus::inProgress())->exists()) {
+            throw ValidationException::withMessages(['delete' => 'لا يمكن حذف خطة شركةٍ قيد التجهيز. انتظر حتى تجهز ثم انقلها إلى خطة أخرى.']);
         }
 
         $plan->delete();

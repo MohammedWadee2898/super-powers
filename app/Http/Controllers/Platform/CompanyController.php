@@ -46,7 +46,7 @@ class CompanyController extends Controller
         ]);
     }
 
-    public function show(Tenant $tenant): Response
+    public function show(Request $request, Tenant $tenant): Response
     {
         $tenant->load(['domains', 'tenantPlan.plan']);
 
@@ -60,8 +60,10 @@ class CompanyController extends Controller
             ],
             'plans' => Plan::query()->ordered()->get(['id', 'name']),
             'statuses' => TenantStatus::options(),
-            'audit' => PlatformAuditLog::query()->with('admin:id,name')->where('tenant_id', $tenant->id)->latest('id')->limit(20)->get()
-                ->map(fn (PlatformAuditLog $line): array => AuditLogController::line($line)),
+            // Its audit lines (with addresses) only for the roles that read the audit log.
+            'audit' => $request->user('platform')->may('audit')
+                ? PlatformAuditLog::query()->with('admin:id,name')->where('tenant_id', $tenant->id)->latest('id')->limit(20)->get()->map(fn (PlatformAuditLog $line): array => AuditLogController::line($line))
+                : null,
         ]);
     }
 
@@ -107,16 +109,14 @@ class CompanyController extends Controller
 
     /**
      * How the company's preparation is going; once it is ready, its sign-in
-     * address and its first Super Admin's password, shown this one time.
+     * address and its first Super Admin's password, shown until the owner
+     * says it is copied (credentialsCopied), then never again.
      */
     public function provisioning(CompanyProvisioning $provisioning): Response
     {
-        $credentials = null;
-
-        if ($provisioning->status === ProvisioningStatus::Ready && $provisioning->admin_password !== null) {
-            $credentials = ['username' => $provisioning->admin_username, 'password' => $provisioning->admin_password];
-            $provisioning->forceFill(['admin_password' => null, 'credentials_shown_at' => now()])->save();
-        }
+        $credentials = $provisioning->status === ProvisioningStatus::Ready && $provisioning->admin_password !== null
+            ? ['username' => $provisioning->admin_username, 'password' => $provisioning->admin_password]
+            : null;
 
         $scheme = parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https';
 
@@ -129,6 +129,20 @@ class CompanyController extends Controller
             ],
             'credentials' => $credentials,
         ]);
+    }
+
+    /**
+     * The owner has copied the first sign-in: the password is forgotten.
+     */
+    public function credentialsCopied(CompanyProvisioning $provisioning): RedirectResponse
+    {
+        $cleared = CompanyProvisioning::query()->whereKey($provisioning->id)->whereNotNull('admin_password')->update(['admin_password' => null, 'credentials_shown_at' => now()]);
+
+        if ($cleared > 0) {
+            PlatformAuditLog::record('credentials.viewed', $provisioning->tenant_id, ['username' => $provisioning->admin_username]);
+        }
+
+        return to_route('platform.provisionings.show', $provisioning);
     }
 
     public function updateStatus(UpdateCompanyStatusRequest $request, Tenant $tenant): RedirectResponse

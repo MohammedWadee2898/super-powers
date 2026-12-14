@@ -81,7 +81,6 @@ class UserController extends Controller
      */
     public function store(StoreUserRequest $request, PlanFeatures $plan): RedirectResponse
     {
-        $plan->ensureCanAdd(PlanLimit::Users);
         $actor = auth()->user();
         $data = $request->validated();
         $companyWide = $actor->isSuperAdmin() && $request->boolean('company_wide');
@@ -92,7 +91,7 @@ class UserController extends Controller
 
         $data['password'] = Hash::make($data['password']);
 
-        $user = User::create($data);
+        $user = $plan->withRoomFor(PlanLimit::Users, fn (): User => User::create($data));
         $request->user()->notify(new ActionCompleted('user-created', $user->name));
 
         return DashboardReturn::redirectAfterSave($request, 'users.index', 'user-created');

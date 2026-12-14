@@ -73,8 +73,12 @@ class CompanyManagementTest extends TestCase
             $page->where('provisioning.status', 'ready')->where('provisioning.loginUrl', 'http://north.superpowers.test/login')->where('credentials.username', 'owner');
             $password = $page->toArray()['props']['credentials']['password'];
         });
+        // Shown again (another poll, another tab) until the owner says it is copied, then never.
+        $this->get($this->panel("/provisionings/{$provisioning->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('credentials.password', $password));
+        $this->post($this->panel("/provisionings/{$provisioning->id}/copied"))->assertRedirect($this->panel("/provisionings/{$provisioning->id}"));
         $this->get($this->panel("/provisionings/{$provisioning->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('credentials', null)->where('provisioning.credentialsShown', true));
         $this->assertNull($provisioning->fresh()->admin_password);
+        $this->assertDatabaseHas('platform_audit_log', ['action' => 'credentials.viewed', 'tenant_id' => 'north', 'platform_admin_id' => $owner->id]);
 
         // The password shown is the Super Admin's.
         $admin = $tenant->run(fn (): User => User::query()->where('username', 'owner')->sole());
@@ -95,6 +99,7 @@ class CompanyManagementTest extends TestCase
         $this->assertSame(ProvisioningStatus::Failed, $provisioning->status);
         $this->assertStringContainsString('does not exist', $provisioning->error);
         $this->assertNull(Tenant::query()->find('east'));
+        $this->assertDatabaseHas('platform_audit_log', ['action' => 'company.failed', 'tenant_id' => 'east']);
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->where('provisionings.0.status', 'failed'));
 
         // Asked again, the new try takes the code's place.
@@ -121,6 +126,23 @@ class CompanyManagementTest extends TestCase
         $this->assertSame([ProvisioningStatus::Ready, $password], [$provisioning->fresh()->status, $provisioning->fresh()->admin_password]);
         $this->assertSame(1, PlatformAuditLog::query()->where('action', 'company.created')->count());
         $this->assertSame(['north.superpowers.test'], $tenant->domains->pluck('domain')->all());
+    }
+
+    public function test_a_company_whose_plan_or_status_cannot_be_saved_is_undone_not_left_open(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        $this->companyDatabasesGoToAScratchPlace();
+        $provisioning = $this->provisioning('north');
+        $provisioning->forceFill(['plan_id' => Plan::factory()->create()->id, 'company_status' => TenantStatus::Trial])->save();
+        TenantPlan::creating(fn () => throw new RuntimeException('The plan could not be saved.'));
+
+        (new ProvisionCompany($provisioning))->handle(app(TenantProvisioner::class));
+
+        $this->assertNull(Tenant::query()->find('north'));
+        $this->assertDatabaseMissing('domains', ['domain' => 'north.superpowers.test'], config('tenancy.database.central_connection'));
+        $this->assertFalse((new Tenant)->forceFill(['id' => 'north'])->database()->manager()->databaseExists(config('tenancy.database.prefix').'north'));
+        $this->assertSame([ProvisioningStatus::Failed, 'The plan could not be saved.', null], [$provisioning->fresh()->status, $provisioning->fresh()->error, $provisioning->fresh()->admin_password]);
+        $this->assertTrue(PlatformAuditLog::query()->where('action', 'company.failed')->where('tenant_id', 'north')->exists());
     }
 
     public function test_a_run_already_under_way_is_left_to_itself(): void
@@ -231,7 +253,8 @@ class CompanyManagementTest extends TestCase
         $this->signInToThePanel(PlatformRole::Support);
 
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->component('Platform/Companies/Index')->where('companies.0.id', self::TENANT)->where('companies.0.domain', 'localhost'));
-        $this->get($this->panel('/companies/'.self::TENANT))->assertInertia(fn (AssertableInertia $page) => $page->component('Platform/Companies/Show')->where('company.installDefaults', true));
+        // Support reads no audit lines (they carry addresses); the owner does.
+        $this->get($this->panel('/companies/'.self::TENANT))->assertInertia(fn (AssertableInertia $page) => $page->component('Platform/Companies/Show')->where('company.installDefaults', true)->where('audit', null));
         $this->get($this->panel('/companies/nobody'))->assertNotFound();
     }
 
@@ -240,6 +263,14 @@ class CompanyManagementTest extends TestCase
         return CompanyProvisioning::query()->create([
             'tenant_id' => $code, 'name' => "شركة {$code}", 'domain' => "{$code}.superpowers.test", 'admin_username' => 'admin', 'admin_name' => 'مدير', 'company_status' => TenantStatus::Active,
         ]);
+    }
+
+    public function test_the_owner_reads_a_companys_audit_lines_on_its_page(): void
+    {
+        $owner = $this->signInToThePanel();
+        PlatformAuditLog::record('company.status', self::TENANT, ['from' => 'active', 'to' => 'suspended'], $owner);
+
+        $this->get($this->panel('/companies/'.self::TENANT))->assertInertia(fn (AssertableInertia $page) => $page->where('audit.0.action', 'company.status'));
     }
 
     /**

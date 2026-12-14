@@ -6,7 +6,7 @@ const expect = browserExpect.configure({ timeout: 15_000 });
 /**
  * The platform panel on the platform's own domain: the owner signs in, a
  * landing request reaches the inbox, a plan is added, and a company is made
- * from the request with its first sign-in shown once. Then the panel's pages
+ * from the request with its first sign-in shown until it is marked copied. Then the panel's pages
  * in light and dark, at desktop and phone width: no sideways scroll and no
  * serious or critical axe finding (WCAG 2.1 A and AA).
  */
@@ -90,6 +90,11 @@ async function check(page, label) {
         await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
         await expect(page.getByText('الشركة جاهزة')).toBeVisible();
         await expect(page.getByText('http://north.localhost')).toBeVisible();
+        // Still there after a reload, until the owner says it is copied; then gone for good.
+        await page.reload();
+        await expect(page.getByText('كلمة المرور', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'تم النسخ' }).click();
+        await expect(page.getByText('عُرضت كلمة مرور المدير مرة واحدة من قبل')).toBeVisible();
         await page.reload();
         await expect(page.getByText('عُرضت كلمة مرور المدير مرة واحدة من قبل')).toBeVisible();
         await context.close();

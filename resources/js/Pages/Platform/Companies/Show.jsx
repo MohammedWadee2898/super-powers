@@ -91,10 +91,12 @@ export default function CompanyShow({ company, plans, statuses, audit }) {
                     </section>
                 )}
 
-                <section className="sp-card" aria-labelledby="company-audit">
-                    <h2 id="company-audit">آخر ما جرى</h2>
-                    <AuditLines lines={audit} compact />
-                </section>
+                {audit && (
+                    <section className="sp-card sp-table-wrap" aria-labelledby="company-audit">
+                        <h2 id="company-audit">آخر ما جرى</h2>
+                        <AuditLines lines={audit} compact />
+                    </section>
+                )}
             </div>
 
             <ConfirmDialog

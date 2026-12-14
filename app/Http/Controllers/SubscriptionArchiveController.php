@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PlanLimit;
 use App\Http\Requests\ArchiveSubscriptionRequest;
 use App\Http\Requests\RestoreSubscriptionRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionArchiveEvent;
 use App\Notifications\ActionCompleted;
+use App\Support\Platform\PlanFeatures;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -39,11 +41,12 @@ class SubscriptionArchiveController extends Controller
         return back()->with('status', 'subscription-archived');
     }
 
-    public function destroy(RestoreSubscriptionRequest $request, Subscription $subscription): RedirectResponse
+    public function destroy(RestoreSubscriptionRequest $request, Subscription $subscription, PlanFeatures $plan): RedirectResponse
     {
         $data = $request->validated();
 
-        DB::transaction(function () use ($request, $subscription, $data): void {
+        // A restored subscription takes a place in the plan's limit again (archived ones keep none).
+        $plan->withRoomFor(PlanLimit::Subscriptions, fn () => DB::transaction(function () use ($request, $subscription, $data): void {
             $current = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
             $this->authorize('restore', $current);
 
@@ -60,7 +63,7 @@ class SubscriptionArchiveController extends Controller
             $current->service_ended_on = null;
             $current->archive_reason = null;
             $current->save();
-        });
+        }));
 
         $request->user()->notify(new ActionCompleted('subscription-restored', $subscription->displayName()));
 

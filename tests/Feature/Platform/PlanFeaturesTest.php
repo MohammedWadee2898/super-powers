@@ -11,7 +11,9 @@ use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 /**
@@ -89,6 +91,38 @@ class PlanFeaturesTest extends TestCase
         $this->post(route('subscriptions.store'), $this->subscription($branch, '087654321'))->assertSessionHasErrors('plan_limit');
 
         $this->assertSame(2, Subscription::query()->count());
+    }
+
+    public function test_restoring_an_archived_subscription_takes_a_place_in_the_limit(): void
+    {
+        $owner = User::factory()->superAdmin()->create();
+        $branch = Branch::factory()->create();
+        $archived = Subscription::factory()->for($branch)->create(['archived_at' => now()]);
+        Subscription::factory()->for($branch)->create();
+        $this->putTheCompanyOn(['max_subscriptions' => 1]);
+
+        $this->actingAs($owner)->delete(route('subscriptions.archive.destroy', $archived), ['reason' => 'عاد للاشتراك', 'confirmed' => true])
+            ->assertSessionHasErrors('plan_limit');
+
+        $this->assertNotNull($archived->fresh()->archived_at);
+    }
+
+    public function test_an_add_waits_for_another_under_the_same_limit_and_is_refused_if_it_does_not_end(): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $owner = User::factory()->superAdmin()->create();
+        $this->putTheCompanyOn(['max_branches' => 5]);
+        // Another request is adding a branch and holds the company's branch limit.
+        $other = Cache::lock('plan-limit:'.self::TENANT.':max_branches', 30);
+        $other->get();
+
+        $this->actingAs($owner)->post(route('branches.store'), ['name' => 'فرع ثانٍ'])
+            ->assertSessionHasErrors(['plan_limit' => 'تُحفظ إضافة أخرى الآن. حاول مرة أخرى بعد لحظة.']);
+        $this->assertSame(0, Branch::query()->count());
+
+        $other->release();
+        $this->post(route('branches.store'), ['name' => 'فرع ثانٍ'])->assertSessionHasNoErrors();
+        $this->assertSame(1, Branch::query()->count());
     }
 
     public function test_a_company_with_no_plan_has_no_limits(): void

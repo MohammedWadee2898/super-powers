@@ -72,8 +72,7 @@ class BranchController extends Controller
      */
     public function store(StoreBranchRequest $request, PlanFeatures $plan): RedirectResponse
     {
-        $plan->ensureCanAdd(PlanLimit::Branches);
-        $branch = Branch::create($request->validated());
+        $branch = $plan->withRoomFor(PlanLimit::Branches, fn (): Branch => Branch::create($request->validated()));
         $request->user()->notify(new ActionCompleted('branch-created', $branch->name));
 
         return DashboardReturn::redirectAfterSave($request, 'branches.index', 'branch-created');

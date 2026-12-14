@@ -3,6 +3,7 @@
 namespace Tests\Feature\Platform;
 
 use App\Enums\PlatformRole;
+use App\Models\CompanyProvisioning;
 use App\Models\Plan;
 use App\Models\TenantPlan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -91,6 +92,10 @@ class PlanManagementTest extends TestCase
         $this->signInToThePanel();
 
         $this->delete($this->panel("/plans/{$used->id}"))->assertSessionHasErrors('delete');
+        $awaited = Plan::factory()->create();
+        CompanyProvisioning::query()->create(['tenant_id' => 'north', 'name' => 'الشمال', 'domain' => 'north.test', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'company_status' => 'active', 'plan_id' => $awaited->id]);
+        $this->delete($this->panel("/plans/{$awaited->id}"))->assertSessionHasErrors(['delete' => 'لا يمكن حذف خطة شركةٍ قيد التجهيز. انتظر حتى تجهز ثم انقلها إلى خطة أخرى.']);
+        $this->assertModelExists($awaited);
         $this->delete($this->panel("/plans/{$unused->id}"))->assertSessionHasNoErrors();
 
         $this->assertModelExists($used);

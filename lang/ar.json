@@ -999,5 +999,6 @@
     "Plan limit: branches": "الفروع",
     "Plan limit: users": "المستخدمين",
     "Unlimited": "غير محدود",
-    "The company has reached its plan's limit of :most :what. To add more, upgrade the plan with the platform's team.": "وصلت الشركة إلى حد خطتها (:most) من :what. لإضافة المزيد رقِّ الخطة بالتواصل مع إدارة المنصة."
+    "The company has reached its plan's limit of :most :what. To add more, upgrade the plan with the platform's team.": "وصلت الشركة إلى حد خطتها (:most) من :what. لإضافة المزيد رقِّ الخطة بالتواصل مع إدارة المنصة.",
+    "Another addition is being saved. Try again in a moment.": "تُحفظ إضافة أخرى الآن. حاول مرة أخرى بعد لحظة."
 }
