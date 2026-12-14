@@ -5,7 +5,7 @@ import { AddKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable,
 export const STATUS_TONES = { trial: 'blue', active: 'green', suspended: 'amber', cancelled: 'red' };
 
 /** The companies on the platform, with those still being prepared (or that failed) above them. */
-export default function CompaniesIndex({ companies, provisionings }) {
+export default function CompaniesIndex({ companies, provisionings, endingSoon = [] }) {
     const { admin } = usePage().props;
 
     return (
@@ -23,6 +23,20 @@ export default function CompaniesIndex({ companies, provisionings }) {
                         </Notice>
                     ))}
                 </div>
+            )}
+            {endingSoon.length > 0 && (
+                <Notice tone="warn" title="تنتهي خلال 7 أيام" className="mb-4">
+                    <ul className="sp-stack">
+                        {endingSoon.map((company) => (
+                            <li key={company.id}>
+                                <Link href={`/panel/companies/${company.id}`} className="font-bold underline">{company.name}</Link>
+                                {` — ${company.onTrial ? 'نهاية التجربة' : 'نهاية الخطة'} `}
+                                <bdi dir="ltr">{company.endsOn}</bdi>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-2">تُوقَف الشركة تلقائياً في اليوم التالي لانتهائها ما لم تُمدَّد خطتها.</p>
+                </Notice>
             )}
             <div className="sp-card sp-table-wrap">
                 <ListTable aria-label="الشركات">

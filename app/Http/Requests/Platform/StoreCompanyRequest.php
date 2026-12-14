@@ -36,7 +36,7 @@ class StoreCompanyRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:120'],
-            'code' => ['required', 'string', 'regex:'.TenantProvisioner::ID_PATTERN, Rule::unique(Tenant::class, 'id'), Rule::unique(CompanyProvisioning::class, 'tenant_id')->where('status', ProvisioningStatus::Pending->value)],
+            'code' => ['required', 'string', 'regex:'.TenantProvisioner::ID_PATTERN, Rule::unique(Tenant::class, 'id'), Rule::unique(CompanyProvisioning::class, 'tenant_id')->whereIn('status', array_column(ProvisioningStatus::inProgress(), 'value'))],
             'domain' => [Rule::requiredIf(blank(config('tenancy.subdomain_base'))), 'nullable', 'string', 'max:190', 'regex:/^(?=.{1,190}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/'],
             'database_name' => ['nullable', 'string', 'regex:'.TenantProvisioner::DATABASE_NAME_PATTERN],
             'admin_username' => ['required', 'string', 'alpha_dash:ascii', 'max:50'],
@@ -63,7 +63,7 @@ class StoreCompanyRequest extends FormRequest
 
             if (in_array($domain, [...config('tenancy.central_domains'), strtolower((string) config('tenancy.subdomain_base'))], true)
                 || Domain::query()->where('domain', $domain)->exists()
-                || CompanyProvisioning::query()->where('domain', $domain)->where('status', ProvisioningStatus::Pending->value)->exists()) {
+                || CompanyProvisioning::query()->where('domain', $domain)->whereIn('status', ProvisioningStatus::inProgress())->exists()) {
                 $validator->errors()->add($this->filled('domain') ? 'domain' : 'code', "العنوان {$domain} مستخدم.");
             }
         }];

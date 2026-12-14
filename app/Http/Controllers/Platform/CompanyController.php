@@ -27,10 +27,20 @@ use Inertia\Response;
  */
 class CompanyController extends Controller
 {
+    /** How many days ahead the list of companies whose trial or plan ends soon looks. */
+    public const ENDING_SOON_DAYS = 7;
+
     public function index(): Response
     {
+        $companies = Tenant::query()->with(['domains', 'tenantPlan.plan'])->orderBy('name')->get();
+
         return Inertia::render('Platform/Companies/Index', [
-            'companies' => Tenant::query()->with(['domains', 'tenantPlan.plan'])->orderBy('name')->get()->map(fn (Tenant $tenant): array => $this->summary($tenant)),
+            'companies' => $companies->map(fn (Tenant $tenant): array => $this->summary($tenant)),
+            'endingSoon' => $companies
+                ->filter(fn (Tenant $tenant): bool => $tenant->isActive() && $tenant->endsOn()?->between(today(), today()->addDays(self::ENDING_SOON_DAYS)) === true)
+                ->sortBy(fn (Tenant $tenant): string => $tenant->endsOn()->toDateString())
+                ->map(fn (Tenant $tenant): array => ['id' => $tenant->id, 'name' => $tenant->name, 'endsOn' => $tenant->endsOn()->toDateString(), 'onTrial' => $tenant->status === TenantStatus::Trial])
+                ->values(),
             'provisionings' => CompanyProvisioning::query()->where('status', '!=', ProvisioningStatus::Ready)->latest()->get()
                 ->map(fn (CompanyProvisioning $provisioning): array => [...$provisioning->only(['id', 'tenant_id', 'name', 'domain', 'error']), 'status' => $provisioning->status->value]),
         ]);
@@ -72,7 +82,7 @@ class CompanyController extends Controller
 
         $provisioning = DB::connection((new CompanyProvisioning)->getConnectionName())->transaction(function () use ($request, $data): CompanyProvisioning {
             // An earlier try at the same code gives way to this one: one that failed, or one whose company is gone (the code is free).
-            CompanyProvisioning::query()->where('tenant_id', $data['code'])->where('status', '!=', ProvisioningStatus::Pending)->delete();
+            CompanyProvisioning::query()->where('tenant_id', $data['code'])->whereNotIn('status', ProvisioningStatus::inProgress())->delete();
 
             return CompanyProvisioning::query()->create([
                 'tenant_id' => $data['code'],

@@ -11,7 +11,7 @@ import { notify } from '@/lib/notify';
  * first Super Admin's password, this one time.
  */
 export default function Provisioning({ provisioning, credentials }) {
-    const pending = provisioning.status === 'pending';
+    const pending = ['pending', 'running'].includes(provisioning.status);
     const { stop } = usePoll(3000, {}, { autoStart: pending });
 
     // Once it is ready the password is shown and gone from the server: asking again would hide it.

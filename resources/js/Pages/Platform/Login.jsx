@@ -1,5 +1,5 @@
 import '../../../css/platform.css';
-import { Alert, Button, FieldError, Input, Label, Spinner, TextField } from '@heroui/react';
+import { Alert, Button, Input, Label, Spinner, TextField } from '@heroui/react';
 import { Form, Head, usePage } from '@inertiajs/react';
 import PlatformLogo from '@/Components/Landing/PlatformLogo';
 import { CheckBox } from '@/Components/UI';
@@ -32,11 +32,11 @@ export default function PlatformLogin() {
                                 <Label>البريد الإلكتروني</Label>
                                 <Input dir="ltr" autoFocus />
                             </TextField>
-                            <TextField name="password" type="password" autoComplete="current-password" isRequired isInvalid={Boolean(errors.password)}>
+                            <TextField name="password" type="password" autoComplete="current-password" isRequired>
                                 <Label>كلمة المرور</Label>
                                 <Input dir="ltr" />
-                                <FieldError>{errors.password}</FieldError>
                             </TextField>
+                            {errors.password && <p className="sp-error" role="alert">{errors.password}</p>}
                             <CheckBox name="remember" value="1" checked={remember} onChange={(event) => setRemember(event.target.checked)}>
                                 تذكّرني على هذا الجهاز
                             </CheckBox>

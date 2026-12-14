@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\TenantStatus;
 use App\Support\Tenancy\TenantDatabaseConfig;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
@@ -101,6 +102,15 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function primaryDomain(): ?string
     {
         return $this->loadMissing('domains')->domains->sortBy('id')->first()?->domain;
+    }
+
+    /**
+     * The last day the company is open on its plan, when its plan applies
+     * (not the adopted install, not a company without a plan) and has an end.
+     */
+    public function endsOn(): ?CarbonInterface
+    {
+        return $this->usesInstallDefaults() ? null : $this->tenantPlan?->endsOn($this->status);
     }
 
     /**

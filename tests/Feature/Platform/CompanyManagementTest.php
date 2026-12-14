@@ -7,6 +7,7 @@ use App\Enums\ProvisioningStatus;
 use App\Enums\SignupRequestStatus;
 use App\Enums\TenantStatus;
 use App\Enums\UserRole;
+use App\Jobs\ProvisionCompany;
 use App\Models\CompanyProvisioning;
 use App\Models\Plan;
 use App\Models\PlatformAuditLog;
@@ -14,11 +15,14 @@ use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
+use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use RuntimeException;
 use Tests\Feature\Tenancy\MakesCompanies;
 use Tests\TestCase;
 
@@ -99,6 +103,62 @@ class CompanyManagementTest extends TestCase
         $this->assertSame(1, CompanyProvisioning::query()->count());
     }
 
+    public function test_a_second_run_of_the_preparation_neither_makes_a_second_database_nor_overwrites_the_first(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        $this->companyDatabasesGoToAScratchPlace();
+        $provisioning = $this->provisioning('north');
+
+        (new ProvisionCompany($provisioning))->handle(app(TenantProvisioner::class));
+        $tenant = $this->dropAfterwards(Tenant::query()->findOrFail('north'));
+        $password = $provisioning->fresh()->admin_password;
+        $this->assertNotNull($password);
+
+        // Run again (a retry, a second worker): nothing is made or changed.
+        (new ProvisionCompany($provisioning))->handle(app(TenantProvisioner::class));
+
+        $this->assertSame(['north', self::TENANT], Tenant::query()->orderBy('id')->pluck('id')->all());
+        $this->assertSame([ProvisioningStatus::Ready, $password], [$provisioning->fresh()->status, $provisioning->fresh()->admin_password]);
+        $this->assertSame(1, PlatformAuditLog::query()->where('action', 'company.created')->count());
+        $this->assertSame(['north.superpowers.test'], $tenant->domains->pluck('domain')->all());
+    }
+
+    public function test_a_run_already_under_way_is_left_to_itself(): void
+    {
+        $provisioning = $this->provisioning('north');
+        $provisioning->forceFill(['status' => ProvisioningStatus::Running])->save();
+
+        (new ProvisionCompany($provisioning))->handle(app(TenantProvisioner::class));
+
+        $this->assertNull(Tenant::query()->find('north'));
+        $this->assertSame(ProvisioningStatus::Running, $provisioning->fresh()->status);
+    }
+
+    public function test_a_company_is_queued_for_preparation_only_once(): void
+    {
+        Queue::fake();
+        $provisioning = $this->provisioning('north');
+
+        ProvisionCompany::dispatch($provisioning);
+        ProvisionCompany::dispatch($provisioning);
+
+        Queue::assertPushed(ProvisionCompany::class, 1);
+    }
+
+    public function test_a_run_stopped_by_its_timeout_is_shown_as_failed_but_a_finished_one_stays_ready(): void
+    {
+        $stopped = $this->provisioning('north');
+        $stopped->forceFill(['status' => ProvisioningStatus::Running])->save();
+        $finished = $this->provisioning('south');
+        $finished->forceFill(['status' => ProvisioningStatus::Ready])->save();
+
+        (new ProvisionCompany($stopped))->failed(new RuntimeException('timed out'));
+        (new ProvisionCompany($finished))->failed(new RuntimeException('timed out'));
+
+        $this->assertSame([ProvisioningStatus::Failed, 'timed out'], [$stopped->fresh()->status, $stopped->fresh()->error]);
+        $this->assertSame(ProvisioningStatus::Ready, $finished->fresh()->status);
+    }
+
     public function test_a_new_company_needs_a_free_code_and_address(): void
     {
         config(['tenancy.subdomain_base' => 'superpowers.test']);
@@ -173,6 +233,13 @@ class CompanyManagementTest extends TestCase
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->component('Platform/Companies/Index')->where('companies.0.id', self::TENANT)->where('companies.0.domain', 'localhost'));
         $this->get($this->panel('/companies/'.self::TENANT))->assertInertia(fn (AssertableInertia $page) => $page->component('Platform/Companies/Show')->where('company.installDefaults', true));
         $this->get($this->panel('/companies/nobody'))->assertNotFound();
+    }
+
+    private function provisioning(string $code): CompanyProvisioning
+    {
+        return CompanyProvisioning::query()->create([
+            'tenant_id' => $code, 'name' => "شركة {$code}", 'domain' => "{$code}.superpowers.test", 'admin_username' => 'admin', 'admin_name' => 'مدير', 'company_status' => TenantStatus::Active,
+        ]);
     }
 
     /**

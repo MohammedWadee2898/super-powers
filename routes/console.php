@@ -16,5 +16,8 @@ Schedule::command('backup:run')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('closings:process')->everyMinute()->withoutOverlapping(10);
 Schedule::command('readings:prepare-distributions')->hourly()->withoutOverlapping(10);
 
+// A company whose trial or plan has ended is suspended the next day (its data kept; the panel can resume it).
+Schedule::command('platform:expire-companies')->dailyAt('00:20')->withoutOverlapping(10);
+
 // A queue that keeps more than 100 jobs waiting (a stopped worker) is reported, through the QueueBusy event.
 Schedule::command('queue:monitor database:default --max=100')->everyFiveMinutes();

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\TenantStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +24,18 @@ class TenantPlan extends Model
             'ends_at' => 'date',
             'trial_ends_at' => 'date',
         ];
+    }
+
+    /**
+     * The last day the company is open on this plan: the end of its trial
+     * while it is on trial (or the plan's end, if sooner), else the plan's
+     * end; none for an open-ended plan.
+     */
+    public function endsOn(TenantStatus $status): ?CarbonInterface
+    {
+        $ends = array_filter([$status === TenantStatus::Trial ? $this->trial_ends_at : null, $this->ends_at]);
+
+        return $ends === [] ? null : min($ends);
     }
 
     /**

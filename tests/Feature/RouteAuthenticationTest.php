@@ -34,12 +34,12 @@ class RouteAuthenticationTest extends TestCase
 
     /**
      * The platform's own addresses (its central domain) a visitor may reach:
-     * the landing page, its request form, the app's download and the panel's
-     * sign-in. Every other one sends the visitor to the panel's sign-in.
+     * the landing page, its request form, the app's download, the step that
+     * sends a visitor to their company's sign-in, and the panel's sign-in. Every other one sends the visitor to the panel's sign-in.
      *
      * @var list<string>
      */
-    private const PUBLIC_PLATFORM_ROUTES = ['GET /', 'POST requests', 'GET app/download', 'GET panel/login', 'POST panel/login'];
+    private const PUBLIC_PLATFORM_ROUTES = ['GET /', 'POST requests', 'GET app/download', 'GET login', 'POST login', 'GET panel/login', 'POST panel/login'];
 
     /**
      * Laravel's own route for private files: it answers only a signed link, so a visitor gets 403.

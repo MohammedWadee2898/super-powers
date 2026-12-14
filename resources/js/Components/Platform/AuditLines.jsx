@@ -6,6 +6,7 @@ export const ACTIONS = {
     'company.created': 'إنشاء شركة',
     'company.status': 'تغيير حالة شركة',
     'company.plan': 'تغيير خطة شركة',
+    'company.expired': 'إيقاف شركة انتهت خطتها',
     'plan.created': 'إضافة خطة',
     'plan.updated': 'تعديل خطة',
     'plan.deleted': 'حذف خطة',

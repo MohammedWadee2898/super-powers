@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CompanySignInController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\MobileAppDownloadController;
 use App\Http\Controllers\Platform\AuditLogController;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Route;
 | the platform panel under /panel (the `platform` guard). The company
 | routes (web.php, api.php) answer 404 there, and these answer 404 on a
 | company's address. The first central domain is the platform's main
-| address, whose routes are named; the others answer the same pages.
+| address, whose routes are named; the others answer the same pages. Its
+| /login is a step that sends a visitor on to their company's own sign-in.
 |
 */
 
@@ -29,6 +31,8 @@ foreach (config('tenancy.central_domains') as $index => $domain) {
         Route::get('/', [LandingController::class, 'show'])->name('landing.show');
         Route::post('/requests', [LandingController::class, 'store'])->name('landing.requests.store');
         Route::get('/app/download', [MobileAppDownloadController::class, 'download'])->middleware('throttle:12,1')->name('landing.app.download');
+        Route::get('/login', [CompanySignInController::class, 'create'])->name('company-sign-in');
+        Route::post('/login', [CompanySignInController::class, 'store'])->middleware('throttle:10,1')->name('company-sign-in.store');
 
         Route::prefix('panel')->name('platform.')->group(function (): void {
             Route::middleware('guest:platform')->group(function (): void {

@@ -55,6 +55,17 @@ async function check(page, label) {
         await page.getByRole('button', { name: 'أرسل الطلب' }).click();
         await expect(page.getByText('وصل طلبك')).toBeVisible();
 
+        // The landing page's sign-in sends a visitor on to their company's own.
+        await page.goto('/login');
+        await check(page, 'company sign-in');
+        await page.getByLabel('رمز الشركة').fill('nobody');
+        await page.getByRole('button', { name: 'متابعة' }).click();
+        await expect(page.getByText('لم نجد شركة بهذا الرمز')).toBeVisible();
+        await page.getByLabel('رمز الشركة').fill('browser');
+        await page.getByRole('button', { name: 'متابعة' }).click();
+        await page.waitForURL(/127\.0\.0\.1:\d+\/login$/);
+        await expect(page.getByRole('button', { name: 'تسجيل الدخول' })).toBeVisible();
+
         await page.goto('/panel/login');
         await check(page, 'sign-in');
         await signIn(page);
@@ -102,7 +113,7 @@ async function check(page, label) {
         }
 
         assert.deepEqual(errors, []);
-        console.log('Platform panel: sign-in, request inbox, plan, company from a request; light and dark, desktop and phone, accessible.');
+        console.log('Platform panel: company sign-in step, panel sign-in, request inbox, plan, company from a request; light and dark, desktop and phone, accessible.');
     } finally {
         await browser.close();
     }

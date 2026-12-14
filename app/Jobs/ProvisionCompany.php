@@ -11,6 +11,7 @@ use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Support\Tenancy\TenantProvisioner;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -22,8 +23,13 @@ use Throwable;
  * The first Super Admin's password is kept (encrypted) for the panel to
  * show once. A failure leaves no company behind (TenantProvisioner) and is
  * shown in the panel with its reason; the code can then be asked for again.
+ *
+ * It runs at most once per company: queued once per code (ShouldBeUnique),
+ * tried once, and a run first claims the record (pending → running), so a
+ * second run, however it comes, finds it taken and does nothing. The
+ * database queue's retry_after (900 s) is kept above $timeout.
  */
-class ProvisionCompany implements ShouldQueue
+class ProvisionCompany implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -32,15 +38,25 @@ class ProvisionCompany implements ShouldQueue
 
     public int $timeout = 600;
 
+    /** How long the code stays queued only once, should the job never end. */
+    public int $uniqueFor = 900;
+
     public function __construct(public CompanyProvisioning $provisioning) {}
+
+    public function uniqueId(): string
+    {
+        return $this->provisioning->tenant_id;
+    }
 
     public function handle(TenantProvisioner $provisioner): void
     {
-        $provisioning = $this->provisioning->fresh('plan');
+        $claimed = CompanyProvisioning::query()->whereKey($this->provisioning->getKey())->where('status', ProvisioningStatus::Pending)->update(['status' => ProvisioningStatus::Running]);
 
-        if ($provisioning === null || $provisioning->status !== ProvisioningStatus::Pending) {
+        if ($claimed === 0) {
             return;
         }
+
+        $provisioning = $this->provisioning->fresh('plan');
 
         try {
             $password = $provisioner->create(
@@ -87,8 +103,12 @@ class ProvisionCompany implements ShouldQueue
         });
     }
 
+    /**
+     * The run failed or was stopped (its timeout): marked failed unless it got as far as ready.
+     */
     public function failed(?Throwable $exception): void
     {
-        $this->provisioning->forceFill(['status' => ProvisioningStatus::Failed, 'error' => $exception?->getMessage()])->save();
+        CompanyProvisioning::query()->whereKey($this->provisioning->getKey())->whereIn('status', ProvisioningStatus::inProgress())
+            ->update(['status' => ProvisioningStatus::Failed, 'error' => $exception?->getMessage()]);
     }
 }
