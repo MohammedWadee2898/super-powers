@@ -88,7 +88,7 @@ class MigrationNamesTest extends TestCase
         $statements = [];
 
         try {
-            foreach (glob(database_path('migrations/*.php')) as $file) {
+            foreach ([...glob(database_path('migrations/*.php')), ...glob(database_path('migrations/tenant/*.php'))] as $file) {
                 $statements[basename($file)] = array_column(DB::connection()->pretend(fn () => (require $file)->up()), 'query');
             }
         } finally {

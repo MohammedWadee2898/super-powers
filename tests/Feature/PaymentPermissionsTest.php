@@ -99,7 +99,7 @@ class PaymentPermissionsTest extends TestCase
         $accountant->permissions()->sync([$adjustId]);
         DB::table('permissions')->whereIn('key', ['collections.record_cash', 'collections.record_transfer', 'collections.charge', 'collections.discount', 'collections.clearing'])->delete();
 
-        (require database_path('migrations/2026_10_16_204029_split_payment_and_balance_permissions.php'))->up();
+        (require database_path('migrations/tenant/2026_10_16_204029_split_payment_and_balance_permissions.php'))->up();
 
         $this->assertEqualsCanonicalizing(
             ['collections.record', 'collections.record_cash', 'collections.record_transfer'],

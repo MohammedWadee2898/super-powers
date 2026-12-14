@@ -16,7 +16,7 @@ class DropUnusedClosingTablesMigrationTest extends TestCase
 
     private function migration(): Migration
     {
-        return require database_path('migrations/2026_11_11_131920_drop_unused_closing_tables.php');
+        return require database_path('migrations/tenant/2026_11_11_131920_drop_unused_closing_tables.php');
     }
 
     public function test_the_old_closing_tables_are_gone(): void
@@ -44,7 +44,7 @@ class DropUnusedClosingTablesMigrationTest extends TestCase
 
     public function test_the_old_counting_columns_go_unless_a_closing_still_holds_a_value(): void
     {
-        $migration = require database_path('migrations/2026_11_11_171152_drop_unused_counting_columns_from_closings.php');
+        $migration = require database_path('migrations/tenant/2026_11_11_171152_drop_unused_counting_columns_from_closings.php');
         $this->assertFalse(Schema::hasColumn('closings', 'counted_cash'));
 
         $migration->down();

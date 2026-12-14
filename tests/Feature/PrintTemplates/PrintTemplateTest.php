@@ -132,7 +132,7 @@ class PrintTemplateTest extends TestCase
         $owner = User::factory()->superAdmin()->create();
         Permission::where('key', PermissionKey::CustomizePrintouts->value)->delete();
 
-        (require database_path('migrations/2026_10_29_185132_grant_print_customization_to_existing_accounts.php'))->up();
+        (require database_path('migrations/tenant/2026_10_29_185132_grant_print_customization_to_existing_accounts.php'))->up();
 
         $this->assertTrue($staff->fresh()->hasPermission(PermissionKey::CustomizePrintouts));
         $this->assertFalse((bool) $staff->permissions()->where('key', PermissionKey::CustomizePrintouts->value)->sole()->pivot->grantable);

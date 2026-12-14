@@ -22,7 +22,7 @@ class DirectPaymentsMigrationTest extends TestCase
 
     private function migration(): Migration
     {
-        return require database_path('migrations/2026_10_14_103308_move_direct_payments_back_to_their_recorders.php');
+        return require database_path('migrations/tenant/2026_10_14_103308_move_direct_payments_back_to_their_recorders.php');
     }
 
     /** @param array<string, mixed> $attributes */
