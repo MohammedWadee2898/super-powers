@@ -11,9 +11,12 @@ import { useSessionStore } from '@/store/session';
 
 import { readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
 
-/** The users whose readings or money are still on the phone. */
-async function ownersOfUnsentWork(db: Db): Promise<number[]> {
-  const rows = await db.getAllAsync<{ user_id: number }>('SELECT user_id FROM reading_queue UNION SELECT user_id FROM pending_money');
+/**
+ * The users whose readings still wait on the phone. Unconfirmed money does not
+ * block another user: it stays for its owner (field_store.dart:311-315).
+ */
+async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
+  const rows = await db.getAllAsync<{ user_id: number }>('SELECT DISTINCT user_id FROM reading_queue');
   return rows.map((row) => row.user_id);
 }
 
@@ -51,7 +54,7 @@ export async function signIn({ username, password, remember }: { username: strin
   const stored = await readStoredSession();
   const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName() });
 
-  const owners = await ownersOfUnsentWork(db);
+  const owners = await ownersOfQueuedReadings(db);
   if (owners.some((owner) => owner !== response.me.user.id)) {
     await endpoints.logout(appApi({ token: response.token })).catch(() => undefined);
     throw new ApiError({ status: 403, code: 'forbidden', message: OTHER_ACCOUNT_HAS_WORK });
