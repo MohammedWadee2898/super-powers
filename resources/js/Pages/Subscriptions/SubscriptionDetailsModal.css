@@ -9,7 +9,7 @@
 .subscription-profile-panel.is-expanded { max-width: 100%; }
 .subscription-profile-panel > span { display: none; }
 .subscription-profile {
-    /* The panel look's tokens (components.css), so the window follows the theme and the company's colour. */
+    /* The panel look's tokens (components.css), so the window follows the theme and the brand colour. */
     --sp-surface: transparent;
     --sp-raised: var(--gl-fill);
     --sp-sunken: var(--gl-fill);

@@ -11,7 +11,7 @@ export function PrintHeading({ subscription, caption }) {
         <header className="statement-print-only mb-3 border-b-2 border-brand-600 pb-2">
             <div className="flex items-start justify-between gap-6">
                 <div className="flex items-center gap-3">
-                    <img src={brand.logos.print} alt={`شعار ${brand.name}`} className="h-12 w-auto" />
+                    <img src={brand.logo} alt={`شعار ${brand.name}`} className="h-12 w-auto" />
                     <div>
                         <div className="text-base font-bold">{brand.name}</div>
                         <div className="text-sm text-gray-600">{subscription.branchName}</div>

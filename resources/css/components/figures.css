@@ -327,7 +327,7 @@
     box-shadow: var(--field-shadow), 0 0 0 1px var(--field-hover-ring);
 }
 
-/* A chosen chip: HeroUI's ring in the company's colour, with its soft halo. */
+/* A chosen chip: HeroUI's ring in the brand colour, with its soft halo. */
 .gl-chip:is([aria-pressed='true'], [aria-checked='true']) {
     color: var(--gl-ink);
     background: rgb(var(--brand-solid) / 0.06);

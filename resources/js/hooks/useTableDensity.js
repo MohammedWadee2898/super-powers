@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 const STORAGE_KEY = 'table-density';
 const CHANGE_EVENT = 'table-density-change';
 
-/** The density picked last time in this browser, else the company's (`data-ui-density` on <html>): 'comfortable' unless 'compact'. */
+/** The density picked last time in this browser, else the page's (`data-ui-density` on <html>): 'comfortable' unless 'compact'. */
 function readDensity() {
     let saved = null;
 

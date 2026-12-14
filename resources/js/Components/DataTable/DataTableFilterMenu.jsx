@@ -5,7 +5,7 @@ import SearchableSelect from '@/Components/UI/SearchableSelect';
 import Icon from '@/Components/UI/Icon';
 import { childOptions, nestFilterGroups, parentChange, parentValue, scopedOptions, withStaleCleared } from '@/lib/filterGroups';
 
-/** One filter as HeroUI's compact pill: its name (and the choice, once made) on a soft grey pill, in the company's colour while it narrows the table. */
+/** One filter as HeroUI's compact pill: its name (and the choice, once made) on a soft grey pill, in the brand colour while it narrows the table. */
 export function FilterField({ group, value, onChange, placeholder = '', clearable = true, icon = 'filter', isDefault = !value }) {
     return (
         <SearchableSelect

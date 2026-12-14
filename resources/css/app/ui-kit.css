@@ -91,7 +91,7 @@
     background: transparent;
 }
 
-/* Page titles (`pageTitle`, PageHeader): a bar of the company's colour at their start, or a line under them. */
+/* Page titles (`pageTitle`, PageHeader): a bar of the brand colour at their start, or a line under them. */
 :root[data-ui-page-title='bar'] .ui-page-title {
     padding-inline-start: 16px;
     border-inline-start: 5px solid rgb(var(--brand-500));
@@ -218,7 +218,7 @@
     }
 }
 
-/* The keyboard's focus: in the company's colour, or a soft halo around the control. */
+/* The keyboard's focus: in the brand colour, or a soft halo around the control. */
 :root[data-ui-focus-ring='brand'] :focus-visible {
     outline-color: rgb(var(--brand-500)) !important;
 }
@@ -228,7 +228,7 @@
     box-shadow: 0 0 0 2px rgb(var(--surface)), 0 0 0 5px rgb(var(--brand-500) / 0.55) !important;
 }
 
-/* The open section in the navigation: the company's colour instead of graphite, or a line under it. */
+/* The open section in the navigation: the brand colour instead of graphite, or a line under it. */
 :root[data-ui-nav-highlight='brand'] {
     --tn-graphite: rgb(var(--brand-solid));
     --tn-graphite-dark: var(--tn-graphite);
@@ -295,7 +295,7 @@
     border-width: 2px;
 }
 
-/* On/off switches (`switches`, Components/Switch.jsx): green by default (theme.css `--switch-on`), in the company's colour, square, or a slim track under a big knob. */
+/* On/off switches (`switches`, Components/Switch.jsx): green by default (theme.css `--switch-on`), in the brand colour, square, or a slim track under a big knob. */
 :root[data-ui-switches='brand'] .ui-switch[aria-checked='true'] {
     background-color: rgb(var(--brand-solid));
 }

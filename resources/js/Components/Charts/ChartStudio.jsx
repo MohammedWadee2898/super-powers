@@ -34,7 +34,7 @@ function curve(points) {
 }
 
 /**
- * The area chart: a line in the company's colour that draws itself in over
+ * The area chart: a line in the brand colour that draws itself in over
  * a soft wash, a grid, and the period before as a dashed line (`previous`).
  * Drawn left to right, oldest first.
  */

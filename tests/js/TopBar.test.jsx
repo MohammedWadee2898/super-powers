@@ -11,7 +11,7 @@ function renderBar(props = {}, brand) {
 describe('the top bar', () => {
     it.each([
         [undefined, 'مصعب العجل وأحمد الكفارنة'],
-        [{ name: 'شركة النور', logos: { main: '/logo.svg', light: '/logo.svg' } }, 'شركة النور'],
+        [{ name: 'شركة النور', logo: '/logo.svg' }, 'شركة النور'],
     ])('displays the company identity %j as %s', (brand, name) => {
         renderBar({}, brand);
 

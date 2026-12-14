@@ -177,7 +177,7 @@ export function SheetBody({ children }) {
 /**
  * A choice of one among a few, as big cards on HeroUI's radio group (the
  * redesign's look): each with its icon, name and a line on what it does;
- * the chosen one ringed in the company's colour, its icon filled. `name`
+ * the chosen one ringed in the brand colour, its icon filled. `name`
  * is the field's name in the form; `columns` how many to a row on a wide
  * window; `options` are `{ value, icon, title, hint }`. Number keys pick
  * them where the form listens for them.

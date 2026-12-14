@@ -2,7 +2,7 @@
  * The default table layout wider than a phone: one
  * sheet on the surface, no lines between columns, quiet column titles,
  * a hairline between rows, a soft tint under the row being pointed at,
- * and the chosen row in the company's colour with a bar at its start.
+ * and the chosen row in the brand colour with a bar at its start.
  */
 @container (min-width: 641px) {
     :root:not([data-ui-tables='striped'], [data-ui-tables='bordered'], [data-ui-tables='minimal']) .data-table {
@@ -88,9 +88,8 @@
 }
 
 /*
- * The navigation's look (`navStyle`): a solid light bar, or a dark one or
- * one in the company's colour, whose greys theme.css
- * (section 7) turns to the dark theme's so everything in it reads.
+ * The navigation's look (`data-ui-nav-style`): Super Powers' look uses the
+ * solid light bar; the dark and brand bars are older choices.
  */
 :root[data-ui-nav-style='solid'] .tn-bar {
     border-color: rgb(var(--gray-200));

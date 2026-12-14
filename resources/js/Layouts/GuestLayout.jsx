@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import DrawnMark from '@/Components/Auth/DrawnMark';
 import Icon from '@/Components/UI/Icon';
-import { useBrandDocument } from '@/hooks/useBrand';
+import { useBrand } from '@/hooks/useBrand';
 
 /**
  * The sign-in screen: a dark stage lit by a spotlight from above, over a grid
@@ -14,7 +14,7 @@ import { useBrandDocument } from '@/hooks/useBrand';
  * MA tokens inside take their dark values).
  */
 export default function GuestLayout({ title = 'سجّل الدخول إلى المنصّة', subtitle = 'استخدم اسم المستخدم وكلمة المرور اللذين أعطاك إياهما مدير النظام.', children }) {
-    const brand = useBrandDocument();
+    const brand = useBrand();
     const cardRef = useRef(null);
 
     function followPointer(event) {

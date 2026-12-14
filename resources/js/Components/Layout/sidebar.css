@@ -249,7 +249,7 @@
     padding-inline: 8px;
     border-radius: 999px;
     background: var(--ma-brand);
-    color: #fff;
+    color: rgb(var(--brand-ink));
     font-size: 11.5px;
     font-weight: 700;
     justify-content: center;

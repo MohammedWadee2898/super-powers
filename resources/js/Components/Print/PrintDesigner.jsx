@@ -102,7 +102,7 @@ export default function PrintDesigner({ settings, children, beforePrint }) {
         { key: 'sheet', label: 'رقم الكشف', value: readingContext.sheetNumber },
     ].filter((field) => field.value) : [];
     const details = readingContext ? readingDetails : statementPrint ? statementPrintDetails(props) : report?.counts ? reportDetails(report) : [];
-    const context = { appName: props.appName, logo: brand.logos.print, branchName: readingContext?.branchName ?? (statementPrint ? props.subscription?.branchName : report?.branch ?? props.auth?.user?.branchName), userName: props.auth?.user?.name, details };
+    const context = { appName: props.appName, logo: brand.logo, branchName: readingContext?.branchName ?? (statementPrint ? props.subscription?.branchName : report?.branch ?? props.auth?.user?.branchName), userName: props.auth?.user?.name, details };
     const visibleColumns = layout?.columns.filter((column) => column.visible) ?? [];
     const widths = visibleColumns.reduce((sum, column) => sum + Math.max(0, Number(column.width) || 0), layout?.table.rowNumbers ? 8 : 0);
     const widthWarning = layout && widths > paperSize(layout).width - layout.margin * 2 ? 'عروض الأعمدة تتجاوز مساحة الورقة. قلّل العرض أو الهوامش أو اختر الاتجاه العرضي.' : '';

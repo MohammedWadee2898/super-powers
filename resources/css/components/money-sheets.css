@@ -91,7 +91,7 @@
 
 .gl-choice-content[data-selected] .gl-choice-icon {
     background: rgb(var(--brand-solid));
-    color: #fff;
+    color: rgb(var(--brand-ink));
 }
 
 .gl-choice-content b {

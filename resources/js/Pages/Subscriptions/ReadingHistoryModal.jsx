@@ -332,7 +332,7 @@ export default function ReadingHistoryModal({ subscription, onClose, readingWeek
         <Modal show={Boolean(subscription)} onClose={onClose} maxWidth="full" panelClassName="my-0!">
             {subscription && <div data-excel-source="custom" className="reading-history" role="dialog" aria-modal="true" aria-labelledby={titleId} dir="rtl">
                 <header className="rh-header">
-                    <img className="rh-print-logo" src={brand.logos.print} alt={`شعار ${brand.name}`} />
+                    <img className="rh-print-logo" src={brand.logo} alt={`شعار ${brand.name}`} />
                     <span className="rh-gauge"><Icon name="gauge" className="h-[23px] w-[23px]" /></span>
                     <div className="rh-identity">
                         <h2 id={titleId}>سجل قراءات {subscription.display_name}</h2>

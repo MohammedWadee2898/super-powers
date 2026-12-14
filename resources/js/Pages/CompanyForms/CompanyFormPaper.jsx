@@ -13,7 +13,7 @@ function FormLetterhead({ header: saved }) {
     const brand = useBrand();
     const header = letterhead(saved, brand.printColor);
     const parts = {
-        logo: header.logo && <img key="logo" src={brand.logos.print} alt={`شعار ${brand.name}`} style={{ width: `${header.logoWidth}mm`, height: `${header.logoHeight}mm` }} />,
+        logo: header.logo && <img key="logo" src={brand.logo} alt={`شعار ${brand.name}`} style={{ width: `${header.logoWidth}mm`, height: `${header.logoHeight}mm` }} />,
         arabic: <div key="arabic" dir="rtl" className="cf-letterhead-text" style={{ textAlign: header.arabicAlign, fontFamily: printFont(header.companyFont), color: header.textColor }}>
             {header.company && <b style={{ fontSize: `${header.companySize}px` }}>{header.company}</b>}
             {header.subtitle && <p style={{ fontSize: `${header.subtitleSize}px` }}>{header.subtitle}</p>}
@@ -68,7 +68,7 @@ export default function CompanyFormPaper({ layout, page, pageIndex = 0, sourcePa
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
             <article ref={paper} className={`cf-paper ${onPlace ? 'cf-placing' : ''}`} data-form-paper data-page-width={width} data-page-height={height} style={{ width: `${width}mm`, height: `${height}mm`, transform: `scale(${scale})`, fontSize: `${layout.fontSize}px`, padding: `${sourcePage ? 0 : layout.margin}mm` }} onClick={place} dir="rtl">
                 {sourcePage && <img className="cf-source" src={sourcePage.image} alt="النموذج الأصلي" />}
-                {layout.watermark.enabled && <div className="cf-watermark" style={{ opacity: layout.watermark.opacity }} aria-hidden="true">{layout.watermark.logo && <img src={brand.logos.print} alt="" />}<b>{layout.watermark.text}</b></div>}
+                {layout.watermark.enabled && <div className="cf-watermark" style={{ opacity: layout.watermark.opacity }} aria-hidden="true">{layout.watermark.logo && <img src={brand.logo} alt="" />}<b>{layout.watermark.text}</b></div>}
                 <div className="cf-content" style={sourcePage ? { padding: `${layout.margin}mm` } : undefined}>
                     {layout.header.enabled && <FormLetterhead header={layout.header} />}
                     <div ref={body} className="cf-blocks">

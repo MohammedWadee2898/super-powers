@@ -42,7 +42,7 @@ export const SETTINGS_LINKS = [
     { href: '/settings/reading-schedule', label: 'مواعيد القراءات', description: 'أيام فتح وإغلاق دورة القراءة', icon: 'calendar', can: 'manageReadingSchedule' },
     { href: '/settings/print-templates', label: 'قوالب الطباعة', description: 'شكل الوصل والكشوفات المطبوعة', icon: 'printer', can: 'managePrintTemplates' },
     { href: '/settings/sms', label: 'إعدادات الرسائل', description: 'ربط مزوّد الرسائل القصيرة SMS', icon: 'send', can: 'manageSmsSettings' },
-    { href: '/settings/appearance', label: 'الهوية والمظهر', description: 'شعار الشركة واسمها وألوانها وشكل الواجهة', icon: 'sparkles', can: 'manageBrand' },
+    { href: '/settings/appearance', label: 'اسم الشركة وشعارها', description: 'الاسم والشعار على الإيصالات والمطبوعات', icon: 'building', can: 'manageBrand' },
 ];
 
 const linksByHref = new Map([...MAIN_LINKS, ...SETTINGS_LINKS].map((link) => [link.href, link]));

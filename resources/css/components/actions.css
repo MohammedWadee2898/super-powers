@@ -214,7 +214,7 @@
     color: rgb(var(--panel-ink));
 }
 
-/* The dashboard's main action is recording a payment: the payment's green, never the company's colour. */
+/* The dashboard's main action is recording a payment: the payment's green, never the brand colour. */
 .gl-action.gl-main {
     grid-column: span 2;
     border-color: transparent;

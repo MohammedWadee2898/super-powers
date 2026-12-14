@@ -2,7 +2,7 @@
  * ── The button system ───────────────────────────────────────────────────
  * HeroUI's buttons: rounded pills, one solid fill per role, no gradient,
  * glow or drop shadow. Hover deepens the fill a step, a press shrinks it a
- * touch, focus shows a ring in the company's colour. The company's colour
+ * touch, focus shows a ring in the brand colour. The brand colour
  * never fills a button: it marks choice and focus.
  *   gl-btn          main action: the logo's charcoal (a quiet slate in the dark theme)
  *   gl-btn gl-sec   side action: a soft grey

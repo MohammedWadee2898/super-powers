@@ -7,7 +7,7 @@ import Icon from '@/Components/UI/Icon';
  * period before), the figure with its unit (₪…), and a quiet line of
  * context under it. A number `value` counts up as it shows; a written
  * one (already formatted) shows as it is. `hero` is the card a page leads
- * with, washed in the company's colour with its line along the bottom.
+ * with, washed in the brand colour with its line along the bottom.
  * `children` go under it all (a small breakdown of the figure); `index`
  * staggers its entrance. Other props (a `role` and its label) go on the card.
  */

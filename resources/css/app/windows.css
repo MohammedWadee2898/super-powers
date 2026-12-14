@@ -137,10 +137,13 @@ html[data-modal-open] {
     animation-delay: var(--rise-delay, 0ms);
 }
 
-/* A company with a logo for dark backgrounds: each theme hides the logo that isn't its own (Components/BrandLogo.jsx). */
-.dark .brand-logo-on-light,
-html:not(.dark) .brand-logo-on-dark {
-    display: none !important;
+/* The company's logo on a light chip in the dark theme or on a dark card, so any logo stays visible (Components/BrandLogo.jsx). */
+.dark .brand-logo,
+.brand-logo.is-on-dark {
+    padding: 4px 8px;
+    border-radius: 10px;
+    background: var(--ma-logo-chip);
+    object-fit: contain;
 }
 
 /* The login page's breathing glow behind the logo. */

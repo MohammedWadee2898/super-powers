@@ -473,7 +473,7 @@
 
 .gl-bp-rank[data-top] {
     background: var(--ma-brand);
-    color: #fff;
+    color: rgb(var(--brand-ink));
 }
 
 .gl-bp-name {
@@ -610,7 +610,7 @@
 
 .gl-au-today.chip {
     background: var(--ma-brand);
-    color: #fff;
+    color: rgb(var(--brand-ink));
     font-weight: 800;
 }
 

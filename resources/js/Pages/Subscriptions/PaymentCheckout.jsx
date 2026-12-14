@@ -353,7 +353,7 @@ function ReceiptPreview({ subscription, balance, inShekels, methodText, owed }) 
                 <BrandLogo alt="" className="h-9 w-auto max-w-[70px] object-contain" />
                 <span className="min-w-0">
                     <b>{brand.name}</b>
-                    {brand.tagline && <small>{brand.tagline}</small>}
+                    {brand.nameEnglish && <small><bdi dir="ltr">{brand.nameEnglish}</bdi></small>}
                 </span>
             </header>
             <div className="gl-co-paper-line">

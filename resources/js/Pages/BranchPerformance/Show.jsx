@@ -160,7 +160,7 @@ function WorkLog({ days }) {
                                     <span className="inline-flex items-center gap-2 whitespace-nowrap font-semibold text-gray-900">
                                         {formatDayLabel(day.date)}
                                         {index === 0 && (
-                                            <span className="rounded-full bg-brand-500 px-2 py-1 text-[12px] font-bold text-white">اليوم</span>
+                                            <span className="rounded-full bg-brand-500 px-2 py-1 text-[12px] font-bold text-brand-ink">اليوم</span>
                                         )}
                                     </span>
                                 </ListCell>

@@ -39,7 +39,7 @@
      * Fields (HeroUI's): the deepest layer, white on a light page and darker
      * than the tile on a dark one, with no line but a soft shadow, 14px
      * corners and one height (--control-h). The pointer draws a fine ring
-     * round it and typing a ring in the company's colour, so the user always
+     * round it and typing a ring in the brand colour, so the user always
      * sees which field they are on. Utility classes still win: they sit
      * outside this layer.
      * `select` and `textarea` carry `:not([hidden])` so they outrank the forms
