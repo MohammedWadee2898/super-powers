@@ -9,13 +9,15 @@ import ReceiptScreen from '../app/(app)/collections/[id]/receipt/[tx]';
 import StatementScreen from '../app/(app)/collections/[id]/statement';
 import BrowseSubscribersScreen from '../app/(app)/collections/browse';
 import CollectorSummaryScreen from '../app/(app)/collections/summary';
+import { ApiError } from '@/api/errors';
 import type { ChargeType, Screen, SubscriptionDetail } from '@/api/types';
 import { openDatabase } from '@/db/database';
 import type { Db } from '@/db/types';
 import { adjustmentRequest, allowedAdjustKinds, type AdjustForm } from '@/money/adjustment';
 import { subscriberLinks } from '@/screens/subscriberLinks';
 import { isValidPhone } from '@/subscriptions/phone';
-import { listPendingMoney } from '@/sync/moneySubmitter';
+import { listPendingMoney, submitMoney } from '@/sync/moneySubmitter';
+import { fakeApi } from './support/fakeApi';
 import { memoryDb } from './support/memoryDb';
 import { me, mockServer, renderScreen, signedIn } from './support/screens';
 
@@ -241,5 +243,37 @@ describe('messages (F17, F18)', () => {
 
     expect(await screen.findByText('الرسائل غير مفعّلة لشركتك.')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'إرسال الرسالة' })).toBeNull();
+  });
+});
+
+describe('a kept adjustment after the app was closed', () => {
+  it('comes back saying what it is, and is resent unchanged', async () => {
+    const request = { operation_id: 'op-adj', type: 'penalty', amount: '20', notes: 'تأخير' };
+    await submitMoney(db, fakeApi(() => Promise.reject(ApiError.network())).api, {
+      operation_id: 'op-adj',
+      user_id: 5,
+      kind: 'adjustment',
+      subscription_id: 1,
+      path: 'subscriptions/1/charges',
+      request,
+      summary: 'تحميل 20 ₪ على محمد سالم',
+      context: null,
+      saved_at: '2026-12-14T08:00:00Z',
+    });
+    const posts: unknown[] = [];
+    mockServer({
+      'GET subscriptions/1': () => ({ body: detail() }),
+      'POST subscriptions/1/charges': (body) => {
+        posts.push(body);
+        return { status: 201, body: { id: 3, type: 'penalty', amount: '20.00', voucher_number: null, balance_after: '170.00' } };
+      },
+    });
+
+    await renderScreen(<AdjustmentScreen />);
+    expect(await screen.findByText(/تحميل 20 ₪ على محمد سالم/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'أعد المحاولة بنفس البيانات' }));
+
+    await waitFor(() => expect(posts).toEqual([request]));
+    expect(await listPendingMoney(db, 5)).toEqual([]);
   });
 });

@@ -4,10 +4,16 @@ import { ConfirmBox, Notice, QuietKey } from '@/ui';
 
 interface Write {
   phase: WritePhase;
+  /** A kept money item says what it is (pending_money.summary). */
+  pending?: { summary?: string } | object | null;
   error: string | null;
   confirm: () => Promise<void>;
   cancel: () => void;
   dismiss: () => void;
+}
+
+function summaryOf(pending: Write['pending']): string | null {
+  return pending && 'summary' in pending && typeof pending.summary === 'string' ? pending.summary : null;
 }
 
 /**
@@ -32,7 +38,13 @@ export function WritePanel({ write, title, description, confirmLabel, danger = f
   if (write.phase === 'uncertain') {
     return (
       <>
-        <Notice tone="bad" title={ar.common.uncertainTitle} description={write.error} actionLabel={ar.common.resendSame} onAction={() => void write.confirm()} />
+        <Notice
+          tone="bad"
+          title={ar.common.uncertainTitle}
+          description={[summaryOf(write.pending), write.error].filter(Boolean).join('\n')}
+          actionLabel={ar.common.resendSame}
+          onAction={() => void write.confirm()}
+        />
         <QuietKey onPress={write.dismiss}>{ar.common.dismissChecked}</QuietKey>
       </>
     );
