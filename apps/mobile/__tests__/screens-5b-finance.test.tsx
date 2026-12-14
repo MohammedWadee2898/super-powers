@@ -206,7 +206,7 @@ describe('reports lists (M10, M11, M12)', () => {
 
     await renderScreen(<LedgerScreen />);
 
-    expect(await screen.findByText('محمد سالم · دفعة')).toBeOnTheScreen();
+    expect((await screen.findAllByLabelText('محمد سالم، دفعة'))[0]).toBeOnTheScreen();
     expect(screen.getByLabelText('المقبوض: 30.00')).toBeOnTheScreen();
   });
 
@@ -245,7 +245,7 @@ describe('reports lists (M10, M11, M12)', () => {
 
     await renderScreen(<TransactionAuditScreen />);
 
-    expect(await screen.findByText('إلغاء · محمد سالم')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('إلغاء، محمد سالم')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'إلغاء (1)' })).toBeOnTheScreen();
   });
 });

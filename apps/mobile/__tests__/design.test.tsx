@@ -17,6 +17,8 @@ import { quickAmounts } from '@/money/quickAmounts';
 import type { Roster } from '@/readings/roster';
 import { tabOf, tabsFor } from '@/screens/tabs';
 import { useSessionStore } from '@/store/session';
+import { ListRow, ReadingCard } from '@/ui';
+import { phraseParts, rtlLine } from '@/ui/Phrase';
 import { memoryDb } from './support/memoryDb';
 import { me, mockServer, renderScreen, signedIn } from './support/screens';
 
@@ -191,5 +193,25 @@ describe('the reading card', () => {
     await waitFor(() => expect(screen.getByLabelText('القراءة الحالية — مشترك 3')).toBeOnTheScreen());
     await fireEvent.press(screen.getByRole('button', { name: 'فتح مشترك 2' }));
     expect(screen.getByLabelText('القراءة الحالية — مشترك 2')).toBeOnTheScreen();
+  });
+});
+
+describe('separated values', () => {
+  it('lays out each value whole, followed by «،» except the last, and reads them as one phrase', async () => {
+    expect(phraseParts('أ · ب\nج')).toEqual([['أ', 'ب'], ['ج']]);
+    expect(rtlLine('⁦G-1⁩ · أ')).toBe('‏⁦G-1⁩ · أ');
+    expect(rtlLine('أ')).toBe('أ');
+
+    await renderScreen(<ListRow title="فاطمة" detail={'⁦G-1022⁩ · السابقة: ⁦920⁩ · ⁦951.5⁩'} />);
+    expect(screen.getByText('‏⁦G-1022⁩،')).toBeOnTheScreen();
+    expect(screen.getByText('السابقة: ⁦920⁩،')).toBeOnTheScreen();
+    expect(screen.getByText('‏⁦951.5⁩')).toBeOnTheScreen();
+    expect(screen.getByLabelText('⁦G-1022⁩، السابقة: ⁦920⁩، ⁦951.5⁩')).toBeOnTheScreen();
+  });
+
+  it('shows the previous reading apart from its label in the reading card', async () => {
+    await renderScreen(<ReadingCard title="فاطمة" detail="⁦G-1022⁩" previous={{ label: 'القراءة السابقة', value: '⁦920⁩' }} inputLabel="القراءة الحالية" value="" onChangeText={() => undefined} verdict={null} />);
+    expect(screen.getByLabelText('القراءة السابقة: ⁦920⁩')).toBeOnTheScreen();
+    expect(screen.getByText('⁦920⁩')).toBeOnTheScreen();
   });
 });

@@ -1,6 +1,7 @@
 import { Checkbox } from 'heroui-native';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
+import { Phrase } from './Phrase';
 import { tokens } from './tokens';
 
 /** A labelled box to tick; the whole row is the touch target. */
@@ -15,7 +16,9 @@ export function CheckBox({ label, checked, onChange, isDisabled = false }: { lab
       accessibilityState={{ checked, disabled: isDisabled }}
     >
       <Checkbox isSelected={checked} onSelectedChange={onChange} isDisabled={isDisabled} accessible={false} />
-      <Text className={`flex-1 ${tokens.text.body}`}>{label}</Text>
+      <View className="flex-1">
+        <Phrase text={label} draw={(text, key) => <Text key={key} className={tokens.text.body}>{text}</Text>} />
+      </View>
     </Pressable>
   );
 }

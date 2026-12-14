@@ -2,14 +2,8 @@ import { useContext, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { InTileContext } from './Layout';
+import { Phrase, SEPARATOR } from './Phrase';
 import { tokens } from './tokens';
-
-/**
- * A line that starts with a number or code (an LTR isolate) would otherwise be
- * laid out left to right as a whole; a right-to-left mark first keeps the
- * Arabic line's order on every platform.
- */
-const rtl = (text: string): string => (text.startsWith('\u2066') ? `\u200F${text}` : text);
 
 /**
  * A row of a list: a title, a detail line and something at its end; pressable
@@ -21,8 +15,8 @@ export function ListRow({ title, detail, trailing, onPress, accessibilityLabel }
   const content = (
     <>
       <View className={`flex-1 ${tokens.gap.tight}`}>
-        <Text className={tokens.text.title}>{rtl(title)}</Text>
-        {detail ? <Text className={tokens.text.detail}>{rtl(detail)}</Text> : null}
+        <Phrase text={title} draw={(text, key) => <Text key={key} className={tokens.text.title}>{text}</Text>} />
+        {detail ? <Phrase text={detail} draw={(text, key) => <Text key={key} className={tokens.text.detail}>{text}</Text>} /> : null}
       </View>
       {trailing}
     </>
@@ -32,7 +26,7 @@ export function ListRow({ title, detail, trailing, onPress, accessibilityLabel }
     return <View className={className}>{content}</View>;
   }
   return (
-    <Pressable className={className} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title}>
+    <Pressable className={className} onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title.split(SEPARATOR).join('، ')}>
       {content}
     </Pressable>
   );

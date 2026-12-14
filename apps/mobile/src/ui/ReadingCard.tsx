@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Text, TextInput, View } from 'react-native';
 
+import { Phrase } from './Phrase';
 import { tokens } from './tokens';
 
 export type DotState = 'done' | 'ready' | 'current' | 'empty';
@@ -25,12 +26,13 @@ export function ProgressDots({ states, label }: { states: DotState[]; label: str
 
 /**
  * The reading being typed: an amber-bordered card with the subscriber, the
- * previous reading, a 64dp input (left to right) and the verdict strip.
+ * previous reading (its number large and bold), a 64dp input (left to right)
+ * and, once a value is typed, the verdict strip (green, amber or red).
  */
 export function ReadingCard({
   title,
   detail,
-  previousLabel,
+  previous,
   inputLabel,
   value,
   onChangeText,
@@ -39,7 +41,8 @@ export function ReadingCard({
 }: {
   title: string;
   detail: string;
-  previousLabel: string;
+  /** The previous reading: its label muted, the number bold in ink. */
+  previous: { label: string; value: string };
   inputLabel: string;
   value: string;
   onChangeText: (value: string) => void;
@@ -51,9 +54,14 @@ export function ReadingCard({
     <View className={`${tokens.focusTile} ${tokens.gap.medium}`}>
       <View className={tokens.gap.tight}>
         <Text className={tokens.text.title}>{title}</Text>
-        <Text className={tokens.text.detail}>{detail}</Text>
+        <Phrase text={detail} draw={(text, key) => <Text key={key} className={tokens.text.detail}>{text}</Text>} />
       </View>
-      <Text className={tokens.text.label}>{previousLabel}</Text>
+      <View className={`flex-row items-baseline ${tokens.gap.small}`} accessible accessibilityLabel={`${previous.label}: ${previous.value}`}>
+        <Text className={tokens.text.label}>{previous.label}</Text>
+        <Text className={`${tokens.font.bold} text-2xl text-foreground`} style={tokens.digits}>
+          {previous.value}
+        </Text>
+      </View>
       <TextInput
         value={value}
         onChangeText={onChangeText}

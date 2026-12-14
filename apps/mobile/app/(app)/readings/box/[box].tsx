@@ -145,7 +145,7 @@ export default function ReadingBoxScreen() {
         <ReadingCard
           title={current.full_name}
           detail={`${ltr(current.account_number)}${current.meter_box_location ? ` · ${current.meter_box_location}` : ''}`}
-          previousLabel={ar.readings.previous(ltr(formatReading(current.previous_reading)))}
+          previous={{ label: ar.readings.previousLabel, value: ltr(formatReading(current.previous_reading)) }}
           inputLabel={`${ar.readings.current} — ${current.full_name}`}
           value={drafts[current.id] ?? ''}
           onChangeText={(value) => type(current, value)}

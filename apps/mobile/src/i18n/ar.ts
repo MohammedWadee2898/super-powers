@@ -79,6 +79,7 @@ export const ar = {
     noRoster: 'لم يُحمَّل جدول القراءات بعد. اتصل بالإنترنت مرة واحدة لتحميله.',
     rosterStale: 'تعذّر تحديث الجدول؛ يُعرض الجدول المحفوظ على الهاتف.',
     previous: (value: string) => `السابقة: ${value}`,
+    previousLabel: 'القراءة السابقة',
     current: 'القراءة الحالية',
     queued: 'محفوظة للإرسال',
     statusPending: 'بانتظار الاعتماد',
