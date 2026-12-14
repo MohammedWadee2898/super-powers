@@ -38,9 +38,16 @@ class SubscriptionRegistrationController extends Controller
         return response()->json(['form' => $this->form()]);
     }
 
-    public function store(StoreSubscriptionRequest $request, SubscriptionRegistration $registration): JsonResponse
+    /**
+     * A retry of an operation that already registered its subscriber gets
+     * that subscriber back, before the request is validated (its national id
+     * is taken by then): never a second subscriber or a second fee.
+     */
+    public function store(Request $request, SubscriptionRegistration $registration): JsonResponse
     {
-        $subscription = $registration->register($request);
+        $operationId = strtolower((string) $request->input('operation_id'));
+        $subscription = SubscriptionRegistration::registeredBy($request->user(), $operationId)
+            ?? $registration->register(app(StoreSubscriptionRequest::class), $operationId);
 
         return response()->json(['subscription' => $this->fields($subscription)], 201);
     }

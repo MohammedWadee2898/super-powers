@@ -121,8 +121,9 @@ class ScreenCatalog
         return [
             // SubscriptionPolicy::create (StoreSubscriptionRequest).
             'subscriptions.create' => $screen('New subscriber', 'user-plus', fn (User $user): bool => $user->can('create', Subscription::class)),
-            // SubscriptionPolicy::update (per subscription: the permission in the work branch, or a Super Admin).
-            'subscriptions.edit' => $screen('Edit subscriber', 'user-edit', fn (User $user): bool => $user->isSuperAdmin() || $user->hasPermission(PermissionKey::UpdateSubscriptions)),
+            // SubscriptionPolicy::update (per subscription: the permission and a subscription of the work branch, or a Super Admin).
+            'subscriptions.edit' => $screen('Edit subscriber', 'user-edit', fn (User $user): bool => $user->isSuperAdmin()
+                || ($user->hasPermission(PermissionKey::UpdateSubscriptions) && $user->workBranchId() !== null)),
             // TariffSegmentPolicy::viewAny; adding and renaming TariffSegmentPolicy::create / update.
             'segments.manage' => $screen('Customer segments', 'tags', fn (User $user): bool => $user->can('viewAny', TariffSegment::class)),
         ];

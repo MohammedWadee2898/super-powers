@@ -30,10 +30,22 @@ class TariffSegmentController extends Controller
         ]);
     }
 
-    public function store(StoreTariffSegmentRequest $request): JsonResponse
+    /**
+     * Adds a segment, keeping the operation id on it: a retry whose first
+     * answer was lost after it committed gets that segment back (before its
+     * name, taken by then, is validated).
+     */
+    public function store(Request $request): JsonResponse
     {
-        $segment = TariffSegment::create($request->validated());
-        $request->user()->notify(new ActionCompleted('tariff-segment-created', $segment->label()));
+        $operationId = strtolower((string) $request->input('operation_id'));
+        $segment = TariffSegment::query()->where('operation_id', $operationId)->first();
+
+        if ($segment === null) {
+            $validated = app(StoreTariffSegmentRequest::class)->validated();
+            $segment = (new TariffSegment($validated))->forceFill(['operation_id' => $operationId]);
+            $segment->save();
+            rescue(fn () => $request->user()->notify(new ActionCompleted('tariff-segment-created', $segment->label())));
+        }
 
         return response()->json($this->segment($segment->loadCount('subscriptions')), 201);
     }
@@ -41,7 +53,7 @@ class TariffSegmentController extends Controller
     public function update(UpdateTariffSegmentRequest $request, TariffSegment $tariffSegment): JsonResponse
     {
         $tariffSegment->update($request->validated());
-        $request->user()->notify(new ActionCompleted('tariff-segment-updated', $tariffSegment->label()));
+        rescue(fn () => $request->user()->notify(new ActionCompleted('tariff-segment-updated', $tariffSegment->label())));
 
         return response()->json($this->segment($tariffSegment->loadCount('subscriptions')));
     }

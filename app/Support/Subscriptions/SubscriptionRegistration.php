@@ -7,6 +7,7 @@ use App\Enums\SubscriptionStatus;
 use App\Http\Requests\StoreSubscriptionRequest;
 use App\Http\Requests\UpdateSubscriptionRequest;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Notifications\ActionCompleted;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\DailySeries;
@@ -26,11 +27,22 @@ class SubscriptionRegistration
     public function __construct(private PlanFeatures $plan) {}
 
     /**
+     * The subscriber an API v2 operation of this user already registered: a
+     * retry whose first answer was lost after it committed gets it back
+     * instead of registering a second one (and charging a second fee).
+     */
+    public static function registeredBy(User $actor, string $operationId): ?Subscription
+    {
+        return Subscription::query()->where('operation_id', $operationId)->where('registered_by', $actor->id)->first();
+    }
+
+    /**
      * A new subscription in the actor's work branch (a Super Admin's choice
      * of branch), on a source subscription's profile when one is given, and
-     * charged the fee when asked, within the plan's limit.
+     * charged the fee when asked, within the plan's limit. An API v2
+     * registration keeps its operation id on the subscription (registeredBy).
      */
-    public function register(StoreSubscriptionRequest $request): Subscription
+    public function register(StoreSubscriptionRequest $request, ?string $operationId = null): Subscription
     {
         $actor = $request->user();
         $data = $request->safe()->except(['charge_subscription_fee', 'source_subscription_id']);
@@ -49,8 +61,9 @@ class SubscriptionRegistration
         $data = SubscriptionPage::enforceMinimumChargePermission($actor, $data);
         $data = SubscriptionPage::enforceKilowattPricePermission($actor, $data);
 
-        $subscription = $this->plan->withRoomFor(PlanLimit::Subscriptions, fn (): Subscription => DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
+        $subscription = $this->plan->withRoomFor(PlanLimit::Subscriptions, fn (): Subscription => DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription, $operationId): Subscription {
             $subscription = new Subscription($data);
+            $subscription->forceFill(['operation_id' => $operationId]);
 
             if ($sourceSubscription !== null) {
                 $profile = $sourceSubscription->profile()->lockForUpdate()->firstOrFail();
@@ -66,7 +79,7 @@ class SubscriptionRegistration
             return $subscription;
         }));
 
-        $actor->notify(new ActionCompleted('subscription-created', $subscription->displayName()));
+        self::notify($actor, 'subscription-created', $subscription);
 
         return $subscription;
     }
@@ -103,8 +116,18 @@ class SubscriptionRegistration
                 SubscriptionPage::chargeSubscriptionFee($subscription, $actor);
             }
         });
-        $actor->notify(new ActionCompleted('subscription-updated', $subscription->displayName()));
+        self::notify($actor, 'subscription-updated', $subscription);
 
         return $subscription;
+    }
+
+    /**
+     * The bell's line for the save. It runs after the save committed, so a
+     * failure here is reported and never turns a saved subscriber into an
+     * error the app would send again.
+     */
+    private static function notify(User $actor, string $action, Subscription $subscription): void
+    {
+        rescue(fn () => $actor->notify(new ActionCompleted($action, $subscription->displayName())));
     }
 }

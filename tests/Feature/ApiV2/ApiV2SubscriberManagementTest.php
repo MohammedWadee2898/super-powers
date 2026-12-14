@@ -3,6 +3,7 @@
 namespace Tests\Feature\ApiV2;
 
 use App\Enums\PermissionKey;
+use App\Models\ApiOperation;
 use App\Models\Branch;
 use App\Models\CircuitBreaker;
 use App\Models\MeterBox;
@@ -14,6 +15,9 @@ use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\Event;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -182,6 +186,47 @@ class ApiV2SubscriberManagementTest extends TestCase
         $this->assertSame([], $screens($this->userWith([PermissionKey::ViewSubscriptions])));
         $this->assertSame(['subscriptions.create', 'subscriptions.edit'], $screens($this->userWith([PermissionKey::CreateSubscriptions, PermissionKey::UpdateSubscriptions])));
         $this->assertSame(['segments.manage'], $screens($this->userWith([PermissionKey::ViewTariffs])));
+        // No work branch, no subscription the policy would let them edit.
+        $this->assertSame([], $screens($this->userWith([PermissionKey::UpdateSubscriptions], ['branch_id' => null])));
         $this->assertSame(['subscriptions.create', 'subscriptions.edit', 'segments.manage'], $screens(User::factory()->superAdmin()->create()));
+    }
+
+    public function test_a_retry_after_a_lost_answer_finds_the_registered_subscriber_and_never_charges_twice(): void
+    {
+        $clerk = $this->userWith([PermissionKey::CreateSubscriptions]);
+        $payload = $this->newSubscriber(['subscription_fee' => '50', 'charge_subscription_fee' => true]);
+
+        $first = $this->asApp($clerk)->postJson('/api/v2/subscriptions', $payload)->assertCreated()->json('subscription.id');
+        // The answer was lost after the save committed (a 5xx later in the request, a killed worker): the ledger kept nothing.
+        ApiOperation::query()->where('operation_id', $payload['operation_id'])->delete();
+        $this->postJson('/api/v2/subscriptions', $payload)->assertCreated()->assertJsonPath('subscription.id', $first)->assertHeaderMissing('Idempotent-Replayed');
+
+        $this->assertSame(1, Subscription::query()->count());
+        $this->assertSame('50.00', Subscription::query()->sole()->balance());
+        $this->assertSame(strtolower($payload['operation_id']), Subscription::query()->sole()->operation_id);
+    }
+
+    public function test_a_failing_bell_line_never_turns_a_saved_subscriber_into_an_error(): void
+    {
+        $clerk = $this->userWith([PermissionKey::CreateSubscriptions, PermissionKey::CreateTariffs]);
+        Event::listen(NotificationSending::class, fn () => throw new RuntimeException('notifications table is down'));
+
+        $this->asApp($clerk)->postJson('/api/v2/subscriptions', $this->newSubscriber())->assertCreated();
+        $this->postJson('/api/v2/tariff-segments', ['operation_id' => $this->operationId(), 'name' => 'مساجد'])->assertCreated();
+
+        $this->assertSame(1, Subscription::query()->count());
+        $this->assertSame(0, $clerk->notifications()->count());
+    }
+
+    public function test_a_segment_retry_after_a_lost_answer_gets_the_segment_back(): void
+    {
+        $manager = $this->userWith([PermissionKey::CreateTariffs]);
+        $add = ['operation_id' => $this->operationId(), 'name' => 'مساجد'];
+
+        $id = $this->asApp($manager)->postJson('/api/v2/tariff-segments', $add)->assertCreated()->json('id');
+        ApiOperation::query()->where('operation_id', $add['operation_id'])->delete();
+        $this->postJson('/api/v2/tariff-segments', $add)->assertCreated()->assertJsonPath('id', $id);
+
+        $this->assertSame(1, TariffSegment::query()->count());
     }
 }
