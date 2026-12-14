@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, View } from 'react-native';
 
 import { trustedNow } from '@/clock/trustedClock';
 import { openDatabase } from '@/db/database';
@@ -12,7 +11,7 @@ import { latinDigits } from '@/money/amounts';
 import { loadDrafts, saveDraft, saveReadings } from '@/readings/queue';
 import { readingEntryIsOpen, type RosterSubscriber } from '@/readings/roster';
 import { acceptsReadingInput, formatReading, readingIsReady, readingVerdict, readingsCount } from '@/readings/rules';
-import { ltr, ListRow, Notice, PrimaryKey, Screen, StatusPill, TextInputField } from '@/ui';
+import { DataList, ListRow, ltr, Notice, PrimaryKey, Screen, StatusPill, TextInputField, Tile } from '@/ui';
 
 /** How long a typed value waits before it is kept as a draft (Flutter: 400 ms). */
 const DRAFT_DELAY_MS = 400;
@@ -126,12 +125,10 @@ export default function ReadingBoxScreen() {
     >
       {!entryOpen ? <Notice tone="warn" title={ar.readings.closed} /> : null}
       {saved ? <Notice tone="good" title={saved} /> : null}
-      <FlatList
+      <DataList
         data={subscribers}
-        keyExtractor={(subscriber) => String(subscriber.id)}
-        contentContainerClassName="gap-3 pb-6"
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item: subscriber }) => {
+        keyOf={(subscriber) => subscriber.id}
+        render={({ item: subscriber }) => {
           const queued = queuedFor(subscriber);
           const detail = `${ltr(subscriber.account_number)} · ${ar.readings.previous(ltr(formatReading(subscriber.previous_reading)))}`;
           if (!editable(subscriber)) {
@@ -148,7 +145,7 @@ export default function ReadingBoxScreen() {
           const input = drafts[subscriber.id] ?? '';
           const verdict = readingVerdict(input, subscriber.previous_reading, subscriber.recent_readings);
           return (
-            <View className="gap-2 rounded-2xl bg-surface px-4 py-3">
+            <Tile>
               <ListRow title={subscriber.full_name} detail={detail} />
               <TextInputField
                 label={`${ar.readings.current} — ${subscriber.full_name}`}
@@ -159,7 +156,7 @@ export default function ReadingBoxScreen() {
                 error={verdict?.tone === 'bad' ? verdict.text : null}
                 description={verdict && verdict.tone !== 'bad' ? verdict.text : null}
               />
-            </View>
+            </Tile>
           );
         }}
       />

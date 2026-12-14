@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
 
 import { ApiError } from '@/api/errors';
 import type { SubscriptionDetail } from '@/api/types';
@@ -11,7 +10,7 @@ import { ar } from '@/i18n/ar';
 import { localDateTime, localDay } from '@/lib/dates';
 import { formatMoney } from '@/money/amounts';
 import { formatReading } from '@/readings/rules';
-import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, PrimaryKey, Screen, SecondaryKey, Section } from '@/ui';
+import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, PrimaryKey, Screen, SecondaryKey, Section, Stack } from '@/ui';
 
 /**
  * F10, the subscriber page with the statement summary (the last ten
@@ -95,7 +94,7 @@ export default function SubscriberScreen() {
       ) : null}
       <Section title={ar.subscriber.statement}>
         {(detail.transactions ?? []).length === 0 ? <EmptyState label={ar.subscriber.noTransactions} /> : null}
-        <View className="gap-2">
+        <Stack>
           {(detail.transactions ?? []).map((line) => (
             <ListRow
               key={line.id}
@@ -104,7 +103,7 @@ export default function SubscriberScreen() {
               trailing={<Figure label={ar.subscriber.balanceAfterLine(ltr(formatMoney(line.balance_after)))} value={`${line.is_credit ? '-' : '+'}${formatMoney(line.amount)}`} tone={line.is_credit ? 'pay' : 'owe'} />}
             />
           ))}
-        </View>
+        </Stack>
       </Section>
     </Screen>
   );

@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, View } from 'react-native';
 
 import { appApi, endSession } from '@/api/appClient';
 import { openDatabase } from '@/db/database';
@@ -11,7 +10,7 @@ import { deleteRefusedReading, reenterReading, reentryRefusal, type QueuedReadin
 import { formatReading, readingsCount } from '@/readings/rules';
 import { useSessionStore } from '@/store/session';
 import { reportSummary, uploadReadings } from '@/sync/readingUploader';
-import { BodyText, CheckBox, DangerKey, EmptyState, ListRow, ltr, Notice, PrimaryKey, QuietKey, Screen, SecondaryKey, Section, StatusPill } from '@/ui';
+import { BodyText, CheckBox, DangerKey, DataList, EmptyState, ListRow, ltr, Notice, PrimaryKey, QuietKey, Screen, SecondaryKey, Section, StatusPill, Tile } from '@/ui';
 
 const STATE = {
   ready: { label: ar.queue.stateReady, tone: 'neutral' },
@@ -114,13 +113,12 @@ export default function ReadingQueueScreen() {
           <SecondaryKey onPress={() => setConfirming(false)}>{ar.common.cancel}</SecondaryKey>
         </Section>
       ) : null}
-      <FlatList
+      <DataList
         data={queue}
-        keyExtractor={(reading) => reading.operation_id}
-        contentContainerClassName="gap-3 pb-6"
-        ListEmptyComponent={<EmptyState label={ar.queue.empty} />}
-        renderItem={({ item: reading }) => (
-          <View className="gap-2 rounded-2xl bg-surface px-4 py-3">
+        keyOf={(reading) => reading.operation_id}
+        empty={<EmptyState label={ar.queue.empty} />}
+        render={({ item: reading }) => (
+          <Tile>
             <ListRow
               title={reading.review?.full_name ?? `#${reading.subscription_id}`}
               detail={ar.queue.reading(ltr(formatReading(reading.current_reading)), ltr(formatReading(reading.review?.previous_reading)))}
@@ -141,7 +139,7 @@ export default function ReadingQueueScreen() {
                 <QuietKey onPress={() => setDeleting(reading.operation_id)}>{ar.queue.delete}</QuietKey>
               )
             ) : null}
-          </View>
+          </Tile>
         )}
       />
     </Screen>

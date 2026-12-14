@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
-import { View } from 'react-native';
 
 import { refreshMe } from '@/auth/session';
 import { clockIsOff, describeClockOffset } from '@/clock/trustedClock';
@@ -11,7 +10,7 @@ import { homeCards } from '@/screens/catalog';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import type { PendingMoney } from '@/sync/moneySubmitter';
-import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen } from '@/ui';
+import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen, Stack } from '@/ui';
 
 function resumeHref(pending: PendingMoney): Href {
   return pending.kind === 'split' ? `/collections/${pending.subscription_id}/split` : `/collections/${pending.subscription_id}/pay`;
@@ -46,11 +45,11 @@ export default function HomeScreen() {
       {pending.map((item) => (
         <Notice key={item.operation_id} tone="bad" title={ar.home.unconfirmedTitle} description={item.summary} actionLabel={ar.home.resume} onAction={() => router.push(resumeHref(item))} />
       ))}
-      <View className="gap-3">
+      <Stack gap="medium">
         {cards.map((card) => (
           <ListRow key={card.key} title={card.title} detail={card.detail} onPress={() => router.push(card.href)} />
         ))}
-      </View>
+      </Stack>
       {cards.length === 0 ? <EmptyState label={ar.home.noScreens} /> : null}
       <ListRow title={ar.account.title} onPress={() => router.push('/account')} />
     </Screen>

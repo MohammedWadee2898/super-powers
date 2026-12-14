@@ -21,4 +21,18 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    // The look lives in src/ui (tokens.ts and global.css) so the owner's final
+    // style is a swap of tokens: screens pass no classes or inline styles.
+    files: ['app/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name=/^(className|style|contentContainerClassName|contentContainerStyle)$/]",
+          message: 'Screens take their look from @/ui parts; add or change a part in src/ui instead.',
+        },
+      ],
+    },
+  },
 ]);

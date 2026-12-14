@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { QuietKey } from './Keys';
+import { tokens } from './tokens';
 import { Heading } from './Typography';
 
 interface ScreenProps {
@@ -21,7 +22,7 @@ interface ScreenProps {
 export function Screen({ children, title, onBack, scroll = false, footer }: ScreenProps) {
   const header =
     title || onBack ? (
-      <View className="flex-row items-center gap-2">
+      <View className={`flex-row items-center ${tokens.gap.small}`}>
         {onBack ? <QuietKey onPress={onBack}>رجوع</QuietKey> : null}
         {title ? <Heading>{title}</Heading> : null}
       </View>
@@ -30,17 +31,17 @@ export function Screen({ children, title, onBack, scroll = false, footer }: Scre
   return (
     <SafeAreaView className="flex-1 bg-background">
       {scroll ? (
-        <ScrollView contentContainerClassName="gap-4 px-5 py-6" keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerClassName={`${tokens.gap.large} ${tokens.screenPadding}`} keyboardShouldPersistTaps="handled">
           {header}
           {children}
         </ScrollView>
       ) : (
-        <View className="flex-1 gap-4 px-5 py-6">
+        <View className={`flex-1 ${tokens.gap.large} ${tokens.screenPadding}`}>
           {header}
           {children}
         </View>
       )}
-      {footer ? <View className="gap-3 border-t border-border bg-background px-5 py-4">{footer}</View> : null}
+      {footer ? <View className={tokens.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }

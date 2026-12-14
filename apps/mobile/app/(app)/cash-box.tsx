@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { View } from 'react-native';
 
 import { appApi } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
@@ -8,7 +7,7 @@ import { ApiError } from '@/api/errors';
 import { ar } from '@/i18n/ar';
 import { localDateTime } from '@/lib/dates';
 import { formatMoney } from '@/money/amounts';
-import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, Screen, Section, StatusPill } from '@/ui';
+import { BodyText, EmptyState, Figure, ListRow, LoadingState, ltr, Notice, Row, Screen, Section, Stack, StatusPill } from '@/ui';
 
 /** F19, the collector's cash boxes (view only, as in Flutter): each open box, its totals and payments. */
 export default function CashBoxScreen() {
@@ -23,11 +22,11 @@ export default function CashBoxScreen() {
       {data && data.started && data.boxes.length === 0 ? <EmptyState label={ar.cashBox.empty} /> : null}
       {data?.boxes.map((box) => (
         <Section key={box.id} title={ar.cashBox.box(ar.cashBox.types[box.type] ?? box.type, ltr(box.number))}>
-          <View className="flex-row flex-wrap gap-6">
+          <Row gap="wide">
             {Object.entries(box.totals ?? {}).map(([currency, total]) => (
               <Figure key={currency} label={currency} value={formatMoney(total)} tone="pay" />
             ))}
-          </View>
+          </Row>
           <BodyText muted small>{ar.cashBox.payments(box.payments?.length ?? 0)}</BodyText>
           {(box.payments ?? []).map((payment) => (
             <ListRow
@@ -35,10 +34,10 @@ export default function CashBoxScreen() {
               title={payment.subscription?.full_name ?? (payment.voucher_number ? ltr(payment.voucher_number) : `#${payment.id}`)}
               detail={ltr(localDateTime(payment.occurred_at))}
               trailing={
-                <View className="items-end gap-1">
+                <Stack gap="tight" align="end">
                   <BodyText>{`${ltr(formatMoney(payment.amount))} ${payment.currency}`}</BodyText>
                   {payment.is_late ? <StatusPill label={ar.cashBox.late} tone="warn" /> : null}
-                </View>
+                </Stack>
               }
             />
           ))}
