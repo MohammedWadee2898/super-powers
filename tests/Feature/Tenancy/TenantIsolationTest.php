@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Events\TenancyInitialized;
 use Tests\TestCase;
@@ -189,6 +190,18 @@ class TenantIsolationTest extends TestCase
         $this->artisan('readings:prepare-distributions')->expectsOutputToContain('Failed for: broken')->assertFailed();
 
         $this->assertSame(['alpha', 'beta', 'broken', 'test'], $entered);
+    }
+
+    public function test_a_company_whose_scheduled_run_fails_is_alerted_alone(): void
+    {
+        $this->alpha->run(fn () => Schema::drop('closing_settings'));
+        tenancy()->end();
+
+        $this->artisan('closings:process')->expectsOutputToContain('Failed for: alpha')->assertFailed();
+
+        $alerts = fn (): array => DB::table('notifications')->pluck('data')->map(fn (string $data): string => json_decode($data, true)['action'])->all();
+        $this->assertSame(['closings-failed'], $this->alpha->run($alerts));
+        $this->assertSame([], $this->beta->run($alerts));
     }
 
     public function test_each_company_is_backed_up_from_its_own_database_into_its_own_folder(): void

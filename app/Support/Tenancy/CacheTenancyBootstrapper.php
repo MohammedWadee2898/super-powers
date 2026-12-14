@@ -39,7 +39,8 @@ class CacheTenancyBootstrapper implements TenancyBootstrapper
             }
         }
 
-        $this->usePrefix($this->centralPrefix.$suffix.'-');
+        // Ended by a character no company code has, so company "a" can never read company "a-b"'s keys.
+        $this->usePrefix($this->centralPrefix.$suffix.':');
     }
 
     public function revert(): void

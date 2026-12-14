@@ -88,11 +88,6 @@ return [
         'asset_helper_tenancy' => false,
     ],
 
-    'redis' => [
-        'prefix_base' => 'tenant',
-        'prefixed_connections' => [],
-    ],
-
     'features' => [],
 
     // The package's /tenancy/assets route is not used: public files are served from each company's folder of the public disk.
