@@ -201,6 +201,10 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 These rules record the redesign the owner approved. Follow them on every page, window and component; do not deviate from them without the owner's approval.
 
+## Identity
+- The identity is **Super Powers**, fixed and the same for every company: its colours (navy `#14213D`, amber `#F5A524`; `resources/brand/platform.json`, `resources/css/theme.css`), fonts and this design. The brand tokens are navy with white ink in light and amber with navy ink in dark (`--brand-ink`). A company cannot change colours, fonts, the design or CSS.
+- A company keeps only its name (and optional English name) and one small logo (PNG/JPG/WebP, at most 200 KB and 512×512 px), shown in the top bar, the sign-in page, receipts and printouts (`Brand`, `BrandLogo`). In dark mode the logo sits on a light chip (`--ma-logo-chip`).
+
 ## Source of truth
 - The look follows the owner's MA prototype exactly: its colours, glass, tables, buttons, spacing and alignment. When in doubt, match the prototype rather than inventing.
 - Build every control from **HeroUI** (`@heroui/react`) and its component kits: `Card`, `Chip`, `Button`, `Switch`, `Tabs`, `SearchField`, `Input`/`TextField`, `Select`, `Dropdown`, `Popover`, `Modal`, etc. Do not hand-roll a control HeroUI provides. Check sibling pages for the existing wrappers (`SearchableSelect`, `FilterField`, `DateInput`, `StatementViewTabs`, `RowMenu`) and reuse them.
