@@ -61,6 +61,34 @@ class ApiV2TenancyTest extends TestCase
         $this->assertSame(0, $this->beta->run(fn (): int => SubscriptionTransaction::query()->count() + MobileAccessToken::query()->count()));
     }
 
+    public function test_the_daily_administration_reads_its_own_company_only(): void
+    {
+        $manager = fn (): User => tap(User::factory()->create(), fn (User $user) => $user->permissions()->sync(Permission::idsFor([
+            PermissionKey::ViewSubscriptions, PermissionKey::ViewCollections, PermissionKey::ViewDebtAging, PermissionKey::ViewDisconnections,
+        ])));
+        [$token, $subscriptionId] = $this->alpha->run(function () use ($manager): array {
+            $user = $manager();
+            $subscription = Subscription::factory()->create(['branch_id' => $user->branch_id]);
+            SubscriptionTransaction::factory()->for($subscription)->create(['amount' => '50.00']);
+
+            return [MobileAccessToken::issue($user), $subscription->id];
+        });
+        $this->beta->run(function () use ($manager): void {
+            $user = $manager();
+            foreach (range(1, 3) as $ignored) {
+                SubscriptionTransaction::factory()->for(Subscription::factory()->create(['branch_id' => $user->branch_id]))->create(['amount' => '999.00']);
+            }
+        });
+
+        $this->asApp()->withToken($token)->getJson('http://alpha.test/api/v2/ledger?period=all')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('totals.charged', '50.00');
+        $this->getJson('http://alpha.test/api/v2/receivables')->assertOk()->assertJsonPath('summary.total', '50.00');
+        $this->getJson("http://alpha.test/api/v2/subscriptions/{$subscriptionId}/statement")->assertOk()->assertJsonPath('summary.balance', '50.00');
+        foreach (['/dashboard', '/ledger', '/receivables', '/disconnection-lists', "/subscriptions/{$subscriptionId}/statement", '/notifications'] as $path) {
+            $this->getJson("http://beta.test/api/v2{$path}")->assertUnauthorized();
+        }
+        $this->patchJson("http://beta.test/api/v2/subscriptions/{$subscriptionId}/phone", ['operation_id' => $this->operationId(), 'phone' => '0599000111'])->assertUnauthorized();
+    }
+
     public function test_signing_in_happens_in_the_company_the_address_names(): void
     {
         $this->alpha->run(fn () => User::factory()->create(['username' => 'sara', 'password' => 'alpha-pass']));

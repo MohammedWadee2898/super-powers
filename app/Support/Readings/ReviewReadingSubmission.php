@@ -29,7 +29,7 @@ class ReviewReadingSubmission
                 throw ValidationException::withMessages(['decision' => $why]);
             }
         } elseif (! $this->sync->reject($submission, $reviewer, $note)) {
-            throw ValidationException::withMessages(['decision' => 'تمت مراجعة هذه القراءة من قبل.']);
+            throw ValidationException::withMessages(['decision' => __('This reading was already reviewed.')]);
         }
 
         $status = $decision === 'accept' ? 'reading-submission-accepted' : 'reading-submission-rejected';

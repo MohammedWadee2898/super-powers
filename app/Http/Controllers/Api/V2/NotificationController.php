@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\Api\V2;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V2\ListNotificationsRequest;
+use App\Http\Requests\Api\V2\MarkNotificationsReadRequest;
 use App\Support\Api\Paginated;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Notifications\DatabaseNotification;
 
@@ -16,10 +17,10 @@ use Illuminate\Notifications\DatabaseNotification;
  */
 class NotificationController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(ListNotificationsRequest $request): JsonResponse
     {
         $user = $request->user();
-        $page = $user->notifications()->paginate(Paginated::perPage($request->validate(Paginated::rules())));
+        $page = $user->notifications()->paginate(Paginated::perPage($request->validated()));
 
         return response()->json(Paginated::body($page, $page->getCollection()->map(fn (DatabaseNotification $notification): array => [
             'id' => $notification->id,
@@ -33,9 +34,9 @@ class NotificationController extends Controller
     /**
      * Marks the given notifications read, or all of them when none are given.
      */
-    public function read(Request $request): Response
+    public function read(MarkNotificationsReadRequest $request): Response
     {
-        $ids = $request->validate(['ids' => ['sometimes', 'array', 'max:100'], 'ids.*' => ['string', 'uuid']])['ids'] ?? null;
+        $ids = $request->validated('ids');
         $request->user()->unreadNotifications()->when($ids !== null, fn ($query) => $query->whereKey($ids))->update(['read_at' => now()]);
 
         return response()->noContent();

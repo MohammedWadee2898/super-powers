@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\TransactionAuditController;
 use App\Http\Requests\Api\V2\ListReceivablesRequest;
 use App\Http\Requests\Api\V2\ListTransactionAuditRequest;
+use App\Http\Requests\Api\V2\ViewBranchPerformanceRequest;
 use App\Http\Requests\Api\V2\ViewLedgerRequest;
 use App\Http\Requests\ViewFinancialReportRequest;
 use App\Models\Branch;
@@ -28,7 +29,6 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Validation\Rule;
 
 /**
  * The management reports, for reading on the phone: the same Form
@@ -152,16 +152,15 @@ class ReportController extends Controller
     /**
      * Every branch ranked (the Super Admin), or `303` to the user's own branch.
      */
-    public function branchPerformance(Request $request): JsonResponse
+    public function branchPerformance(ViewBranchPerformanceRequest $request): JsonResponse
     {
-        $this->authorize('viewBranchPerformance', SubscriptionTransaction::class);
         $actor = $request->user();
         if (! $actor->isSuperAdmin()) {
             abort_unless($actor->workBranchId(), 403);
 
             return response()->json(['branch_id' => $actor->workBranchId()], 303, ['Location' => url("/api/v2/branch-performance/{$actor->workBranchId()}")]);
         }
-        $sort = $request->validate(['sort' => ['sometimes', Rule::in(array_keys(BranchPerformanceController::SORTS))]])['sort'] ?? 'revenue';
+        $sort = $request->validated('sort') ?? 'revenue';
 
         return response()->json(['sort' => $sort, ...SnakeKeys::of(BranchPerformancePage::ranking(BranchPerformanceController::SORTS[$sort], BranchPerformanceController::SPARKLINE_DAYS))]);
     }

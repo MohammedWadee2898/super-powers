@@ -43,11 +43,11 @@ class ApproveMeterReadings
 
         if ($approved === 0) {
             throw ValidationException::withMessages(['reading_ids' => $heldBack > 0
-                ? 'القراءات المختارة استهلاكها أعلى بكثير من المعتاد؛ راجعها، ثم حدّدها واعتمدها بعد تأكيدها.'
-                : 'لا توجد قراءات بانتظار الاعتماد ضمن اختيارك.']);
+                ? __('The chosen readings use far more than usual; check them, then tick and approve them once confirmed.')
+                : __('No readings in your selection await approval.')]);
         }
 
-        $actor->notify(new ActionCompleted('meter-readings-approved', "عدد القراءات: {$approved}"));
+        $actor->notify(new ActionCompleted('meter-readings-approved', __('Readings: :count', ['count' => $approved])));
 
         return ['approved' => $approved, 'held_back' => $heldBack];
     }

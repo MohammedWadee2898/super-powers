@@ -95,7 +95,7 @@ class DashboardOverview
             'branches' => $branches,
             'governorate' => $governorateId,
             'branch' => $branchId,
-            'label' => $company && ! $branchId ? ($governorateId ? $allBranches->firstWhere('governorate_id', $governorateId)?->governorate?->name ?? 'كل الفروع' : 'كل الفروع') : $branches->first()?->name,
+            'label' => $company && ! $branchId ? ($governorateId ? $allBranches->firstWhere('governorate_id', $governorateId)?->governorate?->name ?? __('All branches') : __('All branches')) : $branches->first()?->name,
         ];
     }
 

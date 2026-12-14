@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\Api\V2;
 
-use App\Enums\DisconnectionItemStatus;
 use App\Enums\PermissionKey;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\DisconnectionListController;
+use App\Http\Requests\Api\V2\ListDisconnectionListsRequest;
+use App\Http\Requests\Api\V2\ShowDisconnectionListRequest;
 use App\Http\Requests\ConfirmDisconnectionItemsRequest;
 use App\Http\Requests\PreviewDisconnectionItemsRequest;
 use App\Http\Requests\RescheduleDisconnectionItemsRequest;
@@ -22,8 +23,6 @@ use App\Support\Messaging\SmsGateway;
 use App\Support\Queries\DisconnectionItemsQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Disconnection lists in the field: reading a list, warning its
@@ -33,10 +32,9 @@ use Illuminate\Validation\Rule;
  */
 class DisconnectionController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(ListDisconnectionListsRequest $request): JsonResponse
     {
-        $this->authorize('viewAny', DisconnectionList::class);
-        $validated = $request->validate([...Paginated::rules(), 'state' => ['sometimes', Rule::in(['open', 'closed'])]]);
+        $validated = $request->validated();
         $page = DisconnectionListPage::listQuery($request->user())
             ->when(($validated['state'] ?? null) === 'open', fn (Builder $lists) => $lists->whereNull('closed_at'))
             ->when(($validated['state'] ?? null) === 'closed', fn (Builder $lists) => $lists->whereNotNull('closed_at'))
@@ -48,16 +46,9 @@ class DisconnectionController extends Controller
         ]));
     }
 
-    public function show(Request $request, DisconnectionList $disconnectionList, SmsGateway $gateway): JsonResponse
+    public function show(ShowDisconnectionListRequest $request, DisconnectionList $disconnectionList, SmsGateway $gateway): JsonResponse
     {
-        $this->authorize('view', $disconnectionList);
-        $validated = $request->validate([
-            ...Paginated::rules(),
-            'status' => ['sometimes', Rule::enum(DisconnectionItemStatus::class)],
-            'timing' => ['sometimes', Rule::in(['overdue', 'today', 'upcoming'])],
-            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-        ]);
-        $request->merge(['filter' => array_intersect_key($validated, array_flip(['status', 'timing']))]);
+        $validated = $request->validated();
         $actor = $request->user();
         $list = $disconnectionList->load(['branch', 'createdBy', 'closedBy']);
         $canWarn = $actor->can('warn', $list);

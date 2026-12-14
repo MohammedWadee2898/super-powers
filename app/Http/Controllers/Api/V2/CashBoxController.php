@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V2;
 use App\Enums\AuditAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V2\BranchCashBoxActionRequest;
+use App\Http\Requests\Api\V2\ListBranchCashBoxesRequest;
 use App\Http\Requests\ApproveCashBoxAuditRequest;
 use App\Http\Requests\ReplyToAuditNoteRequest;
 use App\Http\Requests\StoreBankTransferAuditRequest;
@@ -33,7 +34,6 @@ use App\Support\Ledger\PaymentPage;
 use App\Support\Reports\DailySeries;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class CashBoxController extends Controller
 {
@@ -68,11 +68,10 @@ class CashBoxController extends Controller
      * CashBoxPage::branchCashBoxes): closed boxes by default, open ones for
      * the branch's own staff.
      */
-    public function branch(Request $request, BranchBoxes $boxes, BranchClosingWorkflow $workflow, int $branch): JsonResponse
+    public function branch(ListBranchCashBoxesRequest $request, BranchBoxes $boxes, BranchClosingWorkflow $workflow, int $branch): JsonResponse
     {
         $actor = $request->user();
-        abort_unless(BranchClosingAccess::view($actor), 403);
-        $validated = $request->validate(['week' => ['sometimes', 'date_format:Y-m-d'], 'place' => ['sometimes', Rule::in(BranchBoxes::PLACES)]]);
+        $validated = $request->validated();
         $request->merge(['branch_id' => $branch]);
         $chosen = $boxes->branch($request, $actor)[1];
         abort_unless($chosen->id === $branch, 404);

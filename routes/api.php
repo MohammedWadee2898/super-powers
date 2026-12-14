@@ -139,7 +139,7 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 Route::get('/cash-boxes/mine', [CashBoxController::class, 'mine'])->middleware('throttle:v2-read')->name('cash-boxes.mine');
                 Route::get('/branches/{branch}/cash-boxes', [CashBoxController::class, 'branch'])->whereNumber('branch')->middleware('throttle:v2-read')->name('branches.cash-boxes');
                 Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
-                    Route::post('/branches/{branch}/cash-boxes/actions/{action}', [CashBoxController::class, 'branchAction'])->whereNumber('branch')->whereIn('action', ['receive', 'receive-type', 'electronic', 'start'])->name('branches.cash-boxes.actions');
+                    Route::post('/branches/{branch}/cash-boxes/actions/{action}', [CashBoxController::class, 'branchAction'])->whereNumber('branch')->name('branches.cash-boxes.actions');
                     Route::post('/cash-boxes/{box}/confirm', [CashBoxController::class, 'confirm'])->whereNumber('box')->name('cash-boxes.confirm');
                     Route::post('/audit-notes/{note}/reply', [CashBoxController::class, 'reply'])->whereNumber('note')->name('audit-notes.reply');
                 });

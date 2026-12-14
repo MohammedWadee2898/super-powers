@@ -6,6 +6,7 @@ use App\Enums\MeterReadingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V2\ApproveMeterReadingsRequest;
 use App\Http\Requests\Api\V2\ListMeterReadingsRequest;
+use App\Http\Requests\Api\V2\ListReadingSubmissionsRequest;
 use App\Http\Requests\ReviewReadingSubmissionRequest;
 use App\Http\Resources\Api\V2\ReadingSubmissionResource;
 use App\Models\MeterReading;
@@ -19,8 +20,6 @@ use App\Support\Readings\MeterReadingPage;
 use App\Support\Readings\ReviewReadingSubmission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Approving the week's readings and reviewing held field readings: the
@@ -99,10 +98,9 @@ class MeterReadingController extends Controller
     /**
      * The field readings a cycle's readers uploaded (ReadingCyclePolicy::view), held ones first by default.
      */
-    public function submissions(Request $request, ReadingCycle $readingCycle): JsonResponse
+    public function submissions(ListReadingSubmissionsRequest $request, ReadingCycle $readingCycle): JsonResponse
     {
-        $this->authorize('view', $readingCycle);
-        $validated = $request->validate([...Paginated::rules(), 'status' => ['sometimes', Rule::in(['needs_review', 'accepted', 'rejected', 'all'])]]);
+        $validated = $request->validated();
         $page = $readingCycle->submissions()->with(['subscription', 'user', 'reviewedBy'])
             ->when(($validated['status'] ?? 'needs_review') !== 'all', fn ($query) => $query->where('status', $validated['status'] ?? 'needs_review'))
             ->latest('received_at')->latest('id')

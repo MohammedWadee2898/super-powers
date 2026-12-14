@@ -34,6 +34,8 @@ class BranchCashBoxActionRequest extends BranchClosingActionRequest
 
     protected function prepareForValidation(): void
     {
+        // A collector confirms their own box on /cash-boxes/{box}/confirm, not here.
+        abort_unless(in_array($this->route('action'), ['receive', 'receive-type', 'electronic', 'start'], true), 404);
         $branchId = (int) $this->route('branch');
         abort_unless($this->user()->isSuperAdmin() || $this->user()->workBranchId() === $branchId, 404);
         $this->merge(['branch_id' => $branchId]);
