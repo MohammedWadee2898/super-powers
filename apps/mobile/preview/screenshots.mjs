@@ -146,6 +146,8 @@ try {
           const style = document.createElement('style');
           style.textContent = css;
           document.head.appendChild(style);
+          // The phone runs right to left throughout (expo-localization forcesRTL, native only); the page does the same.
+          document.documentElement.dir = 'rtl';
         });
       }, fontFaces);
       await pretendServer(context, role, unknown);
@@ -160,6 +162,15 @@ try {
       for (const [name, route] of screens) {
         await open(page, route);
         await page.evaluate(() => document.fonts.ready);
+        // On the phone React Native reads `textAlign: left` as the line's start in right-to-left
+        // (HeroUI's Text relies on it); the web takes it literally, so the preview does what the phone does.
+        await page.evaluate(() => {
+          for (const element of document.querySelectorAll('body *')) {
+            if (element.tagName !== 'INPUT' && element.tagName !== 'TEXTAREA' && getComputedStyle(element).textAlign === 'left') {
+              element.style.textAlign = 'right';
+            }
+          }
+        });
         const file = path.join(shots, `${name}-${scheme}.png`);
         await page.screenshot({ path: file });
         saved.push(path.relative(appRoot, file));
