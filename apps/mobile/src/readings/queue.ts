@@ -50,7 +50,8 @@ export async function queuedReadingCount(db: Db): Promise<number> {
 
 /**
  * Saves typed readings to the queue, each with a new operation_id made now,
- * and drops those subscribers' drafts, in one transaction.
+ * and drops those subscribers' drafts, in one transaction. A subscriber
+ * already queued for the week is skipped. Returns the new ids.
  */
 export async function saveReadings(
   db: Db,
@@ -59,6 +60,11 @@ export async function saveReadings(
   const ids: string[] = [];
   await db.withTransactionAsync(async () => {
     for (const { subscriber, value, notes } of readings) {
+      // One reading per subscriber and week: a repeated save adds nothing.
+      const queued = await db.getFirstAsync('SELECT 1 FROM reading_queue WHERE user_id = ? AND subscription_id = ? AND week_start = ?', userId, subscriber.id, weekStart);
+      if (queued) {
+        continue;
+      }
       const id = newOperationId();
       const review: ReadingReview = {
         full_name: subscriber.full_name,
@@ -81,7 +87,7 @@ export async function saveReadings(
         JSON.stringify(review),
         new Date().toISOString(),
       );
-      await db.runAsync('DELETE FROM reading_drafts WHERE subscription_id = ?', subscriber.id);
+      await db.runAsync('DELETE FROM reading_drafts WHERE user_id = ? AND subscription_id = ?', userId, subscriber.id);
       ids.push(id);
     }
   });
@@ -97,6 +103,14 @@ export async function markUncertain(db: Db, operationIds: string[], uncertain: b
       );
     }
   });
+}
+
+/**
+ * Puts a reading back as it was before this upload: one already uncertain from
+ * an earlier lost answer stays uncertain (and keeps its operation_id).
+ */
+export async function restoreState(db: Db, operationId: string, state: QueueState): Promise<void> {
+  await db.runAsync('UPDATE reading_queue SET state = ? WHERE operation_id = ?', state, operationId);
 }
 
 export async function markError(db: Db, operationId: string, message: string): Promise<void> {
@@ -132,26 +146,36 @@ export function reentryRefusal(reading: QueuedReading, roster: Roster | null, up
 export async function reenterReading(db: Db, reading: QueuedReading): Promise<void> {
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM reading_queue WHERE operation_id = ? AND state != 'uncertain'", reading.operation_id);
-    await saveDraft(db, reading.subscription_id, reading.week_start, reading.current_reading);
+    await saveDraft(db, reading.user_id, reading.subscription_id, reading.week_start, reading.current_reading);
   });
 }
 
 /** A typed value kept while the reader moves on; an empty value removes it. */
-export async function saveDraft(db: Db, subscriptionId: number, weekStart: string, value: string): Promise<void> {
+export async function saveDraft(db: Db, userId: number, subscriptionId: number, weekStart: string, value: string): Promise<void> {
   if (value === '') {
-    await db.runAsync('DELETE FROM reading_drafts WHERE subscription_id = ? AND week_start = ?', subscriptionId, weekStart);
+    await db.runAsync('DELETE FROM reading_drafts WHERE user_id = ? AND subscription_id = ? AND week_start = ?', userId, subscriptionId, weekStart);
     return;
   }
   await db.runAsync(
-    'INSERT INTO reading_drafts (subscription_id, week_start, value) VALUES (?, ?, ?) ON CONFLICT(subscription_id, week_start) DO UPDATE SET value = excluded.value',
+    'INSERT INTO reading_drafts (user_id, subscription_id, week_start, value) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, subscription_id, week_start) DO UPDATE SET value = excluded.value',
+    userId,
     subscriptionId,
     weekStart,
     value,
   );
 }
 
-/** The drafts of the roster's week; drafts of another week are ignored. */
-export async function loadDrafts(db: Db, weekStart: string): Promise<Record<number, string>> {
-  const rows = await db.getAllAsync<{ subscription_id: number; value: string }>('SELECT subscription_id, value FROM reading_drafts WHERE week_start = ?', weekStart);
+/** This user's drafts of the roster's week; drafts of another week are ignored. */
+export async function loadDrafts(db: Db, userId: number, weekStart: string): Promise<Record<number, string>> {
+  const rows = await db.getAllAsync<{ subscription_id: number; value: string }>('SELECT subscription_id, value FROM reading_drafts WHERE user_id = ? AND week_start = ?', userId, weekStart);
   return Object.fromEntries(rows.map((row) => [row.subscription_id, row.value]));
+}
+
+/** Drops drafts: one user's at sign-out, everyone's when the company changes. */
+export async function clearDrafts(db: Db, userId: number | null): Promise<void> {
+  if (userId === null) {
+    await db.runAsync('DELETE FROM reading_drafts');
+  } else {
+    await db.runAsync('DELETE FROM reading_drafts WHERE user_id = ?', userId);
+  }
 }

@@ -6,6 +6,7 @@ import { FlatList, View } from 'react-native';
 import { trustedNow } from '@/clock/trustedClock';
 import { openDatabase } from '@/db/database';
 import { localKeys, useQueue, useRoster, useUserId } from '@/hooks/field';
+import { useOneAtATime } from '@/hooks/useOneAtATime';
 import { ar } from '@/i18n/ar';
 import { latinDigits } from '@/money/amounts';
 import { loadDrafts, saveDraft, saveReadings } from '@/readings/queue';
@@ -34,13 +35,13 @@ export default function ReadingBoxScreen() {
   const entryOpen = roster ? readingEntryIsOpen(roster, trustedNow()) : false;
 
   useEffect(() => {
-    if (!weekStart) {
+    if (!weekStart || userId === null) {
       return;
     }
     void openDatabase()
-      .then((db) => loadDrafts(db, weekStart))
+      .then((db) => loadDrafts(db, userId, weekStart))
       .then(setDrafts);
-  }, [weekStart]);
+  }, [weekStart, userId]);
 
   // Drafts are kept a moment after typing stops, and when the screen closes.
   const latestDrafts = useRef(drafts);
@@ -48,7 +49,7 @@ export default function ReadingBoxScreen() {
     latestDrafts.current = drafts;
   });
   const flushDrafts = useCallback(() => {
-    if (!weekStart || unsaved.current.size === 0) {
+    if (!weekStart || userId === null || unsaved.current.size === 0) {
       return;
     }
     const ids = [...unsaved.current];
@@ -56,10 +57,10 @@ export default function ReadingBoxScreen() {
     const values = latestDrafts.current;
     void openDatabase().then(async (db) => {
       for (const id of ids) {
-        await saveDraft(db, id, weekStart, values[id] ?? '');
+        await saveDraft(db, userId, id, weekStart, values[id] ?? '');
       }
     });
-  }, [weekStart]);
+  }, [weekStart, userId]);
   useEffect(() => {
     const timer = setTimeout(flushDrafts, DRAFT_DELAY_MS);
     return () => clearTimeout(timer);
@@ -80,10 +81,18 @@ export default function ReadingBoxScreen() {
     setDrafts((current) => ({ ...current, [subscriber.id]: input }));
   }
 
-  async function saveReady() {
-    if (!weekStart || userId === null || ready.length === 0) {
-      return;
-    }
+  /** A second tap while saving would queue the same readings twice. */
+  const oneAtATime = useOneAtATime();
+
+  function saveReady() {
+    return oneAtATime.run(async () => {
+      if (weekStart && userId !== null && ready.length > 0) {
+        await saveReadyOnce(weekStart, userId);
+      }
+    });
+  }
+
+  async function saveReadyOnce(weekStart: string, userId: number) {
     unsaved.current.clear();
     await saveReadings(await openDatabase(), {
       userId,

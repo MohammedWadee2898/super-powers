@@ -6,7 +6,7 @@ import { readCache, writeCache } from '@/db/cache';
 import { migrate } from '@/db/database';
 import { MIGRATIONS } from '@/db/migrations';
 import type { Db } from '@/db/types';
-import { deleteRefusedReading, listQueue, loadDrafts, queuedReadingCount, reenterReading, reentryRefusal, saveDraft, saveReadings } from '@/readings/queue';
+import { clearDrafts, deleteRefusedReading, listQueue, loadDrafts, queuedReadingCount, reenterReading, reentryRefusal, saveDraft, saveReadings } from '@/readings/queue';
 import type { Roster, RosterSubscriber } from '@/readings/roster';
 import { uploadReadings } from '@/sync/readingUploader';
 
@@ -67,14 +67,14 @@ type SyncBody = { readings: QueuedReadingInput[] };
 describe('the offline reading queue', () => {
   it('saves with an operation_id made at save time, and drops the draft in the same transaction', async () => {
     const db = await memoryDb();
-    await saveDraft(db, 1, WEEK, '12');
-    await saveDraft(db, 1, '2026-12-03', 'old week');
+    await saveDraft(db, 5, 1, WEEK, '12');
+    await saveDraft(db, 5, 1, '2026-12-03', 'old week');
 
     const [reading] = await queueReadings(db, { 1: '120.5' });
 
     expect(reading.operation_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(reading).toMatchObject({ subscription_id: 1, current_reading: '120.5', state: 'ready', assignment_id: 9, captured_at: '2026-12-10T08:00:00.000Z' });
-    expect(await loadDrafts(db, WEEK)).toEqual({});
+    expect(await loadDrafts(db, 5, WEEK)).toEqual({});
     expect(await queuedReadingCount(db)).toBe(1);
   });
 
@@ -198,6 +198,67 @@ describe('the offline reading queue', () => {
     expect(new Set((await listQueue(db, 5)).map((reading) => reading.state))).toEqual(new Set(['ready']));
   });
 
+  it('stops at a locked company (423) and keeps every reading as it was, never refused', async () => {
+    const db = await memoryDb();
+    const values = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [index + 1, '120']));
+    const queue = await queueReadings(db, values);
+    const { api, request } = fakeApi(() => {
+      throw new ApiError({ status: 423, code: 'tenant_read_only', message: 'الشركة في فترة السماح: القراءة فقط.' });
+    });
+
+    const report = await uploadReadings({ db, api, readings: queue, deviceId: null });
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(report).toMatchObject({ failed: 0, message: 'الشركة في فترة السماح: القراءة فقط.' });
+    expect(new Set((await listQueue(db, 5)).map((reading) => reading.state))).toEqual(new Set(['ready']));
+  });
+
+  it('keeps a reading uncertain while the server still runs its first send (409 operation_in_progress)', async () => {
+    const db = await memoryDb();
+    const queue = await queueReadings(db, { 1: '120' });
+    const { api } = fakeApi(() => {
+      throw new ApiError({ status: 409, code: 'operation_in_progress', message: 'ما زالت قيد التنفيذ.' });
+    });
+
+    const report = await uploadReadings({ db, api, readings: queue, deviceId: null });
+
+    expect(report.failed).toBe(0);
+    const [kept] = await listQueue(db, 5);
+    expect(kept).toMatchObject({ operation_id: queue[0].operation_id, state: 'uncertain' });
+    expect(await deleteRefusedReading(db, kept.operation_id)).toBe(false);
+  });
+
+  it('leaves a reading uncertain from an earlier lost answer uncertain when the next upload stops early', async () => {
+    const db = await memoryDb();
+    await queueReadings(db, { 1: '120' });
+    const offline = fakeApi(() => {
+      throw ApiError.network();
+    });
+    await uploadReadings({ db, api: offline.api, readings: await listQueue(db, 5), deviceId: null });
+    expect((await listQueue(db, 5))[0].state).toBe('uncertain');
+
+    for (const refusal of [
+      new ApiError({ status: 429, code: 'rate_limited', message: 'طلبات كثيرة.' }),
+      new ApiError({ status: 401, code: 'unauthenticated', message: 'سجّل الدخول.' }),
+    ]) {
+      const { api } = fakeApi(() => {
+        throw refusal;
+      });
+      await uploadReadings({ db, api, readings: await listQueue(db, 5), deviceId: null });
+      const [kept] = await listQueue(db, 5);
+      expect(kept.state).toBe('uncertain');
+      expect(reentryRefusal(kept, roster([subscriber(1)]), false)).not.toBeNull();
+    }
+  });
+
+  it('queues one reading per subscriber and week, however often save is pressed', async () => {
+    const db = await memoryDb();
+    await queueReadings(db, { 1: '120' });
+    await saveReadings(db, { userId: 5, weekStart: WEEK, capturedAt: new Date(), readings: [{ subscriber: subscriber(1), value: '120' }] });
+
+    expect(await listQueue(db, 5)).toHaveLength(1);
+  });
+
   it('asks to sign in again after a 401, keeping the readings', async () => {
     const db = await memoryDb();
     const queue = await queueReadings(db, { 1: '120' });
@@ -220,9 +281,23 @@ describe('the offline reading queue', () => {
     await reenterReading(db, reading);
 
     expect(await listQueue(db, 5)).toEqual([]);
-    expect(await loadDrafts(db, WEEK)).toEqual({ 1: '120' });
+    expect(await loadDrafts(db, 5, WEEK)).toEqual({ 1: '120' });
     const [again] = await queueReadings(db, { 1: '121' });
     expect(again.operation_id).not.toBe(reading.operation_id);
+  });
+
+  it("keeps each user's drafts apart, and drops them at sign-out or a company change", async () => {
+    const db = await memoryDb();
+    await saveDraft(db, 5, 1, WEEK, '120');
+    await saveDraft(db, 6, 1, WEEK, '999');
+
+    expect(await loadDrafts(db, 5, WEEK)).toEqual({ 1: '120' });
+    expect(await loadDrafts(db, 6, WEEK)).toEqual({ 1: '999' });
+    await clearDrafts(db, 5);
+    expect(await loadDrafts(db, 5, WEEK)).toEqual({});
+    expect(await loadDrafts(db, 6, WEEK)).toEqual({ 1: '999' });
+    await clearDrafts(db, null);
+    expect(await loadDrafts(db, 6, WEEK)).toEqual({});
   });
 
   it("shows each reader their own queue, and a migration never drops the queue", async () => {

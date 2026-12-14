@@ -4,7 +4,7 @@ import { ApiError } from '@/api/errors';
 import type { ReadingSyncResult } from '@/api/types';
 import { readCache, writeCache } from '@/db/cache';
 import type { Db } from '@/db/types';
-import { markError, markUncertain, removeReading, type QueuedReading } from '@/readings/queue';
+import { markError, markUncertain, removeReading, restoreState, type QueuedReading } from '@/readings/queue';
 import type { Roster } from '@/readings/roster';
 import { readingUploadError, readingsCount } from '@/readings/rules';
 
@@ -19,9 +19,13 @@ export const READING_BATCH_SIZE = 50;
 
 type Outcome = { ok: true; status: 'pending' | 'approved' | 'needs_review'; message: string | null } | { ok: false; error: ApiError };
 
-/** A failure that refuses the readings after it too, so sending stops. */
+/**
+ * A failure that refuses the readings after it too, so sending stops: no
+ * answer, the server failing, signed out, not allowed, the company locked,
+ * too old an app, too many requests, or a send of the same id still running.
+ */
 export function stopsSending(error: ApiError): boolean {
-  return error.status === 0 || error.status >= 500 || [401, 403, 426, 429].includes(error.status);
+  return error.status === 0 || error.status >= 500 || [401, 403, 423, 426, 429].includes(error.status) || error.code === 'operation_in_progress';
 }
 
 function syncOutcome(result: ReadingSyncResult): Outcome {
@@ -187,7 +191,8 @@ export async function uploadReadings({ db, api, readings, deviceId }: { db: Db; 
     const id = reading.operation_id;
     const outcome = outcomes.get(id);
     if (!outcome) {
-      await markUncertain(db, [id], false);
+      // Never sent: back as it was (an uncertain reading stays uncertain).
+      await restoreState(db, id, reading.state);
       continue;
     }
     if (outcome.ok) {
@@ -201,30 +206,34 @@ export async function uploadReadings({ db, api, readings, deviceId }: { db: Db; 
       continue;
     }
     const { error } = outcome;
-    if (error.isUncertain) {
-      report.message = 'انقطع الاتصال أو تعذّر معرفة نتيجة الرفع. بقيت القراءات على الجهاز؛ أعد المحاولة بنفسها لتجنب التكرار.';
+    if (error.isUncertain || error.code === 'operation_in_progress') {
+      // It may have been recorded: it stays uncertain, to be sent again as it is.
+      report.message = error.isUncertain ? 'انقطع الاتصال أو تعذّر معرفة نتيجة الرفع. بقيت القراءات على الجهاز؛ أعد المحاولة بنفسها لتجنب التكرار.' : error.message;
       continue;
     }
-    if (error.status === 401 || error.status === 403) {
-      await markUncertain(db, [id], false);
-      report.signedOut = report.signedOut || error.status === 401;
-      report.message = error.status === 401 ? 'انتهت جلسة الدخول. سجّل الدخول مجددًا ثم راجع القراءات وارفعها.' : 'لم يعد الرفع مسموحًا لحسابك. تواصل مع المسؤول.';
+    if (error.isDefinitiveRefusal) {
+      const details = [...new Set(Object.values(error.fieldErrors).flat())];
+      await markError(db, id, details.length > 0 ? details.join('\n') : error.message);
+      report.failed++;
       continue;
     }
-    if (error.status === 426) {
-      await markUncertain(db, [id], false);
+    // Refused before the reading was looked at (signed out, not allowed,
+    // company locked, old app, too many requests): it proves nothing about
+    // an earlier send, so the reading goes back as it was.
+    await restoreState(db, id, reading.state);
+    if (error.status === 401) {
+      report.signedOut = true;
+      report.message = 'انتهت جلسة الدخول. سجّل الدخول مجددًا ثم راجع القراءات وارفعها.';
+    } else if (error.status === 403) {
+      report.message = 'لم يعد الرفع مسموحًا لحسابك. تواصل مع المسؤول.';
+    } else if (error.status === 426) {
       report.upgrade = error;
       report.message = error.message;
-      continue;
-    }
-    if (error.status === 429) {
-      await markUncertain(db, [id], false);
+    } else if (error.status === 429) {
       report.message = 'أُرسلت طلبات كثيرة في وقت قصير. بقيت القراءات على الجهاز؛ أعد الرفع بعد دقيقة.';
-      continue;
+    } else {
+      report.message = error.message;
     }
-    const details = [...new Set(Object.values(error.fieldErrors).flat())];
-    await markError(db, id, details.length > 0 ? details.join('\n') : error.message);
-    report.failed++;
   }
   return report;
 }

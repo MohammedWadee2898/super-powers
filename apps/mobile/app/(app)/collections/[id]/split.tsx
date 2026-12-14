@@ -10,6 +10,7 @@ import { trustedNow } from '@/clock/trustedClock';
 import { openDatabase } from '@/db/database';
 import { localKeys, useSubscription, useUserId } from '@/hooks/field';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useOneAtATime } from '@/hooks/useOneAtATime';
 import { ar } from '@/i18n/ar';
 import { newOperationId } from '@/lib/ids';
 import { amountCents, centsToAmount, formatMoney, latinDigits } from '@/money/amounts';
@@ -43,6 +44,8 @@ export default function SplitPaymentScreen() {
   const [discarding, setDiscarding] = useState(false);
   const [recorded, setRecorded] = useState<RecordedSplitPayment | null>(null);
   /** The request built once and kept until the server settles it. */
+  /** A second tap never makes a second operation_id. */
+  const oneAtATime = useOneAtATime();
   const [submission, setSubmission] = useState<PendingMoney<SplitPaymentInput> | null>(null);
 
   const results = useQuery({ queryKey: ['subscriptions', term], queryFn: ({ signal }) => endpoints.searchSubscriptions(appApi(), { search: term }, signal), enabled: term.length >= 2 });
@@ -107,13 +110,17 @@ export default function SplitPaymentScreen() {
     }
   }
 
-  async function send() {
-    if (userId === null || busy) {
-      return;
+  function send() {
+    return oneAtATime.run(sendOnce);
+  }
+
+  async function sendOnce(): Promise<boolean> {
+    if ((unconfirmed && !submission) || userId === null || busy) {
+      return false;
     }
     if (!submission && problem) {
       setError(problem);
-      return;
+      return false;
     }
     setBusy(true);
     setError(null);
@@ -143,6 +150,7 @@ export default function SplitPaymentScreen() {
       saved_at: new Date().toISOString(),
     };
     useSessionStore.getState().setBusy(true);
+    let recorded = false;
     try {
       setSubmission(pending);
       const outcome = await submitMoney<RecordedSplitPayment>(await openDatabase(), appApi(), pending);
@@ -150,11 +158,13 @@ export default function SplitPaymentScreen() {
         setSubmission(null);
         setUnconfirmed(false);
         setRecorded(outcome.result);
+        recorded = true;
       } else if (outcome.status === 'unconfirmed') {
         setUnconfirmed(true);
-        setError(ar.split.unconfirmed);
+        setError(outcome.error ? `${outcome.error.message}\n${ar.split.unconfirmed}` : ar.split.unconfirmed);
       } else {
         setSubmission(null);
+        setUnconfirmed(false);
         setNeedsOverpayment('confirm_overpayment' in outcome.error.fieldErrors);
         setNeedsDuplicate('confirm_duplicate_reference' in outcome.error.fieldErrors);
         setCollectorConfirmed(false);
@@ -165,6 +175,7 @@ export default function SplitPaymentScreen() {
       setBusy(false);
       await queryClient.invalidateQueries({ queryKey: localKeys.pendingMoney });
     }
+    return recorded;
   }
 
   async function discard() {

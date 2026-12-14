@@ -51,4 +51,15 @@ export const MIGRATIONS: readonly string[] = [
      context TEXT,
      saved_at TEXT NOT NULL
    );`,
+  // Drafts belong to one user (and are cleared when the company changes), so
+  // a draft never pre-fills another user's or company's subscriber with the
+  // same id. Old drafts had no owner; they are dropped (drafts may be).
+  `DROP TABLE IF EXISTS reading_drafts;
+   CREATE TABLE reading_drafts (
+     user_id INTEGER NOT NULL,
+     subscription_id INTEGER NOT NULL,
+     week_start TEXT NOT NULL,
+     value TEXT NOT NULL,
+     PRIMARY KEY (user_id, subscription_id, week_start)
+   );`,
 ];

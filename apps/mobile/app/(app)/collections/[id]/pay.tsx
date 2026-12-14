@@ -7,7 +7,9 @@ import type { CurrencyCode, PaymentInput, PaymentMethod, RecordedPayment } from 
 import { trustedNow } from '@/clock/trustedClock';
 import { openDatabase } from '@/db/database';
 import { localKeys, useSubscription, useUserId } from '@/hooks/field';
+import { useOneAtATime } from '@/hooks/useOneAtATime';
 import { ar } from '@/i18n/ar';
+import { localDateTime } from '@/lib/dates';
 import { newOperationId } from '@/lib/ids';
 import { centsToAmount, exchangeRatesFrom, formatMoney, latinDigits } from '@/money/amounts';
 import { emptyPaymentForm, formFromRequest, localDate, paymentInShekelsCents, paymentProblem, paymentRequest, type PaymentFormState } from '@/money/paymentForm';
@@ -52,6 +54,8 @@ export default function PaymentScreen() {
   const [discarding, setDiscarding] = useState(false);
   const [receipt, setReceipt] = useState<RecordedPayment | null>(null);
   /** The request built once and kept until the server settles it. */
+  /** A second tap never makes a second operation_id. */
+  const oneAtATime = useOneAtATime();
   const [submission, setSubmission] = useState<PendingMoney<PaymentInput> | null>(null);
 
   // A payment sent before without an answer comes back exactly as it was sent.
@@ -108,13 +112,17 @@ export default function PaymentScreen() {
     setError(null);
   }
 
-  async function send() {
-    if (!form || userId === null || busy) {
-      return;
+  function send() {
+    return oneAtATime.run(sendOnce);
+  }
+
+  async function sendOnce(): Promise<boolean> {
+    if ((unconfirmed && !submission) || !form || userId === null || busy) {
+      return false;
     }
     if (!submission && problem) {
       setError(problem);
-      return;
+      return false;
     }
     setBusy(true);
     setError(null);
@@ -131,6 +139,7 @@ export default function PaymentScreen() {
       saved_at: new Date().toISOString(),
     };
     useSessionStore.getState().setBusy(true);
+    let recorded = false;
     try {
       setSubmission(pending);
       const outcome = await submitMoney<RecordedPayment>(await openDatabase(), appApi(), pending);
@@ -138,10 +147,11 @@ export default function PaymentScreen() {
         setSubmission(null);
         setUnconfirmed(false);
         setReceipt(outcome.result);
+        recorded = true;
         await queryClient.invalidateQueries({ queryKey: ['subscription', subscriptionId] });
       } else if (outcome.status === 'unconfirmed') {
         setUnconfirmed(true);
-        setError(UNCONFIRMED_PAYMENT_MESSAGE);
+        setError(outcome.error ? `${outcome.error.message}\n${UNCONFIRMED_PAYMENT_MESSAGE}` : UNCONFIRMED_PAYMENT_MESSAGE);
       } else {
         setSubmission(null);
         setUnconfirmed(false);
@@ -155,6 +165,7 @@ export default function PaymentScreen() {
       setBusy(false);
       await queryClient.invalidateQueries({ queryKey: localKeys.pendingMoney });
     }
+    return recorded;
   }
 
   async function discard() {
@@ -170,6 +181,7 @@ export default function PaymentScreen() {
   }
 
   function startAnother() {
+    oneAtATime.release();
     setReceipt(null);
     setForm(emptyPaymentForm(methods, subscriberName));
     setCollectorConfirmed(false);
@@ -197,7 +209,7 @@ export default function PaymentScreen() {
           <BodyText>{receipt.payment_method === 'cash' ? ar.payment.cash : [ar.payment.transfer, receipt.bank_name].filter(Boolean).join(' · ')}</BodyText>
           {receipt.voucher_number ? <BodyText>{`${ar.payment.voucherNumber}: ${ltr(receipt.voucher_number)}`}</BodyText> : null}
           {receipt.reference_number ? <BodyText>{`${ar.payment.reference}: ${ltr(receipt.reference_number)}`}</BodyText> : null}
-          <BodyText muted>{`${ar.payment.recordedAt}: ${ltr(receipt.recorded_at.replace('T', ' ').slice(0, 16))}`}</BodyText>
+          <BodyText muted>{`${ar.payment.recordedAt}: ${ltr(localDateTime(receipt.recorded_at))}`}</BodyText>
           <Figure label={ar.payment.balanceAfter} value={formatMoney(receipt.balance_after)} unit={ar.common.shekel} tone={Number(receipt.balance_after) > 0 ? 'owe' : 'pay'} />
         </Section>
       </Screen>
