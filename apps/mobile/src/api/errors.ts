@@ -1,0 +1,144 @@
+import { API_ERROR_CODES, type ApiErrorCode, type AppVersion } from './types';
+
+/** Fallback Arabic messages for when the server's body is missing or unreadable. */
+const FALLBACK_MESSAGES: Record<'network' | 'server_error' | 'unreadable', string> = {
+  network: 'تعذّر الاتصال بالخادم. تحقّق من الإنترنت ثم أعد المحاولة.',
+  server_error: 'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',
+  unreadable: 'وصل رد غير مفهوم من الخادم. أعد المحاولة.',
+};
+
+/** What a code means when the server sent none we know. */
+function codeForStatus(status: number): ApiErrorCode {
+  switch (status) {
+    case 401:
+      return 'unauthenticated';
+    case 403:
+      return 'forbidden';
+    case 404:
+      return 'not_found';
+    case 409:
+      return 'operation_conflict';
+    case 422:
+      return 'validation_failed';
+    case 423:
+      return 'tenant_read_only';
+    case 426:
+      return 'upgrade_required';
+    case 429:
+      return 'rate_limited';
+    default:
+      return 'server_error';
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isKnownCode(value: unknown): value is ApiErrorCode {
+  return typeof value === 'string' && (API_ERROR_CODES as readonly string[]).includes(value);
+}
+
+function readFieldErrors(value: unknown): Record<string, string[]> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [field, messages] of Object.entries(value)) {
+    if (Array.isArray(messages)) {
+      const texts = messages.filter((message): message is string => typeof message === 'string' && message.trim() !== '');
+      if (texts.length > 0) {
+        fieldErrors[field] = texts;
+      }
+    }
+  }
+  return fieldErrors;
+}
+
+/**
+ * A failed v2 request. `status` is 0 when no response arrived (network), which
+ * for a write means "uncertain": resend with the same operation_id.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode;
+  readonly fieldErrors: Record<string, string[]>;
+  readonly retryAfter: number | null;
+  readonly update: AppVersion | null;
+  readonly requestId: string | null;
+
+  constructor(options: {
+    status: number;
+    code: ApiErrorCode;
+    message: string;
+    fieldErrors?: Record<string, string[]>;
+    retryAfter?: number | null;
+    update?: AppVersion | null;
+    requestId?: string | null;
+  }) {
+    super(options.message);
+    this.name = 'ApiError';
+    this.status = options.status;
+    this.code = options.code;
+    this.fieldErrors = options.fieldErrors ?? {};
+    this.retryAfter = options.retryAfter ?? null;
+    this.update = options.update ?? null;
+    this.requestId = options.requestId ?? null;
+  }
+
+  /** No response at all, or a 5xx: a write may or may not have happened. */
+  get isUncertain(): boolean {
+    return this.status === 0 || this.status >= 500;
+  }
+
+  static network(): ApiError {
+    return new ApiError({ status: 0, code: 'server_error', message: FALLBACK_MESSAGES.network });
+  }
+}
+
+/**
+ * Turns an error response into an ApiError, reading the v2 error shape
+ * (`message`, `code`, `errors`, `retry_after`, `update`, `request_id`).
+ * The message shown is the first field error, then `message` (as the Flutter
+ * client does), then an Arabic fallback; the server's text is never replaced
+ * by an English one.
+ */
+export function parseApiError(status: number, body: unknown, headers?: { get(name: string): string | null }): ApiError {
+  const code = isRecord(body) && isKnownCode(body.code) ? body.code : codeForStatus(status);
+
+  if (!isRecord(body)) {
+    return new ApiError({
+      status,
+      code,
+      message: status >= 500 ? FALLBACK_MESSAGES.server_error : FALLBACK_MESSAGES.unreadable,
+      retryAfter: readRetryAfter(undefined, headers),
+      requestId: headers?.get('X-Request-Id') ?? null,
+    });
+  }
+
+  const fieldErrors = readFieldErrors(body.errors);
+  const firstFieldError = Object.values(fieldErrors)[0]?.[0];
+  const serverMessage = typeof body.message === 'string' && body.message.trim() !== '' ? body.message : undefined;
+  const fallback = status >= 500 ? FALLBACK_MESSAGES.server_error : FALLBACK_MESSAGES.unreadable;
+
+  return new ApiError({
+    status,
+    code,
+    message: firstFieldError ?? serverMessage ?? fallback,
+    fieldErrors,
+    retryAfter: readRetryAfter(body.retry_after, headers),
+    update: isRecord(body.update) ? (body.update as unknown as AppVersion) : null,
+    requestId: typeof body.request_id === 'string' ? body.request_id : (headers?.get('X-Request-Id') ?? null),
+  });
+}
+
+function readRetryAfter(value: unknown, headers?: { get(name: string): string | null }): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  const header = headers?.get('Retry-After');
+  if (header && /^\d+$/.test(header.trim())) {
+    return Number(header.trim());
+  }
+  return null;
+}
