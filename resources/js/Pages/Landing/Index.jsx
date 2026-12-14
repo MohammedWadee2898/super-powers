@@ -17,10 +17,11 @@ import { useTheme } from '@/hooks/useTheme';
 /**
  * The Super Powers landing page, in the platform's identity (not the
  * company's): what the platform does, its plans (the `plans` prop, managed by
- * the owner), common questions and the request to join. Arabic first, with
+ * the owner in the platform panel), common questions, the request to join
+ * and the field app's download. Arabic first, with
  * English a key away; light or dark as the visitor chooses.
  */
-export default function LandingIndex({ platform, plans = [], whatsappNumber = null }) {
+export default function LandingIndex({ platform, plans = [], whatsappNumber = null, appDownloadUrl = null }) {
     const { flash } = usePage();
     const { dark, changePreference } = useTheme();
     const [language, setLanguage] = useState('ar');
@@ -65,7 +66,7 @@ export default function LandingIndex({ platform, plans = [], whatsappNumber = nu
                     <FaqSection copy={copy.faq} />
                     <RequestSection copy={copy.contact} form={form} plans={plans} whatsappNumber={whatsappNumber} sent={Boolean(flash?.signupRequestSent)} />
                 </main>
-                <LandingFooter copy={copy} platform={platform} />
+                <LandingFooter copy={copy} platform={platform} appDownloadUrl={appDownloadUrl} />
             </div>
         </I18nProvider>
     );

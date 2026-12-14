@@ -7,6 +7,7 @@ use App\Models\MessageBatch;
 use App\Models\MeterReading;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Platform\PlanFeatures;
 use Closure;
 
 /**

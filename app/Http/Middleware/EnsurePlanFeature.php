@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\Api\ApiError;
-use App\Support\Navigation\PlanFeatures;
+use App\Support\Platform\PlanFeatures;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

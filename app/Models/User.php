@@ -10,6 +10,7 @@ use App\Models\Concerns\BelongsToBranch;
 use App\Support\Branches\BranchDomainContext;
 use App\Support\Branches\BranchViewContext;
 use App\Support\DeletionBlocker;
+use App\Support\Platform\PlanFeatures;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -306,10 +307,15 @@ class User extends Authenticatable
     /**
      * Super Admins implicitly hold every permission; everyone else needs an
      * explicit grant recorded in the permission_user pivot. The grants are
-     * read once and reused, since one page checks many permissions.
+     * read once and reused, since one page checks many permissions. Before
+     * either, the company's plan must have the permission's feature.
      */
     public function hasPermission(PermissionKey $key): bool
     {
+        if (! app(PlanFeatures::class)->allowsPermission($key)) {
+            return false;
+        }
+
         if ($this->isSuperAdmin()) {
             return true;
         }

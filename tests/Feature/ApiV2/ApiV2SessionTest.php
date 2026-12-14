@@ -8,7 +8,7 @@ use App\Models\MobileAccessToken;
 use App\Models\Permission;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Support\Navigation\PlanFeatures;
+use App\Support\Platform\PlanFeatures;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

@@ -237,7 +237,7 @@ jobs:
       # Each suite starts its own server and database; one flag per run.
       - name: Run every browser suite
         run: |
-          for suite in "" --reports --print --distribution --readings --branches --meter-boxes --subscriber-navigation --statement-actions --access; do
+          for suite in "" --reports --print --distribution --readings --branches --meter-boxes --subscriber-navigation --statement-actions --access --landing --platform; do
             echo "::group::browser ${suite:-company workflow}"
             node tests/Browser/run.mjs $suite
             echo "::endgroup::"

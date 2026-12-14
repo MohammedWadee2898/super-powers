@@ -1,0 +1,311 @@
+/*
+ * The Super Powers platform panel (Pages/Platform, Components/Platform), in
+ * the platform's identity: the navy bar with the amber accent over the MA
+ * surfaces (--ma-* tokens), light and dark. Loaded by the panel only, and
+ * every rule sits under .sp-panel so nothing reaches the company app.
+ */
+
+.sp-panel {
+    --sp-navy: #14213d;
+    --sp-amber: #f5a524;
+    /* HeroUI's primary key, focus ring and the fields' focus edge in the platform's colour. */
+    --brand-solid: 20 33 61;
+    --field-border-focus: var(--sp-navy);
+
+    min-height: 100vh;
+    background: var(--ma-bg);
+    color: var(--ma-ink);
+    font-family: 'Zain', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+}
+
+:root.dark .sp-panel {
+    --brand-solid: 245 165 36;
+    --field-border-focus: var(--sp-amber);
+}
+
+.sp-panel-bar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--sp-navy);
+    color: #fff;
+}
+
+.sp-panel-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 1200px;
+    min-height: 64px;
+    margin-inline: auto;
+    padding-inline: 16px;
+}
+
+.sp-panel-logo {
+    height: 32px;
+    width: auto;
+}
+
+.sp-panel-nav {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.sp-panel-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    color: rgb(255 255 255 / 0.78);
+    font-weight: 700;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.sp-panel-nav a:hover {
+    color: #fff;
+    background: rgb(255 255 255 / 0.08);
+}
+
+.sp-panel-nav a[aria-current='page'] {
+    color: var(--sp-navy);
+    background: var(--sp-amber);
+}
+
+.sp-panel-count {
+    min-width: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--sp-amber);
+    color: var(--sp-navy);
+    font-size: 12px;
+    line-height: 20px;
+    text-align: center;
+}
+
+.sp-panel-nav a[aria-current='page'] .sp-panel-count {
+    background: var(--sp-navy);
+    color: #fff;
+}
+
+/* On a phone the sections take a row of their own under the logo. */
+@media (max-width: 767px) {
+    .sp-panel-bar-row {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding-block: 8px;
+    }
+
+    .sp-panel-nav {
+        order: 3;
+        flex-basis: 100%;
+    }
+}
+
+.sp-panel-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sp-panel-tools .sp-panel-icon {
+    color: #fff;
+}
+
+.sp-panel-main {
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 24px 16px 32px;
+}
+
+.sp-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.sp-panel-head h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 800;
+}
+
+.sp-panel-head p {
+    margin: 4px 0 0;
+    color: var(--ma-muted);
+}
+
+/* Cards and sections: the MA panel surface. */
+.sp-panel .sp-card {
+    padding: 24px;
+    border-radius: 20px;
+    background: var(--ma-panel);
+    box-shadow: var(--ma-depth);
+}
+
+.sp-panel .sp-card + .sp-card,
+.sp-panel .sp-stack > * + * {
+    margin-top: 16px;
+}
+
+.sp-panel .sp-card h2 {
+    margin: 0 0 12px;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.sp-panel .sp-grid {
+    display: grid;
+    gap: 16px;
+}
+
+@media (min-width: 768px) {
+    .sp-panel .sp-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sp-panel .sp-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.sp-panel .sp-field label,
+.sp-panel .sp-field > span {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+
+/* A field fills its column. */
+.sp-panel .sp-field > :is(input:not(.sr-only), textarea, .gl-choice),
+.sp-panel .sp-field .gl-choice-trigger {
+    width: 100%;
+}
+
+.sp-panel .sp-field small {
+    display: block;
+    margin-top: 4px;
+    color: var(--ma-muted);
+}
+
+.sp-panel .sp-error {
+    margin-top: 4px;
+    color: var(--ma-owe);
+    font-size: 14px;
+}
+
+.sp-panel .sp-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+}
+
+.sp-panel .sp-facts {
+    display: grid;
+    gap: 8px 16px;
+    margin: 0;
+}
+
+.sp-panel .sp-facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--ma-line);
+}
+
+.sp-panel .sp-facts dt {
+    color: var(--ma-muted);
+}
+
+.sp-panel .sp-facts dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.sp-panel .sp-muted {
+    color: var(--ma-muted);
+}
+
+.sp-panel .sp-secret {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--ma-tile);
+    box-shadow: var(--ma-hl);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 18px;
+}
+
+.sp-panel .sp-table-wrap {
+    /* Positioned, so the screen-reader labels in its header scroll with it instead of widening the page. */
+    position: relative;
+    overflow-x: auto;
+}
+
+/* A track of choices wider than a phone starts at its first choice, so the overflow scrolls instead of being cut at both ends. */
+.sp-panel .sp-seg-scroll {
+    justify-content: flex-start;
+}
+
+/* Long cells (a plan's features, a request's note) wrap, so a table fits its card on a desktop. */
+.sp-panel .sp-table-wrap :is(td, th) {
+    white-space: normal;
+}
+
+.sp-panel .sp-pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.sp-panel .sp-logo-preview {
+    display: grid;
+    place-items: center;
+    height: 96px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+    background: var(--ma-tile);
+}
+
+.sp-panel .sp-logo-preview[data-dark] {
+    background: var(--sp-navy);
+}
+
+.sp-panel .sp-logo-preview img {
+    max-height: 64px;
+    max-width: 90%;
+}
+
+/* The sign-in: a single card on the navy ground. */
+.sp-panel-login {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 16px;
+    background: radial-gradient(80% 60% at 100% 0%, rgb(245 165 36 / 0.22), transparent 60%), var(--sp-navy);
+}
+
+.sp-panel-login .sp-card {
+    width: 100%;
+    max-width: 420px;
+    border-radius: 28px;
+    box-shadow: var(--ma-float);
+}
+
+.sp-panel-login .sp-panel-logo {
+    height: 40px;
+    margin-bottom: 16px;
+}

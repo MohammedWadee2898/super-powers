@@ -86,6 +86,10 @@ class MobileAppDownloadTest extends TestCase
             ->assertRedirect($signed)->assertHeader('Cache-Control', 'no-store, private');
         Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer read-only-token')
             && str_ends_with($request->url(), 'releases/assets/42') && $request->hasHeader('Accept', 'application/octet-stream'));
+
+        // The release's asset is looked up once; each download still asks for its own short-lived link.
+        $this->get(route('settings.mobile-app.download'))->assertRedirect($signed);
+        Http::assertSentCount(3);
     }
 
     public function test_a_private_release_without_the_apk_or_an_unreachable_github_offers_no_download(): void
