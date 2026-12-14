@@ -12,7 +12,8 @@ use Throwable;
 /**
  * A command that does a company's work. Inside a company (a test, a job,
  * `tenants:run`) it works on that company. Outside any, as the scheduler
- * runs it, it works on every active company in turn: a company whose run
+ * runs it, it works on every active company in turn (but one being
+ * restored from a backup): a company whose run
  * fails is reported to the log and, when the command names an alert, to
  * that company's Super Admins, and the others still run.
  */
@@ -27,6 +28,13 @@ trait RunsInEveryTenant
         $failed = [];
 
         foreach (Tenant::query()->active()->orderBy('id')->get() as $tenant) {
+            // One being restored from a backup is passed by: its data is being replaced.
+            if ($tenant->isRestoring()) {
+                $this->components->warn("Company {$tenant->id}: being restored, passed by.");
+
+                continue;
+            }
+
             $this->components->info("Company {$tenant->id}");
 
             try {

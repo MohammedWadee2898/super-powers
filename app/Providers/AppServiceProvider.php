@@ -26,10 +26,14 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\QueueBusy;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use RuntimeException;
@@ -97,6 +101,16 @@ class AppServiceProvider extends ServiceProvider
                 OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
             }
         });
+        // A background job that failed for good is one line in the log (its company comes from the log context);
+        // the health check counts them for the platform panel. The exception itself is reported by the worker.
+        Queue::failing(function (JobFailed $event): void {
+            Log::error('A queued job failed.', [
+                'job' => $event->job->resolveName(),
+                'connection' => $event->connectionName,
+                'queue' => $event->job->getQueue(),
+                'exception' => $event->exception::class,
+            ]);
+        });
         // Report figures stay cached until what they count changes (ReportCache).
         SubscriptionTransaction::updated(fn () => ReportCache::touch(ReportCache::HISTORY));
         // A subscription moved to another branch takes its past lines with it.
@@ -120,6 +134,21 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin());
 
         $this->defineApiV2RateLimits();
+        $this->useHttpsUrls();
+    }
+
+    /**
+     * In production with an https APP_URL every generated address (links,
+     * redirects, signed URLs) is https, even when the TLS proxy in front
+     * hands the request on as plain http. Behind a trusted proxy
+     * (config/trustedproxy.php; Laravel Cloud's is trusted already) the
+     * forwarded scheme and host are used too.
+     */
+    public function useHttpsUrls(): void
+    {
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Stancl\Tenancy\Database\Models\Domain;
 
 /**
  * Companies beside the test one, each with a database of its own: its
@@ -69,6 +70,9 @@ trait MakesCompanies
             $path = sys_get_temp_dir().'/powercollect-company-template-'.getmypid().'.sqlite';
             File::delete($path);
             app(TenantProvisioner::class)->create('template', 'قالب', 'template.test', ['name' => $path], true, 'admin', 'مدير الشركة');
+            // Only its database is kept: the test that made it does not get a company "template" beside its own.
+            Domain::query()->where('tenant_id', 'template')->delete();
+            Tenant::query()->whereKey('template')->delete();
             register_shutdown_function(fn () => @unlink($path));
             self::$companyTemplate = $path;
         }

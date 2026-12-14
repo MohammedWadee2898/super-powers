@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Support\Ledger\Money;
+use ArrayObject;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
@@ -273,29 +274,101 @@ class BackupCommandTest extends TestCase
         }
     }
 
-    public function test_a_mysql_database_is_dumped_with_the_password_kept_out_of_the_command_line(): void
+    /**
+     * mysqldump answers as MySQL's (or MariaDB's) tool, and writes `$dump`
+     * where it is told; the dump call is kept with its option file's text.
+     *
+     * @return ArrayObject<string, mixed>
+     */
+    private function fakeMysqldump(string $dump = "-- MySQL dump\nCREATE TABLE users (id int);\n-- Dump completed on 2026-10-07 02:30:01\n", string $version = 'mysqldump  Ver 8.4.3 for Linux on x86_64 (MySQL Community Server - GPL)'): ArrayObject
     {
-        $captured = null;
-        Process::fake(function (PendingProcess $process) use (&$captured) {
-            $captured = $process;
+        $captured = new ArrayObject;
+        Process::fake(function (PendingProcess $process) use ($captured, $dump, $version) {
+            if (in_array('--version', $process->command, true)) {
+                return Process::result($version);
+            }
+            $captured['command'] = $process->command;
+            $captured['environment'] = $process->environment;
+            $options = collect($process->command)->first(fn (string $argument): bool => str_starts_with($argument, '--defaults-extra-file='));
+            $captured['options'] = file_get_contents(substr($options, strlen('--defaults-extra-file=')));
+            $captured['options_mode'] = fileperms(substr($options, strlen('--defaults-extra-file='))) & 0777;
             $resultFile = collect($process->command)->first(fn (string $argument): bool => str_starts_with($argument, '--result-file='));
-            file_put_contents(substr($resultFile, strlen('--result-file=')), "-- MySQL dump\nCREATE TABLE users (id int);\n-- Dump completed on 2026-10-07 02:30:01\n");
+            file_put_contents(substr($resultFile, strlen('--result-file=')), $dump);
 
             return Process::result();
         });
 
-        $this->backUpWith('mysql', ['host' => 'db.internal', 'port' => '3307', 'database' => 'powercollect', 'username' => 'backup', 'password' => 's3cret-pass', 'unix_socket' => '']);
+        return $captured;
+    }
 
-        $this->assertSame('mysqldump', $captured->command[0]);
-        $this->assertContains('--host=db.internal', $captured->command);
-        $this->assertContains('--port=3307', $captured->command);
-        $this->assertContains('--user=backup', $captured->command);
-        $this->assertContains('--single-transaction', $captured->command);
-        $this->assertSame('powercollect', end($captured->command));
-        $this->assertStringNotContainsString('s3cret-pass', implode(' ', $captured->command));
-        $this->assertSame('s3cret-pass', $captured->environment['MYSQL_PWD']);
+    public function test_a_mysql_database_is_dumped_with_the_password_kept_out_of_the_command_line(): void
+    {
+        $captured = $this->fakeMysqldump();
+
+        $this->backUpWith('mysql', ['host' => 'db.internal', 'port' => '3307', 'database' => 'powercollect', 'username' => 'backup', 'password' => 's3cret-"pass', 'unix_socket' => '']);
+
+        $this->assertSame('mysqldump', $captured['command'][0]);
+        $this->assertStringStartsWith('--defaults-extra-file=', $captured['command'][1]);
+        $this->assertContains('--single-transaction', $captured['command']);
+        $this->assertContains('--set-gtid-purged=OFF', $captured['command']);
+        $this->assertSame('powercollect', end($captured['command']));
+        $this->assertStringNotContainsString('s3cret', implode(' ', $captured['command']));
+        $this->assertArrayNotHasKey('MYSQL_PWD', $captured['environment']);
+        $this->assertSame("[client]\nuser=\"backup\"\npassword=\"s3cret-\\\"pass\"\nhost=\"db.internal\"\nport=3307\n", $captured['options']);
+        $this->assertSame(0600, $captured['options_mode']);
+        $this->assertSame([], glob(sys_get_temp_dir().'/powercollect-mysql-*') ?: [], 'the option file is removed');
         $this->assertTrue(Storage::disk('local')->exists('backups/powercollect-20261007-023000-database.sql.gz'));
         $this->assertStringContainsString('Dump completed', gzdecode(Storage::disk('local')->get('backups/powercollect-20261007-023000-database.sql.gz')));
+    }
+
+    public function test_mariadbs_mysqldump_is_not_given_mysqls_gtid_option(): void
+    {
+        $captured = $this->fakeMysqldump(version: 'mysqldump from 11.4.4-MariaDB, client 10.19 for debian-linux-gnu (x86_64)');
+
+        $this->backUpWith('mysql');
+
+        $this->assertNotContains('--set-gtid-purged=OFF', $captured['command']);
+    }
+
+    public function test_a_dump_that_sets_gtids_or_the_binary_log_is_refused(): void
+    {
+        $this->fakeMysqldump("-- MySQL dump\nSET @@SESSION.SQL_LOG_BIN= 0;\nSET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ 'abc:1-5';\nCREATE TABLE users (id int);\n-- Dump completed on 2026-10-07 02:30:01\n");
+
+        $this->backUpWith('mysql', expect: 'failure');
+
+        $this->assertSame([], $this->backups());
+    }
+
+    public function test_a_public_backup_disk_is_refused(): void
+    {
+        config(['powercollect.backup.disk' => 'public']);
+
+        $this->artisan('backup:run')->expectsOutputToContain('is public')->assertFailed();
+    }
+
+    public function test_a_folder_named_backups_below_the_disk_root_is_backed_up(): void
+    {
+        Storage::disk('local')->put('company-forms/backups/form.pdf', 'nested');
+
+        $this->artisan('backup:run')->assertSuccessful();
+
+        $target = $this->restoreFiles('backups/powercollect-20261007-023000-files.tar.gz');
+        $this->assertSame('nested', file_get_contents($target.'/company-forms/backups/form.pdf'));
+        File::deleteDirectory($target);
+    }
+
+    public function test_a_disk_kept_under_a_folder_named_backups_is_still_archived(): void
+    {
+        $root = sys_get_temp_dir().'/powercollect-'.uniqid().'/backups/company';
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory(dirname($root, 2)));
+        Storage::set('local', Storage::build(['driver' => 'local', 'root' => $root]));
+        Storage::disk('local')->put('cash-transfers/proof.jpg', 'proof');
+
+        $this->artisan('backup:run')->assertSuccessful();
+
+        $target = $this->restoreFiles('backups/powercollect-20261007-023000-files.tar.gz');
+        $this->assertSame('proof', file_get_contents($target.'/cash-transfers/proof.jpg'));
+        File::deleteDirectory($target);
     }
 
     public function test_a_failed_dump_fails_the_backup_and_leaves_nothing_half_made(): void
@@ -309,12 +382,7 @@ class BackupCommandTest extends TestCase
 
     public function test_a_dump_that_stops_short_is_not_accepted(): void
     {
-        Process::fake(function (PendingProcess $process) {
-            $resultFile = collect($process->command)->first(fn (string $argument): bool => str_starts_with($argument, '--result-file='));
-            file_put_contents(substr($resultFile, strlen('--result-file=')), "-- MySQL dump\nCREATE TABLE users (id int);\nINSERT INTO users VALUES (1),(2");
-
-            return Process::result();
-        });
+        $this->fakeMysqldump("-- MySQL dump\nCREATE TABLE users (id int);\nINSERT INTO users VALUES (1),(2");
 
         $this->backUpWith('mysql', expect: 'failure');
     }

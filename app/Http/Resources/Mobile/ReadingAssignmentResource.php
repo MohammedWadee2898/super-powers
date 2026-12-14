@@ -3,7 +3,6 @@
 namespace App\Http\Resources\Mobile;
 
 use App\Enums\ReadingSubmissionStatus;
-use App\Enums\SubscriptionStatus;
 use App\Models\MeterReading;
 use App\Models\ReadingAssignment;
 use App\Models\ReadingSubmission;
@@ -11,6 +10,7 @@ use App\Models\Subscription;
 use App\Support\Readings\FieldReadingAuthorization;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /**
  * A meter box assigned to a reader for a reading week: the cycle's entry window, the box, and each subscription's last readings.
@@ -19,8 +19,17 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class ReadingAssignmentResource extends JsonResource
 {
-    /** `today` is the business day the app is on, which decides whether the cycle's entry is open. */
-    public function __construct(ReadingAssignment $assignment, private string $today)
+    /**
+     * `today` is the business day the app is on, which decides whether the
+     * cycle's entry is open. `subscriptions` are the box's active ones with
+     * their last four readings up to the cycle's week, and `held` the
+     * assignment's readings waiting for review, both loaded for every
+     * assignment of the download at once (MobileReadingAssignmentController).
+     *
+     * @param  Collection<int, Subscription>  $subscriptions
+     * @param  Collection<int, ReadingSubmission>  $held
+     */
+    public function __construct(ReadingAssignment $assignment, private string $today, private Collection $subscriptions, private Collection $held)
     {
         parent::__construct($assignment);
     }
@@ -36,16 +45,7 @@ class ReadingAssignmentResource extends JsonResource
 
         $cycle = $assignment->cycle;
         $weekStart = $cycle->week_start;
-        $subscriptions = Subscription::query()
-            ->where('branch_id', $assignment->branch_id)
-            ->where('meter_box_id', $assignment->meter_box_id)
-            ->where('status', SubscriptionStatus::Active)
-            ->whereNull('archived_at')
-            ->with(['meterReadings' => fn ($query) => $query->whereDate('week_start', '<=', $weekStart->toDateString())->orderByDesc('week_start')->limit(4)])
-            ->orderBy('account_number')
-            ->get();
-        $held = ReadingSubmission::query()->where('reading_assignment_id', $assignment->id)->where('user_id', $assignment->user_id)
-            ->where('status', ReadingSubmissionStatus::NeedsReview)->latest('id')->get()->unique('subscription_id')->keyBy('subscription_id');
+        $held = $this->held->where('user_id', $assignment->user_id)->unique('subscription_id')->keyBy('subscription_id');
 
         return [
             'id' => $assignment->id,
@@ -69,7 +69,7 @@ class ReadingAssignmentResource extends JsonResource
                 'sub_area_id' => $assignment->meterBox->sub_area_id,
                 'sub_area_name' => $assignment->meterBox->subArea?->name,
             ],
-            'subscriptions' => $subscriptions->map(function (Subscription $subscription) use ($weekStart, $held): array {
+            'subscriptions' => $this->subscriptions->map(function (Subscription $subscription) use ($weekStart, $held): array {
                 $current = $subscription->meterReadings->first(fn (MeterReading $reading): bool => $reading->week_start->equalTo($weekStart));
                 $previous = $subscription->meterReadings->first(fn (MeterReading $reading): bool => $reading->week_start->lt($weekStart));
                 $heldReading = $held->get($subscription->id);

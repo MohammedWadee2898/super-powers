@@ -2,6 +2,7 @@ import '../../../css/platform.css';
 import { Button, Dropdown } from '@heroui/react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import Icon from '@/Components/UI/Icon';
+import Notice from '@/Components/UI/Notice';
 import PlatformLogo from '@/Components/Landing/PlatformLogo';
 import { useTheme } from '@/hooks/useTheme';
 
@@ -23,8 +24,9 @@ function isCurrent(link, url) {
 /**
  * The platform panel's frame, in the Super Powers identity (not any
  * company's): the navy bar with the sections the account's role works in,
- * the waiting requests' count, the theme key and the account menu; then
- * the page's title, its keys and the page.
+ * the waiting requests' count, the theme key and the account menu; the
+ * owner's alerts about the platform's running (HealthCheck); then the
+ * page's title, its keys and the page.
  */
 export default function PlatformLayout({ title, description = null, actions = null, children }) {
     const { props, url } = usePage();
@@ -72,6 +74,11 @@ export default function PlatformLayout({ title, description = null, actions = nu
                 </div>
             </header>
             <main className="sp-panel-main">
+                {props.systemAlerts?.length > 0 && (
+                    <section className="sp-panel-alerts" aria-label="حالة المنصة">
+                        {props.systemAlerts.map((alert) => <Notice key={alert.message} tone={alert.tone}>{alert.message}</Notice>)}
+                    </section>
+                )}
                 <div className="sp-panel-head">
                     <div>
                         <h1>{title}</h1>

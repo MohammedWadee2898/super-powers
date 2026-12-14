@@ -10,6 +10,7 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redirect;
@@ -41,10 +42,22 @@ class TenancyServiceProvider extends ServiceProvider
             $this->forgetOpenedSessions();
         });
 
+        // Every log line written inside a company names it (its code; nothing about a person).
+        Event::listen(TenancyBootstrapped::class, fn (TenancyBootstrapped $event) => Context::add('tenant', $event->tenancy->tenant->getTenantKey()));
+        Event::listen(RevertedToCentralContext::class, fn () => Context::forget('tenant'));
+
         // A suspended company's queued work does not run (its company was entered for the job just before): the job
         // fails with the reason, kept with the failed jobs to retry once the company is back. A job run at once
         // (sync) is the operator's own work inside the company, and cannot be stopped here.
         Event::listen(JobProcessing::class, function (JobProcessing $event): void {
+            // A company being restored from a backup: its job waits two minutes and is not run now.
+            if ($event->connectionName !== 'sync' && tenancy()->initialized && tenant()->isRestoring()) {
+                $event->job->release(120);
+                $event->job->delete();
+
+                return;
+            }
+
             if ($event->connectionName !== 'sync' && tenancy()->initialized && ! tenant()->isActive()) {
                 Log::warning('A job of the suspended company '.tenant('id').' was not run.', ['job' => $event->job->resolveName()]);
                 $event->job->fail(new RuntimeException('The company '.tenant('id').' is suspended; its job was not run.'));

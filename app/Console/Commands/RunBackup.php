@@ -4,11 +4,13 @@ namespace App\Console\Commands;
 
 use App\Console\Concerns\RunsInEveryTenant;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use Phar;
 use PharData;
 use RuntimeException;
@@ -19,7 +21,14 @@ class RunBackup extends Command
     use RunsInEveryTenant;
 
     /** Where the backups are kept, on the local disk (and on the off-server one). */
-    private const DIRECTORY = 'backups';
+    public const DIRECTORY = 'backups';
+
+    /** The parts of one backup, by their file names (the stamp is the first group); backup:restore finds them by these. */
+    public const PARTS = [
+        'database' => '/^powercollect-(\d{8}-\d{6})-database\.(sqlite|sql)\.gz$/',
+        'files' => '/^powercollect-(\d{8}-\d{6})-files\.tar\.gz$/',
+        'public-files' => '/^powercollect-(\d{8}-\d{6})-public-files\.tar\.gz$/',
+    ];
 
     protected $signature = 'backup:run
         {--keep= : Days to keep older backups (default: BACKUP_KEEP_DAYS, 14)}
@@ -42,48 +51,41 @@ class RunBackup extends Command
      * Three files per run: the database dump (gzipped SQL for MySQL, a
      * snapshot for SQLite), the private files and the public uploads.
      * Private and public files have separate gzipped tar archives. Each is
-     * opened again to check it is whole before anything is sent or deleted.
-     * With `BACKUP_DISK` set to an off-server disk (S3, say) all are
-     * copied there too; backups older than the retention are removed from
-     * both places. Each company is backed up from its own connection into
-     * its own folder of the disks; the platform's database alone, without
-     * files, into the disks' own backups folder.
+     * made in a working folder of this server and opened again to check it
+     * is whole, then saved in the backups folder of the `local` disk and,
+     * with `BACKUP_DISK` set to an off-server disk (S3, say), copied there
+     * too; backups older than the retention are removed from both places.
+     * The disks are used through the Storage API only, so a bucket mounted
+     * as `local` or `public` (Laravel Cloud) is backed up like a folder.
+     * Each company is backed up from its own connection into its own
+     * folder of the disks; the platform's database alone, without files,
+     * into the disks' own backups folder.
      */
     public function handle(): int
     {
-        $local = Storage::disk('local');
-        $local->makeDirectory(self::DIRECTORY);
         $stamp = now()->format('Ymd-His');
+        $work = sys_get_temp_dir().'/powercollect-backup-'.bin2hex(random_bytes(6));
+        File::ensureDirectoryExists($work);
 
         try {
             $made = tenancy()->initialized
-                ? [$this->backUpDatabase($stamp), $this->backUpFiles($stamp), $this->backUpFiles($stamp, 'public')]
-                : [$this->backUpDatabase($stamp)];
+                ? [$this->backUpDatabase($work, $stamp), $this->backUpFiles($work, $stamp), $this->backUpFiles($work, $stamp, 'public')]
+                : [$this->backUpDatabase($work, $stamp)];
 
             foreach ($made as $file) {
-                $this->verify($file);
+                self::verify($file);
                 $this->components->twoColumnDetail(basename($file), number_format(filesize($file) / 1024, 1).' KB — checked');
             }
 
+            $this->store($made, 'local');
             $disk = $this->option('no-upload') ? null : config('powercollect.backup.disk');
 
             if ($disk !== null && $disk !== '') {
-                foreach ($made as $file) {
-                    $stream = fopen($file, 'r');
-                    if ($stream === false) {
-                        throw new RuntimeException('Could not open '.basename($file).' for upload.');
-                    }
-                    try {
-                        if (! Storage::disk($disk)->writeStream(self::DIRECTORY.'/'.basename($file), $stream)) {
-                            throw new RuntimeException('Could not upload '.basename($file).' to '.$disk.'.');
-                        }
-                    } finally {
-                        if (is_resource($stream)) {
-                            fclose($stream);
-                        }
-                    }
+                if ($disk === 'public' || config("filesystems.disks.{$disk}.visibility") === 'public') {
+                    throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups. Set BACKUP_DISK to a private disk.");
                 }
 
+                $this->store($made, $disk);
                 $this->components->twoColumnDetail('Sent to', $disk);
             }
 
@@ -92,19 +94,45 @@ class RunBackup extends Command
 
             return self::SUCCESS;
         } catch (Throwable $exception) {
-            Log::error('The backup failed: '.$exception->getMessage());
+            Log::error('The backup failed: '.$exception->getMessage(), ['tenant' => tenant()?->getTenantKey()]);
             $this->components->error('The backup failed: '.$exception->getMessage());
 
             return self::FAILURE;
+        } finally {
+            File::deleteDirectory($work);
         }
     }
 
-    /** The database as a file in the backups directory (absolute path). */
-    private function backUpDatabase(string $stamp): string
+    /**
+     * Copy the checked files into the backups folder of a disk.
+     *
+     * @param  list<string>  $files
+     */
+    private function store(array $files, string $disk): void
+    {
+        foreach ($files as $file) {
+            $stream = fopen($file, 'r');
+            if ($stream === false) {
+                throw new RuntimeException('Could not open '.basename($file).' for upload.');
+            }
+            try {
+                if (! Storage::disk($disk)->writeStream(self::DIRECTORY.'/'.basename($file), $stream)) {
+                    throw new RuntimeException('Could not upload '.basename($file).' to '.$disk.'.');
+                }
+            } finally {
+                // The disk may have closed it already.
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+        }
+    }
+
+    /** The database as a file in the working folder (absolute path). */
+    private function backUpDatabase(string $directory, string $stamp): string
     {
         $connection = config('database.default');
         $settings = config("database.connections.{$connection}");
-        $directory = Storage::disk('local')->path(self::DIRECTORY);
 
         return match ($settings['driver']) {
             'sqlite' => $this->snapshotSqlite($directory, $stamp),
@@ -124,26 +152,23 @@ class RunBackup extends Command
     }
 
     /**
-     * A mysqldump of the database, gzipped. The password goes to the tool
-     * in its environment, so it is never in the process list.
+     * A mysqldump of the database, gzipped (its connection details in an
+     * option file: runMysqlTool). MySQL's own mysqldump is told to leave
+     * out the GTID and binary log statements, which only a privileged user
+     * may run back (a managed MySQL keeps GTIDs on); MariaDB's writes none.
      *
      * @param  array<string, mixed>  $settings
      */
     private function dumpMysql(array $settings, string $directory, string $stamp): string
     {
         $dump = "{$directory}/powercollect-{$stamp}-database.sql";
-        $socket = $settings['unix_socket'] ?? null;
-        $connection = filled($socket) ? ['--socket='.$socket] : ['--host='.$settings['host'], '--port='.$settings['port']];
-
-        $result = Process::timeout(3600)->env(['MYSQL_PWD' => (string) $settings['password']])->run([
-            'mysqldump',
-            ...$connection,
-            '--user='.$settings['username'],
+        $result = self::runMysqlTool('mysqldump', $settings, [
             '--single-transaction',
             '--quick',
             '--routines',
             '--triggers',
             '--no-tablespaces',
+            ...(self::isMariaDbTool('mysqldump') ? [] : ['--set-gtid-purged=OFF']),
             '--default-character-set=utf8mb4',
             '--result-file='.$dump,
             $settings['database'],
@@ -158,20 +183,45 @@ class RunBackup extends Command
         return $this->gzip($dump, "{$dump}.gz");
     }
 
-    /** Archive a local uploads disk, keeping private and public restore paths separate. */
-    private function backUpFiles(string $stamp, string $sourceDisk = 'local'): string
+    /**
+     * Archive a disk (all but its backups folder), keeping private and
+     * public restore paths separate. A disk on this server is archived
+     * where it is; any other (a bucket) is first copied, file by file as a
+     * stream, into the working folder. An archive that comes out empty
+     * while the disk has files is refused.
+     */
+    private function backUpFiles(string $directory, string $stamp, string $sourceDisk = 'local'): string
     {
         $source = Storage::disk($sourceDisk);
-        if (! $source->exists('/')) {
-            $source->makeDirectory('/');
-        }
-        $root = $source->path('');
         $suffix = $sourceDisk === 'local' ? 'files' : 'public-files';
-        $tar = Storage::disk('local')->path(self::DIRECTORY."/powercollect-{$stamp}-{$suffix}.tar");
+        $tar = "{$directory}/powercollect-{$stamp}-{$suffix}.tar";
+        $files = array_values(array_filter($source->allFiles(), fn (string $path): bool => ! str_starts_with($path, self::DIRECTORY.'/')));
+
+        if ($source->getAdapter() instanceof LocalFilesystemAdapter) {
+            $root = rtrim($source->path(''), '/');
+        } else {
+            $root = "{$directory}/{$suffix}";
+            foreach ($files as $path) {
+                File::ensureDirectoryExists(dirname("{$root}/{$path}"));
+                $input = $source->readStream($path);
+                $output = fopen("{$root}/{$path}", 'w');
+                stream_copy_to_stream($input, $output);
+                fclose($input);
+                fclose($output);
+            }
+        }
+
         $archive = new PharData($tar);
-        $archive->buildFromDirectory(rtrim($root, '/'), '#^(?!.*/'.self::DIRECTORY.'(/|$)).*$#');
+        if (File::isDirectory($root)) {
+            // Only the disk's own backups folder is left out, matched from the disk's root.
+            $archive->buildFromDirectory($root, '#^(?!'.preg_quote($root.'/'.self::DIRECTORY, '#').'(/|$))#');
+        }
 
         if (count($archive) === 0) {
+            if ($files !== []) {
+                throw new RuntimeException("The {$sourceDisk} disk has files but its archive came out empty.");
+            }
+
             // An empty disk still gets an archive, so that "no files" is a fact the backup records.
             $archive->addEmptyDir('empty');
         }
@@ -204,53 +254,100 @@ class RunBackup extends Command
         return $target;
     }
 
-    /** Open the file again: an archive lists its entries, a dump reaches its end marker or a SQLite snapshot passes its integrity check. */
-    private function verify(string $file): void
+    /**
+     * Run a mysql tool (mysqldump, mysql) on a connection. Its server, user
+     * and password go in an option file only this user can read
+     * (--defaults-extra-file), removed afterwards: never on the command line
+     * or in the environment.
+     *
+     * @param  array<string, mixed>  $settings
+     * @param  list<string>  $arguments
+     * @param  resource|null  $input
+     */
+    public static function runMysqlTool(string $tool, array $settings, array $arguments, $input = null): ProcessResult
+    {
+        $quote = fn (mixed $value): string => '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $value).'"';
+        $socket = $settings['unix_socket'] ?? null;
+        $options = tempnam(sys_get_temp_dir(), 'powercollect-mysql-');
+        chmod($options, 0600);
+
+        try {
+            file_put_contents($options, implode("\n", [
+                '[client]',
+                'user='.$quote($settings['username']),
+                'password='.$quote($settings['password'] ?? ''),
+                ...(filled($socket) ? ['socket='.$quote($socket)] : ['host='.$quote($settings['host']), 'port='.(int) $settings['port']]),
+            ])."\n");
+
+            $process = Process::timeout(3600);
+
+            return ($input === null ? $process : $process->input($input))->run([$tool, '--defaults-extra-file='.$options, ...$arguments]);
+        } finally {
+            File::delete($options);
+        }
+    }
+
+    /** Whether a mysql tool is MariaDB's, which lacks MySQL's GTID options. */
+    private static function isMariaDbTool(string $tool): bool
+    {
+        return str_contains(Process::run([$tool, '--version'])->output(), 'MariaDB');
+    }
+
+    /**
+     * Open the file again: an archive lists its entries, a SQLite snapshot
+     * passes its integrity check, and a dump reaches its end marker without
+     * a statement only a privileged user may run (GTIDs, the binary log),
+     * so restoring it cannot stop half way for want of a privilege.
+     */
+    public static function verify(string $file): void
     {
         if (str_ends_with($file, '-files.tar.gz')) {
-            if ($this->countArchiveEntries($file) === 0) {
+            if (self::countArchiveEntries($file) === 0) {
                 throw new RuntimeException(basename($file).' has nothing in it.');
             }
 
             return;
         }
 
-        $plain = tempnam(sys_get_temp_dir(), 'backup-check-');
+        if (str_contains($file, '.sqlite')) {
+            $plain = tempnam(sys_get_temp_dir(), 'backup-check-');
+
+            try {
+                copy('compress.zlib://'.$file, $plain);
+                $verdict = (new \PDO('sqlite:'.$plain))->query('PRAGMA integrity_check')->fetchColumn();
+            } finally {
+                File::delete($plain);
+            }
+
+            if ($verdict !== 'ok') {
+                throw new RuntimeException(basename($file)." failed its integrity check: {$verdict}");
+            }
+
+            return;
+        }
+
+        $dump = gzopen($file, 'rb');
+        $tail = '';
 
         try {
-            $input = gzopen($file, 'rb');
-            $output = fopen($plain, 'w');
-
-            while (! gzeof($input)) {
-                fwrite($output, gzread($input, 1024 * 1024));
-            }
-
-            gzclose($input);
-            fclose($output);
-
-            if (str_contains($file, '.sqlite')) {
-                $snapshot = new \PDO('sqlite:'.$plain);
-                $verdict = $snapshot->query('PRAGMA integrity_check')->fetchColumn();
-
-                if ($verdict !== 'ok') {
-                    throw new RuntimeException(basename($file)." failed its integrity check: {$verdict}");
+            while (! gzeof($dump)) {
+                $read = $tail.gzread($dump, 1024 * 1024);
+                if (preg_match('/SET @@(GLOBAL\.GTID_PURGED|SESSION\.SQL_LOG_BIN)\b/i', $read)) {
+                    throw new RuntimeException(basename($file).' sets GTIDs or the binary log, which the app\'s database user may not: it was made without --set-gtid-purged=OFF.');
                 }
-
-                return;
-            }
-
-            $tail = (string) file_get_contents($plain, false, null, max(0, filesize($plain) - 512));
-
-            if (! str_contains($tail, 'Dump completed')) {
-                throw new RuntimeException(basename($file).' is cut short: it does not end with the dump marker.');
+                $tail = substr($read, -512);
             }
         } finally {
-            File::delete($plain);
+            gzclose($dump);
+        }
+
+        if (! str_contains($tail, 'Dump completed')) {
+            throw new RuntimeException(basename($file).' is cut short: it does not end with the dump marker.');
         }
     }
 
     /** How many entries a gzipped tar lists, read straight from its headers (a damaged one stops early or throws). */
-    private function countArchiveEntries(string $file): int
+    private static function countArchiveEntries(string $file): int
     {
         $stream = gzopen($file, 'rb');
         $entries = 0;

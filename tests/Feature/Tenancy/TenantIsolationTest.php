@@ -269,6 +269,9 @@ class TenantIsolationTest extends TestCase
     {
         $dumped = new ArrayObject;
         Process::fake(function (PendingProcess $process) use ($dumped) {
+            if (in_array('--version', $process->command, true)) {
+                return Process::result('mysqldump  Ver 8.4.3 for Linux (MySQL Community Server - GPL)');
+            }
             $resultFile = collect($process->command)->first(fn (string $argument): bool => str_starts_with($argument, '--result-file='));
             file_put_contents(substr($resultFile, strlen('--result-file=')), "-- MySQL dump\n-- Dump completed\n");
             $dumped[] = end($process->command);

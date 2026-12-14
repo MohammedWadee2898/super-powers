@@ -1045,5 +1045,21 @@
     "Disconnections": "قوائم القطع",
     "The chosen readings use far more than usual; check them, then tick and approve them once confirmed.": "القراءات المختارة استهلاكها أعلى بكثير من المعتاد؛ راجعها، ثم حدّدها واعتمدها بعد تأكيدها.",
     "No readings in your selection await approval.": "لا توجد قراءات بانتظار الاعتماد ضمن اختيارك.",
-    "Readings: :count": "عدد القراءات: :count"
+    "Readings: :count": "عدد القراءات: :count",
+    "The platform's database answers.": "قاعدة بيانات المنصة تعمل.",
+    "The platform's database does not answer.": "قاعدة بيانات المنصة لا تستجيب.",
+    "The job queue could not be read.": "تعذّرت قراءة طابور المهام.",
+    ":count jobs are waiting in the queue: check that the queue worker is running.": "في الطابور :count مهمة تنتظر: تأكد أن عامل الطوابير يعمل.",
+    ":count jobs are waiting in the queue.": "في الطابور :count مهمة تنتظر.",
+    "Failed jobs are not kept in the database.": "المهام الفاشلة لا تُحفظ في قاعدة البيانات.",
+    "The failed jobs could not be read.": "تعذّرت قراءة المهام الفاشلة.",
+    ":count background jobs failed in the last 24 hours: see the server log (php artisan queue:failed).": ":count مهمة خلفية فشلت خلال آخر 24 ساعة: راجع سجل الخادم (php artisan queue:failed).",
+    "No background job failed in the last 24 hours.": "لم تفشل أي مهمة خلفية خلال آخر 24 ساعة.",
+    "The scheduler has not been seen running yet.": "لم يُسجَّل تشغيل للمجدول بعد.",
+    "The scheduler has not run for :minutes minutes: check that it is running.": "المجدول لم يعمل منذ :minutes دقيقة: تأكد من تشغيله.",
+    "The scheduler is running.": "المجدول يعمل.",
+    "No backup has been recorded yet.": "لم تُسجَّل نسخة احتياطية بعد.",
+    "The last backup failed: see the server log.": "فشلت آخر نسخة احتياطية: راجع سجل الخادم.",
+    "The last successful backup was :hours hours ago.": "آخر نسخة احتياطية ناجحة قبل :hours ساعة.",
+    "The last backup succeeded.": "آخر نسخة احتياطية نجحت."
 }
