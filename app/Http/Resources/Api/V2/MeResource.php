@@ -64,13 +64,26 @@ class MeResource extends JsonResource
                 'transfer_banks' => $banks->where('is_receiver', true)->map($bank)->values()->all(),
                 'sender_banks' => $banks->where('is_sender', true)->map($bank)->values()->all(),
                 'currencies' => CurrencyRate::options(),
-                'charge_types' => array_map(fn (array $type): array => [
-                    'value' => $type['value'], 'label' => $type['label'], 'usual_amount' => $type['usualAmount'] === null ? null : number_format((float) $type['usualAmount'], 2, '.', ''), 'needs_reason' => $type['needsReason'],
-                ], ChargeType::formOptions()),
+                'charge_types' => self::chargeTypes(ChargeType::formOptions()),
             ],
             'server_time' => now()->toIso8601String(),
             'business_date' => DailySeries::today()->toDateString(),
             'business_timezone' => config('app.business_timezone'),
         ];
+    }
+
+    /**
+     * The charge types of ChargeType::formOptions() in API v2's snake_case, the usual amount as money.
+     *
+     * @param  list<array{value: string, label: string, usualAmount: ?float, needsReason: bool}>  $types
+     * @return list<array{value: string, label: string, usual_amount: ?string, needs_reason: bool}>
+     */
+    public static function chargeTypes(array $types): array
+    {
+        return array_map(fn (array $type): array => [
+            'value' => $type['value'], 'label' => $type['label'],
+            'usual_amount' => $type['usualAmount'] === null ? null : number_format((float) $type['usualAmount'], 2, '.', ''),
+            'needs_reason' => $type['needsReason'],
+        ], $types);
     }
 }

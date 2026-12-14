@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V2;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V2\ListSubscriptionsRequest;
 use App\Http\Requests\Api\V2\ListTransactionsRequest;
+use App\Http\Resources\Api\V2\MeResource;
 use App\Models\Closing;
 use App\Models\Subscription;
 use App\Support\Api\Paginated;
@@ -39,11 +40,7 @@ class SubscriptionController extends Controller
             'update_phone' => $request->user()->can('update', $model),
             'view_statement' => $request->user()->can('view', $model),
         ];
-        $account['charge_types'] = array_map(fn (array $type): array => [
-            'value' => $type['value'], 'label' => $type['label'],
-            'usual_amount' => $type['usualAmount'] === null ? null : number_format((float) $type['usualAmount'], 2, '.', ''),
-            'needs_reason' => $type['needsReason'],
-        ], $account['charge_types']);
+        $account['charge_types'] = MeResource::chargeTypes($account['charge_types']);
 
         return response()->json($account);
     }

@@ -105,6 +105,7 @@ class ApiV2SessionTest extends TestCase
         $collector->permissions()->sync(Permission::idsFor([PermissionKey::RecordCollections, PermissionKey::RecordCashPayments]));
 
         $me = $this->asApp($collector)->getJson('/api/v2/me')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('user.role', 'collector')
             ->assertJsonPath('user.is_super_admin', false)
             ->assertJsonPath('work_branch.current.id', $collector->branch_id)
