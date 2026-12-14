@@ -16,6 +16,7 @@ use App\Models\MeterReading;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Branches\BranchScope;
 use App\Support\Closing\BranchClosingAccess;
 use App\Support\Closing\ClosingPeriods;
 use App\Support\Ledger\LinePresenter;
@@ -65,6 +66,37 @@ class DashboardOverview
     {
         $this->today = ClosingPeriods::furthestToday($branches);
         $this->from = $this->today->subDays($days - 1);
+    }
+
+    /**
+     * The branches whose figures the actor sees: their own branch, or for
+     * someone who sees the company (BranchScope::shownTo) every branch,
+     * narrowed by governorate or branch, with what the head of the page
+     * calls them.
+     *
+     * @return array{company: bool, allBranches: Collection<int, Branch>, branches: Collection<int, Branch>, governorate: int|string|null, branch: int|string|null, label: ?string}
+     */
+    public static function scope(User $actor, int|string|null $governorateId, int|string|null $branchId): array
+    {
+        $company = BranchScope::shownTo($actor);
+        $allBranches = $company ? Branch::query()->with('governorate')->orderBy('name')->get() : collect();
+        $governorateId = $company ? $governorateId : null;
+        $branchId = $company ? $branchId : null;
+        $branches = $company
+            ? $allBranches
+                ->when($governorateId, fn (Collection $branches) => $branches->where('governorate_id', $governorateId))
+                ->when($branchId, fn (Collection $branches) => $branches->where('id', $branchId))
+                ->values()
+            : Branch::query()->with('governorate')->whereKey($actor->workBranchId())->get();
+
+        return [
+            'company' => $company,
+            'allBranches' => $allBranches,
+            'branches' => $branches,
+            'governorate' => $governorateId,
+            'branch' => $branchId,
+            'label' => $company && ! $branchId ? ($governorateId ? $allBranches->firstWhere('governorate_id', $governorateId)?->governorate?->name ?? 'كل الفروع' : 'كل الفروع') : $branches->first()?->name,
+        ];
     }
 
     public function collections(): ?array

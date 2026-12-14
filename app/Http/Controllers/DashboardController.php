@@ -17,7 +17,6 @@ use App\Support\Reports\DashboardOverview;
 use App\Support\Subscriptions\SubscriptionForm;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -35,16 +34,8 @@ class DashboardController extends Controller
         $actor = $request->user();
         $validated = $request->validated();
         $days = (int) ($validated['days'] ?? 30);
-        $company = BranchScope::shownTo($actor);
-        $allBranches = $company ? Branch::query()->with('governorate')->orderBy('name')->get() : collect();
-        $governorateId = $company ? ($validated['governorate'] ?? null) : null;
-        $branchId = $company ? ($validated['branch'] ?? null) : null;
-        $branches = $company
-            ? $allBranches
-                ->when($governorateId, fn (Collection $branches) => $branches->where('governorate_id', $governorateId))
-                ->when($branchId, fn (Collection $branches) => $branches->where('id', $branchId))
-                ->values()
-            : Branch::query()->with('governorate')->whereKey($actor->workBranchId())->get();
+        ['company' => $company, 'allBranches' => $allBranches, 'branches' => $branches, 'governorate' => $governorateId, 'branch' => $branchId, 'label' => $label]
+            = DashboardOverview::scope($actor, $validated['governorate'] ?? null, $validated['branch'] ?? null);
         $overview = new DashboardOverview($actor, $branches, $days);
 
         $sections = fn (): array => once(fn (): array => array_filter([
@@ -66,7 +57,7 @@ class DashboardController extends Controller
             },
             'scope' => [
                 'company' => $company,
-                'label' => $company && ! $branchId ? ($governorateId ? $allBranches->firstWhere('governorate_id', $governorateId)?->governorate?->name ?? 'كل الفروع' : 'كل الفروع') : $branches->first()?->name,
+                'label' => $label,
                 'branches' => $branches->count(),
                 'governorates' => $branches->pluck('governorate_id')->filter()->unique()->count(),
                 'today' => DailySeries::today()->toDateString(),

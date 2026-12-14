@@ -4,11 +4,14 @@ use App\Http\Controllers\Api\V2\AppVersionController;
 use App\Http\Controllers\Api\V2\BrandController;
 use App\Http\Controllers\Api\V2\CashBoxController;
 use App\Http\Controllers\Api\V2\CollectionController;
+use App\Http\Controllers\Api\V2\DashboardController;
 use App\Http\Controllers\Api\V2\MeController;
 use App\Http\Controllers\Api\V2\MessageController;
 use App\Http\Controllers\Api\V2\MeterReadingController;
+use App\Http\Controllers\Api\V2\NotificationController;
 use App\Http\Controllers\Api\V2\ReadingController;
 use App\Http\Controllers\Api\V2\ReadingDistributionController;
+use App\Http\Controllers\Api\V2\ReportController;
 use App\Http\Controllers\Api\V2\SessionController;
 use App\Http\Controllers\Api\V2\SubscriptionController;
 use App\Http\Controllers\Mobile\MobileAdjustmentController;
@@ -141,7 +144,25 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 });
             });
 
+            Route::get('/notifications', [NotificationController::class, 'index'])->middleware('throttle:v2-read')->name('notifications.index');
+            Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:v2-write')->name('notifications.read');
+
+            Route::middleware(['v2.feature:dashboard', 'throttle:v2-read'])->group(function (): void {
+                Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+                Route::get('/dashboard/debts', [DashboardController::class, 'debts'])->name('dashboard.debts');
+                Route::get('/dashboard/latest-payments', [DashboardController::class, 'latestPayments'])->name('dashboard.latest-payments');
+            });
+
+            Route::middleware(['v2.feature:advanced_reports', 'throttle:v2-read'])->group(function (): void {
+                Route::get('/ledger', [ReportController::class, 'ledger'])->name('ledger');
+                Route::get('/receivables', [ReportController::class, 'receivables'])->name('receivables');
+                Route::get('/reports/summary', [ReportController::class, 'summary'])->name('reports.summary');
+                Route::get('/branch-performance', [ReportController::class, 'branchPerformance'])->name('branch-performance.index');
+                Route::get('/branch-performance/{branch}', [ReportController::class, 'branchPerformanceDetail'])->whereNumber('branch')->name('branch-performance.show');
+            });
+
             Route::middleware('v2.feature:financial_audit')->group(function (): void {
+                Route::get('/transaction-audit', [ReportController::class, 'transactionAudit'])->middleware('throttle:v2-read')->name('transaction-audit');
                 Route::get('/cash-box-entries/{entry}/bank-audit', [CashBoxController::class, 'bankAudit'])->whereNumber('entry')->middleware('throttle:v2-read')->name('cash-box-entries.bank-audit.show');
                 Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
                     Route::post('/cash-boxes/{cashBox}/audit', [CashBoxController::class, 'audit'])->whereNumber('cashBox')->name('cash-boxes.audit');
