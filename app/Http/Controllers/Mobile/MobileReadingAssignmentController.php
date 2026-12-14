@@ -98,14 +98,15 @@ class MobileReadingAssignmentController extends Controller
     {
         $held = ReadingSubmission::query()->whereIn('reading_assignment_id', $assignments->modelKeys())
             ->where('status', ReadingSubmissionStatus::NeedsReview)->latest('id')->get()->groupBy('reading_assignment_id');
-        $subscriptions = $assignments->groupBy(fn (ReadingAssignment $assignment): string => $assignment->reading_cycle_id.':'.$assignment->branch_id)
+        $cycleKey = fn (ReadingAssignment $assignment): string => $assignment->reading_cycle_id.':'.$assignment->branch_id;
+        $subscriptions = $assignments->groupBy($cycleKey)
             ->map(function (Collection $sameCycle): Collection {
                 $first = $sameCycle->first();
                 $weekStart = $first->cycle->week_start->toDateString();
 
                 return Subscription::query()
                     ->where('branch_id', $first->branch_id)
-                    ->whereIn('meter_box_id', $sameCycle->pluck('meter_box_id')->unique()->values())
+                    ->whereIn('meter_box_id', $sameCycle->pluck('meter_box_id')->unique())
                     ->where('status', SubscriptionStatus::Active)
                     ->whereNull('archived_at')
                     ->with(['meterReadings' => fn ($query) => $query->whereDate('week_start', '<=', $weekStart)->orderByDesc('week_start')->limit(4)])
@@ -117,7 +118,7 @@ class MobileReadingAssignmentController extends Controller
         return $assignments->map(fn (ReadingAssignment $assignment): ReadingAssignmentResource => new ReadingAssignmentResource(
             $assignment,
             $today,
-            $subscriptions->get($assignment->reading_cycle_id.':'.$assignment->branch_id)?->get($assignment->meter_box_id) ?? collect(),
+            $subscriptions->get($cycleKey($assignment))?->get($assignment->meter_box_id) ?? collect(),
             $held->get($assignment->id) ?? collect(),
         ))->values();
     }

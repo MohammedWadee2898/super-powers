@@ -32,5 +32,7 @@ foreach (Schedule::events() as $event) {
     $duty = (string) Str::of($event->command)->after('artisan')->trim(" '")->before(' ');
     $event->onOneServer()
         ->onSuccess(fn () => Heartbeat::record($duty, true))
-        ->onFailure(fn () => Heartbeat::record($duty, false));
+        ->onFailure(fn () => Heartbeat::record($duty, false))
+        // Any duty finishing shows the scheduler is running, whichever duties there are.
+        ->after(fn () => Heartbeat::record('scheduler', true));
 }

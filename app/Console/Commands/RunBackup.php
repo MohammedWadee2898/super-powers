@@ -22,6 +22,13 @@ class RunBackup extends Command
     /** Where the backups are kept, on the local disk (and on the off-server one). */
     public const DIRECTORY = 'backups';
 
+    /** The parts of one backup, by their file names (the stamp is the first group); backup:restore finds them by these. */
+    public const PARTS = [
+        'database' => '/^powercollect-(\d{8}-\d{6})-database\.(sqlite|sql)\.gz$/',
+        'files' => '/^powercollect-(\d{8}-\d{6})-files\.tar\.gz$/',
+        'public-files' => '/^powercollect-(\d{8}-\d{6})-public-files\.tar\.gz$/',
+    ];
+
     protected $signature = 'backup:run
         {--keep= : Days to keep older backups (default: BACKUP_KEEP_DAYS, 14)}
         {--no-upload : Keep the backup on this server only, even when an off-server disk is set}';
@@ -65,7 +72,7 @@ class RunBackup extends Command
                 : [$this->backUpDatabase($work, $stamp)];
 
             foreach ($made as $file) {
-                $this->verify($file);
+                self::verify($file);
                 $this->components->twoColumnDetail(basename($file), number_format(filesize($file) / 1024, 1).' KB — checked');
             }
 
@@ -108,6 +115,7 @@ class RunBackup extends Command
                     throw new RuntimeException('Could not upload '.basename($file).' to '.$disk.'.');
                 }
             } finally {
+                // The disk may have closed it already.
                 if (is_resource($stream)) {
                     fclose($stream);
                 }
@@ -147,13 +155,9 @@ class RunBackup extends Command
     private function dumpMysql(array $settings, string $directory, string $stamp): string
     {
         $dump = "{$directory}/powercollect-{$stamp}-database.sql";
-        $socket = $settings['unix_socket'] ?? null;
-        $connection = filled($socket) ? ['--socket='.$socket] : ['--host='.$settings['host'], '--port='.$settings['port']];
-
         $result = Process::timeout(3600)->env(['MYSQL_PWD' => (string) $settings['password']])->run([
             'mysqldump',
-            ...$connection,
-            '--user='.$settings['username'],
+            ...self::mysqlServer($settings),
             '--single-transaction',
             '--quick',
             '--routines',
@@ -234,11 +238,29 @@ class RunBackup extends Command
         return $target;
     }
 
+    /**
+     * The server and user options of the mysql tools (mysqldump, mysql) for
+     * a connection; its password goes in their environment (MYSQL_PWD),
+     * never on the command line.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return list<string>
+     */
+    public static function mysqlServer(array $settings): array
+    {
+        $socket = $settings['unix_socket'] ?? null;
+
+        return [
+            ...(filled($socket) ? ['--socket='.$socket] : ['--host='.$settings['host'], '--port='.$settings['port']]),
+            '--user='.$settings['username'],
+        ];
+    }
+
     /** Open the file again: an archive lists its entries, a dump reaches its end marker or a SQLite snapshot passes its integrity check. */
-    private function verify(string $file): void
+    public static function verify(string $file): void
     {
         if (str_ends_with($file, '-files.tar.gz')) {
-            if ($this->countArchiveEntries($file) === 0) {
+            if (self::countArchiveEntries($file) === 0) {
                 throw new RuntimeException(basename($file).' has nothing in it.');
             }
 
@@ -280,7 +302,7 @@ class RunBackup extends Command
     }
 
     /** How many entries a gzipped tar lists, read straight from its headers (a damaged one stops early or throws). */
-    private function countArchiveEntries(string $file): int
+    private static function countArchiveEntries(string $file): int
     {
         $stream = gzopen($file, 'rb');
         $entries = 0;

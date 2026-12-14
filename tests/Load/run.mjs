@@ -157,8 +157,7 @@ try {
         if (!assigned.ok) throw new Error(assigned.error);
     }
 
-    const collectors = fixture.collectors.map((collector) => ({ ...collector }));
-    const readers = fixture.readers.map((reader) => ({ ...reader }));
+    const { collectors, readers } = fixture;
     for (const person of [...collectors, ...readers]) person.token = await login(person.username);
 
     const timings = {};

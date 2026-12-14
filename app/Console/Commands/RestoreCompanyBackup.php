@@ -25,13 +25,6 @@ use Throwable;
  */
 class RestoreCompanyBackup extends Command
 {
-    /** The parts a backup is made of, by the end of their file names. */
-    private const PARTS = [
-        'database' => '/^powercollect-(\d{8}-\d{6})-database\.(sqlite|sql)\.gz$/',
-        'files' => '/^powercollect-(\d{8}-\d{6})-files\.tar\.gz$/',
-        'public-files' => '/^powercollect-(\d{8}-\d{6})-public-files\.tar\.gz$/',
-    ];
-
     protected $signature = 'backup:restore
         {company : The company\'s code}
         {--stamp= : The backup to restore, as in its file names (20261007-023000); default the latest}
@@ -96,16 +89,14 @@ class RestoreCompanyBackup extends Command
         $needed = match ($only) {
             'database' => ['database'],
             'files' => ['files', 'public-files'],
-            default => array_keys(self::PARTS),
+            default => array_keys(RunBackup::PARTS),
         };
         $complete = array_filter($backups, fn (array $parts): bool => array_diff($needed, array_keys($parts)) === []);
         krsort($complete);
         $stamp = $this->option('stamp') ?? array_key_first($complete);
 
         if ($stamp === null || ! isset($complete[$stamp])) {
-            $this->components->error($stamp === null
-                ? "The company {$tenant->id} has no backup with its ".implode(', ', $needed).'.'
-                : "The company {$tenant->id} has no backup {$stamp} with its ".implode(', ', $needed).'.');
+            $this->components->error("The company {$tenant->id} has no backup".($stamp === null ? '' : " {$stamp}").' with its '.implode(', ', $needed).'.');
 
             return self::FAILURE;
         }
@@ -182,7 +173,7 @@ class RestoreCompanyBackup extends Command
             }
 
             foreach ($paths as $path) {
-                foreach (self::PARTS as $part => $pattern) {
+                foreach (RunBackup::PARTS as $part => $pattern) {
                     if (preg_match($pattern, basename($path), $match)) {
                         $backups[$match[1]][$part] = ['disk' => $disk, 'path' => $path];
                     }
@@ -235,15 +226,9 @@ class RestoreCompanyBackup extends Command
             throw new RuntimeException('This backup does not fit the company\'s database.');
         }
 
+        RunBackup::verify($backup);
         $copy = $path.'.restoring';
-        File::put($copy, gzdecode((string) File::get($backup)));
-
-        $verdict = (new \PDO('sqlite:'.$copy))->query('PRAGMA integrity_check')->fetchColumn();
-        if ($verdict !== 'ok') {
-            File::delete($copy);
-
-            throw new RuntimeException("The backup failed its integrity check: {$verdict}");
-        }
+        copy('compress.zlib://'.$backup, $copy);
 
         DB::purge(DB::getDefaultConnection());
         // A write-ahead log left beside the old database would be replayed onto the restored one.
@@ -265,20 +250,15 @@ class RestoreCompanyBackup extends Command
         }
 
         // Nothing is dropped until the dump is known to be whole and the mysql client to run.
-        $tail = $this->tail($backup);
-        if (! str_contains($tail, 'Dump completed')) {
-            throw new RuntimeException('The backup is cut short: it does not end with the dump marker.');
-        }
+        RunBackup::verify($backup);
         Process::run(['mysql', '--version'])->throw();
 
         Schema::dropAllTables();
-        $socket = $settings['unix_socket'] ?? null;
-        $server = filled($socket) ? ['--socket='.$socket] : ['--host='.$settings['host'], '--port='.$settings['port']];
         $dump = fopen('compress.zlib://'.$backup, 'r');
 
         try {
             Process::timeout(3600)->input($dump)->env(['MYSQL_PWD' => (string) $settings['password']])->run([
-                'mysql', ...$server, '--user='.$settings['username'], '--default-character-set=utf8mb4', $settings['database'],
+                'mysql', ...RunBackup::mysqlServer($settings), '--default-character-set=utf8mb4', $settings['database'],
             ])->throw();
         } finally {
             if (is_resource($dump)) {
@@ -289,20 +269,6 @@ class RestoreCompanyBackup extends Command
         DB::purge(DB::getDefaultConnection());
     }
 
-    /** The last kilobyte of a gzipped dump, read through to its end. */
-    private function tail(string $backup): string
-    {
-        $dump = gzopen($backup, 'rb');
-        $tail = '';
-
-        while (! gzeof($dump)) {
-            $tail = substr($tail.gzread($dump, 1024 * 1024), -1024);
-        }
-        gzclose($dump);
-
-        return $tail;
-    }
-
     /**
      * Everything on the disk but its backups is replaced by the archive,
      * through the Storage API, so a bucket disk is restored like a folder.
@@ -310,10 +276,8 @@ class RestoreCompanyBackup extends Command
     private function restoreFiles(string $archive, string $disk): void
     {
         $storage = Storage::disk($disk);
-        $tar = substr($archive, 0, -3);
-        File::put($tar, gzdecode((string) File::get($archive)));
-        $unpacked = $tar.'-files';
-        (new PharData($tar))->extractTo($unpacked, null, true);
+        $unpacked = $archive.'-files';
+        (new PharData($archive))->extractTo($unpacked, null, true);
 
         foreach ($storage->directories() as $directory) {
             if ($directory !== RunBackup::DIRECTORY) {
@@ -323,14 +287,9 @@ class RestoreCompanyBackup extends Command
         $storage->delete($storage->files());
 
         foreach (File::allFiles($unpacked, true) as $file) {
-            $stream = fopen($file->getPathname(), 'r');
-
-            try {
-                if (! $storage->writeStream(str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname()), $stream)) {
-                    throw new RuntimeException("Could not write {$file->getRelativePathname()} to {$disk}.");
-                }
-            } finally {
-                fclose($stream);
+            $folder = str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePath());
+            if (! $storage->putFileAs($folder, $file->getPathname(), $file->getFilename())) {
+                throw new RuntimeException("Could not write {$file->getRelativePathname()} to {$disk}.");
             }
         }
     }

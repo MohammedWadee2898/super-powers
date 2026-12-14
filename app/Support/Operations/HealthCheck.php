@@ -16,7 +16,7 @@ use Throwable;
  */
 class HealthCheck
 {
-    /** The scheduler runs closings:process every minute; older than this, it has stopped. */
+    /** Some duty finishes every minute (closings:process) or five (the queue watch); older than this, the scheduler has stopped. */
     private const SCHEDULER_STALE_MINUTES = 10;
 
     /** The backup runs nightly; older than this, a night was missed. */
@@ -93,7 +93,7 @@ class HealthCheck
     /** @return array{status: 'ok'|'warn'|'fail', message: string} */
     private function scheduler(): array
     {
-        $beat = Heartbeat::last('closings:process');
+        $beat = Heartbeat::last('scheduler');
 
         if ($beat === null) {
             return ['status' => 'warn', 'message' => __('The scheduler has not been seen running yet.')];

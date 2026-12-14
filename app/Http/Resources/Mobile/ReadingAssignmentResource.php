@@ -45,7 +45,6 @@ class ReadingAssignmentResource extends JsonResource
 
         $cycle = $assignment->cycle;
         $weekStart = $cycle->week_start;
-        $subscriptions = $this->subscriptions;
         $held = $this->held->where('user_id', $assignment->user_id)->unique('subscription_id')->keyBy('subscription_id');
 
         return [
@@ -70,7 +69,7 @@ class ReadingAssignmentResource extends JsonResource
                 'sub_area_id' => $assignment->meterBox->sub_area_id,
                 'sub_area_name' => $assignment->meterBox->subArea?->name,
             ],
-            'subscriptions' => $subscriptions->map(function (Subscription $subscription) use ($weekStart, $held): array {
+            'subscriptions' => $this->subscriptions->map(function (Subscription $subscription) use ($weekStart, $held): array {
                 $current = $subscription->meterReadings->first(fn (MeterReading $reading): bool => $reading->week_start->equalTo($weekStart));
                 $previous = $subscription->meterReadings->first(fn (MeterReading $reading): bool => $reading->week_start->lt($weekStart));
                 $heldReading = $held->get($subscription->id);

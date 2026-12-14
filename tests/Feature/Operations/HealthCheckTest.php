@@ -31,13 +31,13 @@ class HealthCheckTest extends TestCase
         parent::setUp();
 
         // The health check is the platform's own: it runs outside any company.
-        tenancy()->end();
+        $this->leaveTheCompany();
         config(['powercollect.health.token' => 'health-secret']);
     }
 
     private function allBeating(): void
     {
-        Heartbeat::record('closings:process', true);
+        Heartbeat::record('scheduler', true);
         Heartbeat::record('backup:run', true);
     }
 
@@ -75,7 +75,7 @@ class HealthCheckTest extends TestCase
 
         Heartbeat::record('backup:run', true);
         $this->travel(27)->hours();
-        Heartbeat::record('closings:process', true);
+        Heartbeat::record('scheduler', true);
         $this->getJson('/health?token=health-secret')->assertStatus(503)->assertJsonPath('checks.backup.status', 'fail');
     }
 
@@ -96,7 +96,7 @@ class HealthCheckTest extends TestCase
 
     public function test_the_owner_sees_what_needs_attention_in_the_panel_and_other_roles_do_not(): void
     {
-        Heartbeat::record('closings:process', true);
+        Heartbeat::record('scheduler', true);
         Heartbeat::record('backup:run', false);
 
         $this->actingAs($this->admin(), 'platform')->get($this->panel())
@@ -111,6 +111,7 @@ class HealthCheckTest extends TestCase
         $this->artisan('schedule:test', ['--name' => 'tenants:prune'])->assertSuccessful();
 
         $this->assertNotNull(Heartbeat::last('tenants:prune'));
+        $this->assertNotNull(Heartbeat::last('scheduler'));
     }
 
     public function test_log_lines_inside_a_company_carry_its_code_and_a_failed_job_is_logged(): void

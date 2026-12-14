@@ -17,9 +17,9 @@ use App\Models\User;
  * a subscriber owing enough for every payment of the run. Only on the
  * databases the harness made for the run (their names say so).
  */
-$connection = config('database.connections.'.config('database.default'));
+$database = (string) config('database.connections.'.config('database.default').'.database');
 
-if (! str_contains((string) ($connection['database'] ?? ''), 'powercollect-load-') && ! str_starts_with((string) ($connection['database'] ?? ''), 'powercollect_load_')) {
+if (! str_contains($database, 'powercollect-load-') && ! str_starts_with($database, 'powercollect_load_')) {
     throw new RuntimeException('The load fixture runs only on the harness\'s temporary database.');
 }
 

@@ -55,7 +55,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
   - the central DB;
   - queue size against `HEALTH_QUEUE_BACKLOG`;
   - failed jobs in the last 24 hours;
-  - the scheduler heartbeat (`closings:process` within 10 minutes);
+  - the scheduler heartbeat (some scheduled duty finished within 10 minutes);
   - the backup heartbeat (succeeded within 26 hours).
 - Failing checks show to platform owners at the top of the panel.
 - Failed jobs are logged. Log lines carry `tenant` (Laravel Context).
