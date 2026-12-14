@@ -9,7 +9,10 @@ use App\Models\Tariff;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
-if (config('database.default') !== 'sqlite' || ! str_contains(config('database.connections.sqlite.database'), 'powercollect-browser-') || ! getenv('BROWSER_TEST_CLOCK')) {
+// Inside the test company the default connection is the company's own, so the guard reads whichever connection is in use.
+$connection = config('database.connections.'.config('database.default'));
+
+if (($connection['driver'] ?? null) !== 'sqlite' || ! str_contains((string) ($connection['database'] ?? ''), 'powercollect-browser-') || ! getenv('BROWSER_TEST_CLOCK')) {
     throw new RuntimeException('Weekly reading browser fixtures require the isolated test database and clock.');
 }
 
