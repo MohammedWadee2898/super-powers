@@ -26,6 +26,8 @@ class RouteAuthenticationTest extends TestCase
         'GET /',
         'GET login',
         'POST login',
+        'GET landing',
+        'POST landing/requests',
         'GET api/mobile/brand',
         'POST api/mobile/login',
         'GET api/mobile/v1/brand',
