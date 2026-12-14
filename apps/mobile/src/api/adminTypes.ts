@@ -416,3 +416,99 @@ export interface Saved {
   status: 'saved';
   message: string;
 }
+
+/** components.schemas.Option */
+export interface Option {
+  value: string;
+  label: string;
+}
+
+/** components.schemas.SubscriptionFormOptions (GET /subscriptions/new, …/edit) */
+export interface SubscriptionFormOptions {
+  /** Only a super admin chooses the branch; empty for anyone else. */
+  branches: { id: number; name: string }[];
+  tariffs: { id: number; label: string; rate: string }[];
+  segments: { id: number; name: string }[];
+  circuit_breakers: { id: number; ampere: number; minimum_payment: string }[];
+  sub_areas: { id: number; name: string }[];
+  statuses: Option[];
+  accounting_types: Option[];
+  can_choose_branch: boolean;
+  can_edit_minimum_charge: boolean;
+  can_edit_kilowatt_price: boolean;
+}
+
+/** components.schemas.SubscriptionFields */
+export interface SubscriptionFields {
+  id: number;
+  account_number: string | null;
+  full_name: string;
+  subscription_name: string | null;
+  display_name: string;
+  national_id: string | null;
+  phone: string | null;
+  subscription_phone: string | null;
+  contact_phone: string | null;
+  address: string | null;
+  meter_box_id: number | null;
+  meter_box: { id: number; label: string } | null;
+  tariff_id: number;
+  tariff_segment_id: number | null;
+  branch_id: number;
+  status: 'active' | 'suspended' | 'disconnected';
+  accounting_type: 'weekly' | 'monthly';
+  circuit_breaker_id: number | null;
+  minimum_charge: string;
+  kilowatt_price: string | null;
+  initial_reading: number | null;
+  subscription_fee: string | null;
+  has_been_active: boolean;
+  subscription_fee_charged: boolean;
+  subscription_date: string | null;
+  reconnected_at: string | null;
+  notes: string | null;
+}
+
+/** components.schemas.SubscriptionInput: StoreSubscriptionRequest / UpdateSubscriptionRequest. */
+export interface SubscriptionInput {
+  full_name: string;
+  subscription_name?: string | null;
+  national_id?: string | null;
+  phone?: string | null;
+  subscription_phone?: string | null;
+  address?: string | null;
+  meter_box_id?: number | null;
+  tariff_id: number | null;
+  tariff_segment_id?: number | null;
+  branch_id?: number | null;
+  status: string;
+  accounting_type?: string;
+  circuit_breaker_id?: number | null;
+  minimum_charge: string;
+  kilowatt_price?: string | null;
+  initial_reading?: string | null;
+  subscription_fee?: string | null;
+  charge_subscription_fee?: boolean;
+  subscription_date?: string | null;
+  notes?: string | null;
+}
+
+export interface MeterBoxOption {
+  id: number;
+  label: string;
+  hint: string;
+  branch_id: number;
+  sub_area_id: number | null;
+}
+
+/** components.schemas.TariffSegment */
+export interface TariffSegment {
+  id: number;
+  name: string;
+  subscriptions_count: number;
+}
+
+export interface TariffSegments {
+  data: (TariffSegment & { can_update: boolean })[];
+  can_create: boolean;
+}
