@@ -79,24 +79,45 @@ export async function forgetPendingMoney(db: Db, operationId: string): Promise<v
 
 export type MoneyOutcome<Result> =
   | { status: 'recorded'; result: Result }
-  /** No answer, a 5xx or an unreadable answer: kept; resend the same request. */
-  | { status: 'unconfirmed' }
-  /** Refused (4xx, 409 included): forgotten; a corrected request gets a new operation_id. */
+  /**
+   * Not known to be refused: no answer, a 5xx, an unreadable answer, or an
+   * answer from before the ledger (401, 403, 423, 426, 429) or while the
+   * first send still runs (409 operation_in_progress). Kept; resend the same
+   * request. `error` says why, when the server said something.
+   */
+  | { status: 'unconfirmed'; error: ApiError | null }
+  /** Refused for good (422, 409 operation_conflict): forgotten; a corrected request gets a new operation_id. */
   | { status: 'refused'; error: ApiError };
 
-/** Saves the request, then sends it; sending it again sends the very same body. */
-export async function submitMoney<Result>(db: Db, api: ApiClient, pending: PendingMoney): Promise<MoneyOutcome<Result>> {
+/** How many times a send still running on the server is waited for before giving the collector the choice. */
+const IN_PROGRESS_ATTEMPTS = 3;
+const MAX_WAIT_SECONDS = 5;
+
+const wait = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+
+/**
+ * Saves the request, then sends it; sending it again sends the very same body.
+ * While the server says the first send of this id is still running, it waits
+ * the Retry-After it gives and asks again.
+ */
+export async function submitMoney<Result>(db: Db, api: ApiClient, pending: PendingMoney, sleep: (seconds: number) => Promise<void> = wait): Promise<MoneyOutcome<Result>> {
   await remember(db, pending);
-  try {
-    const result = await api.request<Result>(pending.path, { method: 'POST', body: pending.request });
-    await forgetPendingMoney(db, pending.operation_id);
-    return { status: 'recorded', result };
-  } catch (caught) {
-    const error = caught instanceof ApiError ? caught : ApiError.network();
-    if (error.isUncertain) {
-      return { status: 'unconfirmed' };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const result = await api.request<Result>(pending.path, { method: 'POST', body: pending.request });
+      await forgetPendingMoney(db, pending.operation_id);
+      return { status: 'recorded', result };
+    } catch (caught) {
+      const error = caught instanceof ApiError ? caught : ApiError.network();
+      if (error.code === 'operation_in_progress' && attempt < IN_PROGRESS_ATTEMPTS) {
+        await sleep(Math.min(error.retryAfter ?? 2, MAX_WAIT_SECONDS));
+        continue;
+      }
+      if (error.isDefinitiveRefusal) {
+        await forgetPendingMoney(db, pending.operation_id);
+        return { status: 'refused', error };
+      }
+      return { status: 'unconfirmed', error: error.isUncertain ? null : error };
     }
-    await forgetPendingMoney(db, pending.operation_id);
-    return { status: 'refused', error };
   }
 }

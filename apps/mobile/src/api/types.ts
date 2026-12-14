@@ -13,6 +13,7 @@ export const API_ERROR_CODES = [
   'plan_limit_reached',
   'not_found',
   'operation_conflict',
+  'operation_in_progress',
   'operation_not_yours',
   'invalid_credentials',
   'validation_failed',
