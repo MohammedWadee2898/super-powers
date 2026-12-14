@@ -8,12 +8,17 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureSupportedMobileApp
 {
+    public const OUTDATED_MESSAGE = 'نسخة التطبيق على هذا الجهاز قديمة. حدّث التطبيق إلى آخر نسخة ثم أعد المحاولة؛ القراءات والمسودات المحفوظة على الجهاز تبقى كما هي.';
+
     /**
      * The header in which the field app sends its build number (the number
      * after "+" in mobile/pubspec.yaml's version). Builds made before the
      * header existed send none, and count as build 0.
      */
     public const BUILD_HEADER = 'X-App-Build';
+
+    /** The routes any build may call: signing out. */
+    protected const SIGN_OUT_ROUTES = ['mobile.logout', 'mobile.v1.logout'];
 
     /**
      * Turn away a field app older than `powercollect.mobile_app_min_build`,
@@ -27,17 +32,22 @@ class EnsureSupportedMobileApp
     {
         $minimumBuild = (int) config('powercollect.mobile_app_min_build');
 
-        if ($minimumBuild > 0 && ! $request->routeIs('mobile.logout', 'mobile.v1.logout') && $this->build($request) < $minimumBuild) {
-            return response()->json([
-                'message' => 'نسخة التطبيق على هذا الجهاز قديمة. حدّث التطبيق إلى آخر نسخة ثم أعد المحاولة؛ القراءات والمسودات المحفوظة على الجهاز تبقى كما هي.',
-                'download_url' => config('powercollect.mobile_app_url'),
-            ], Response::HTTP_UPGRADE_REQUIRED);
+        if ($minimumBuild > 0 && ! $request->routeIs(...static::SIGN_OUT_ROUTES) && $this->build($request) < $minimumBuild) {
+            return $this->outdated();
         }
 
         return $next($request);
     }
 
-    private function build(Request $request): int
+    protected function outdated(): Response
+    {
+        return response()->json([
+            'message' => self::OUTDATED_MESSAGE,
+            'download_url' => config('powercollect.mobile_app_url'),
+        ], Response::HTTP_UPGRADE_REQUIRED);
+    }
+
+    protected function build(Request $request): int
     {
         $build = (string) $request->header(self::BUILD_HEADER, '');
 
