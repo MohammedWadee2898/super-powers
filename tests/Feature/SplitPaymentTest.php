@@ -294,6 +294,17 @@ class SplitPaymentTest extends TestCase
             ->assertJsonPath('hiddenPartsCount', 0);
     }
 
+    public function test_the_details_are_not_found_for_someone_in_another_branch(): void
+    {
+        $split = $this->recordSplit();
+
+        $outsider = User::factory()->collector()->create(['branch_id' => Branch::factory()->create()->id]);
+        $outsider->permissions()->sync(array_map(fn (PermissionKey $key): int => Permission::firstOrCreate(['key' => $key->value], ['label' => $key->label()])->id, [PermissionKey::ViewSubscriptions, PermissionKey::ViewCollections]));
+
+        $this->actingAs($outsider)->get(route('split-payments.show', $split))->assertNotFound();
+        $this->actingAs($this->cashier)->get(route('split-payments.show', $split))->assertOk();
+    }
+
     public function test_the_details_are_closed_to_someone_who_works_with_none_of_payments_subscriptions_or_closings(): void
     {
         $split = $this->recordSplit();
