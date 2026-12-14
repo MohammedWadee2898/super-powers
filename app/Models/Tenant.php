@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TenantStatus;
 use App\Support\Tenancy\TenantDatabaseConfig;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDomains;
@@ -76,9 +77,22 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         return $this->getAttribute('install_defaults') === true;
     }
 
+    /**
+     * Whether the company's site, app and scheduled work run: active, or on a trial.
+     */
     public function isActive(): bool
     {
-        return $this->status === TenantStatus::Active;
+        return $this->status->isOpen();
+    }
+
+    /**
+     * The plan the company is on; none means no limits (as the adopted install).
+     *
+     * @return HasOne<TenantPlan, $this>
+     */
+    public function tenantPlan(): HasOne
+    {
+        return $this->hasOne(TenantPlan::class);
     }
 
     /**
@@ -94,6 +108,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
      */
     public function scopeActive(Builder $query): void
     {
-        $query->where('status', TenantStatus::Active);
+        $query->whereIn('status', TenantStatus::open());
     }
 }
