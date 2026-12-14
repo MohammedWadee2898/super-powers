@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import 'heroui-native/styles';
+
+@source './node_modules/heroui-native/lib';
+
+/*
+ * Super Powers colours on top of HeroUI Native's variables: navy #14213D and
+ * amber #F5A524. Screens never use raw colours; they use these tokens through
+ * the kit in src/ui. A company's own colours from GET /brand will replace them
+ * at run time later (MOBILE-APP.md section 4.2).
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --brand-navy: #14213d;
+      --brand-amber: #f5a524;
+
+      --background: #f6f7fa;
+      --foreground: #14213d;
+      --surface: #ffffff;
+      --surface-foreground: #14213d;
+      --muted: #5b6478;
+      --border: #dfe3ea;
+
+      --accent: #14213d;
+      --accent-foreground: #ffffff;
+      --focus: #f5a524;
+
+      --warning: #f5a524;
+      --warning-foreground: #14213d;
+
+      --field-background: #ffffff;
+      --field-foreground: #14213d;
+    }
+
+    @variant dark {
+      --brand-navy: #14213d;
+      --brand-amber: #f5a524;
+
+      --background: #0b1222;
+      --foreground: #eef1f7;
+      --surface: #14213d;
+      --surface-foreground: #eef1f7;
+      --muted: #a3acbf;
+      --border: #26365c;
+
+      --accent: #f5a524;
+      --accent-foreground: #14213d;
+      --focus: #f5a524;
+
+      --warning: #f5a524;
+      --warning-foreground: #14213d;
+
+      --field-background: #1b2a4a;
+      --field-foreground: #eef1f7;
+    }
+  }
+}

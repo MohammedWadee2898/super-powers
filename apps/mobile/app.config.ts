@@ -1,0 +1,38 @@
+import type { ExpoConfig } from 'expo/config';
+
+import build from './src/config/build.json';
+
+const config: ExpoConfig = {
+  name: 'Super Powers',
+  slug: 'super-powers',
+  scheme: 'superpowers',
+  version: build.version,
+  platforms: ['android', 'ios'],
+  orientation: 'portrait',
+  userInterfaceStyle: 'automatic',
+  // Same package id as the Flutter app (owner decision D1), so it installs over it as an update.
+  android: {
+    package: build.androidPackage,
+    versionCode: build.build,
+    // The field database and tokens must not leave the phone through Android backups.
+    allowBackup: false,
+  },
+  // Android only for now (owner decision D5); iOS stays buildable but untested.
+  ios: {
+    bundleIdentifier: build.androidPackage,
+    buildNumber: String(build.build),
+    supportsTablet: false,
+  },
+  plugins: [
+    'expo-router',
+    'expo-sqlite',
+    'expo-secure-store',
+    // Arabic only: the whole app is laid out right to left on every phone.
+    ['expo-localization', { supportsRTL: true, forcesRTL: true, supportedLocales: ['ar'] }],
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+};
+
+export default config;
