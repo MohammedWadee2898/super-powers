@@ -209,7 +209,7 @@ class CompanyManagementTest extends TestCase
         $this->put($this->panel('/companies/alpha/status'), ['status' => 'active'])->assertSessionHasNoErrors();
         $this->get('http://alpha.test/login')->assertOk();
 
-        $this->assertSame([['from' => 'active', 'to' => 'suspended'], ['from' => 'suspended', 'to' => 'active']], PlatformAuditLog::query()->where('action', 'company.status')->orderBy('id')->pluck('details')->all());
+        $this->assertSameJson([['from' => 'active', 'to' => 'suspended'], ['from' => 'suspended', 'to' => 'active']], PlatformAuditLog::query()->where('action', 'company.status')->orderBy('id')->pluck('details')->all());
     }
 
     public function test_a_cancelled_company_is_closed_and_a_trial_one_is_open(): void
@@ -234,7 +234,7 @@ class CompanyManagementTest extends TestCase
         $this->put($this->panel('/companies/'.self::TENANT.'/status'), ['status' => 'suspended'])->assertForbidden();
 
         $this->assertSame([$to->id, '2027-12-31'], [TenantPlan::query()->sole()->plan_id, TenantPlan::query()->sole()->ends_at->toDateString()]);
-        $this->assertSame(['from' => 'الأساسية الجديدة', 'to' => 'المتقدمة الجديدة', 'ends_at' => '2027-12-31'], PlatformAuditLog::query()->where('action', 'company.plan')->sole()->details);
+        $this->assertSameJson(['from' => 'الأساسية الجديدة', 'to' => 'المتقدمة الجديدة', 'ends_at' => '2027-12-31'], PlatformAuditLog::query()->where('action', 'company.plan')->sole()->details);
         $this->assertSame(TenantStatus::Active, Tenant::query()->findOrFail(self::TENANT)->status);
     }
 

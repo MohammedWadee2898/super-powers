@@ -45,7 +45,7 @@ class SignupRequestInboxTest extends TestCase
         $this->put($this->panel("/requests/{$request->id}"), ['status' => 'lost'])->assertSessionHasErrors('status');
 
         $this->assertSame(SignupRequestStatus::Rejected, $request->fresh()->status);
-        $this->assertSame(['request' => 'مولدات النور', 'from' => 'new', 'to' => 'rejected'], PlatformAuditLog::query()->where('action', 'request.status')->sole()->details);
+        $this->assertSameJson(['request' => 'مولدات النور', 'from' => 'new', 'to' => 'rejected'], PlatformAuditLog::query()->where('action', 'request.status')->sole()->details);
     }
 
     public function test_finance_does_not_see_the_requests_nor_their_count(): void

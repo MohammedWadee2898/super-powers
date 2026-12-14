@@ -39,7 +39,8 @@ class ExpireCompaniesTest extends TestCase
 
         $statuses = Tenant::query()->orderBy('id')->pluck('status', 'id')->map(fn (TenantStatus $status): string => $status->value)->all();
         $this->assertSame(['already-stopped' => 'suspended', 'ends-today' => 'active', 'no-plan' => 'active', 'paid' => 'active', 'plan-over' => 'suspended', self::TENANT => 'active', 'trial-over' => 'suspended'], $statuses);
-        $this->assertSame([
+        // MySQL keeps a JSON object's keys in its own order.
+        $this->assertSameJson([
             'plan-over' => ['from' => 'active', 'to' => 'suspended', 'ended_on' => today()->subDay()->toDateString()],
             'trial-over' => ['from' => 'trial', 'to' => 'suspended', 'ended_on' => today()->subDay()->toDateString()],
         ], PlatformAuditLog::query()->where('action', 'company.expired')->orderBy('tenant_id')->pluck('details', 'tenant_id')->all());
