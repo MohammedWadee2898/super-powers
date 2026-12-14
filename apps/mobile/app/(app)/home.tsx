@@ -4,13 +4,14 @@ import { router } from 'expo-router';
 import { refreshMe } from '@/auth/session';
 import { clockIsOff, describeClockOffset } from '@/clock/trustedClock';
 import { usePendingMoney, useQueue } from '@/hooks/field';
+import { useNotifications } from '@/hooks/useNotifications';
 import { ar } from '@/i18n/ar';
 import { readingsCount } from '@/readings/rules';
-import { homeCards } from '@/screens/catalog';
+import { groupedHomeCards } from '@/screens/catalog';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import { resumeRoute } from '@/sync/moneySubmitter';
-import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen, Stack } from '@/ui';
+import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen, Stack, StatusPill, Subheading } from '@/ui';
 
 /** F04, home: what waits on the phone first, then the screens the server lists for this user. */
 export default function HomeScreen() {
@@ -20,7 +21,8 @@ export default function HomeScreen() {
   const pending = usePendingMoney().data ?? [];
   // Watches the /me refresh the signed-in layout runs.
   const refreshFailed = useQuery({ queryKey: ['me'], queryFn: refreshMe, enabled: false }).isError;
-  const cards = homeCards(me?.screens ?? [], queue.length);
+  const groups = groupedHomeCards(me?.screens ?? [], queue.length);
+  const unread = useNotifications().data?.unread_count ?? 0;
   const refused = queue.some((reading) => reading.state === 'error');
 
   return (
@@ -28,6 +30,11 @@ export default function HomeScreen() {
       {tenant ? <CompanyBadge name={tenant.name} logoUrl={tenant.logoUrl} /> : null}
       {me ? <BodyText muted>{ar.home.greeting(me.user.name)}</BodyText> : null}
       {clockIsOff() ? <Notice tone="warn" title={ar.home.clockOffTitle} description={ar.home.clockOff(describeClockOffset())} /> : null}
+      <ListRow
+        title={ar.notifications.title}
+        trailing={unread > 0 ? <StatusPill label={ar.notifications.unread(unread)} tone="info" /> : undefined}
+        onPress={() => router.push('/notifications')}
+      />
       {refreshFailed ? <Notice tone="info" title={ar.home.refreshFailed} /> : null}
       {queue.length > 0 ? (
         <Notice
@@ -41,12 +48,15 @@ export default function HomeScreen() {
       {pending.map((item) => (
         <Notice key={item.operation_id} tone="bad" title={ar.home.unconfirmedTitle} description={item.summary} actionLabel={ar.home.resume} onAction={() => router.push(resumeRoute(item))} />
       ))}
-      <Stack gap="medium">
-        {cards.map((card) => (
-          <ListRow key={card.key} title={card.title} detail={card.detail} onPress={() => router.push(card.href)} />
-        ))}
-      </Stack>
-      {cards.length === 0 ? <EmptyState label={ar.home.noScreens} /> : null}
+      {groups.map((group) => (
+        <Stack key={group.group} gap="medium">
+          <Subheading>{group.title}</Subheading>
+          {group.cards.map((card) => (
+            <ListRow key={card.key} title={card.title} detail={card.detail} onPress={() => router.push(card.href)} />
+          ))}
+        </Stack>
+      ))}
+      {groups.length === 0 ? <EmptyState label={ar.home.noScreens} /> : null}
       <ListRow title={ar.account.title} onPress={() => router.push('/account')} />
     </Screen>
   );

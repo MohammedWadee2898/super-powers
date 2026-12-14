@@ -66,7 +66,8 @@ export function mockServer(routes: Record<string, Route>) {
       throw new TypeError(`Network request failed: ${init.method} ${path}`);
     }
     const { status = 200, body = {} } = await route(init.body ? JSON.parse(String(init.body)) : undefined, url);
-    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    // A 204 has no body (Response refuses one).
+    return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
   return fetchMock;

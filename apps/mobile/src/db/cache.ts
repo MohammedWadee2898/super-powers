@@ -1,7 +1,7 @@
 import type { Db } from './types';
 
 /** Keys of the droppable caches (MOBILE-APP.md 6.1). */
-export type CacheKey = 'me' | 'roster' | `subscriber:${number}` | 'last_subscriber';
+export type CacheKey = 'me' | 'roster' | `subscriber:${number}` | 'last_subscriber' | `dashboard:${number}`;
 
 export async function readCache<T>(db: Db, key: CacheKey): Promise<{ value: T; savedAt: string } | null> {
   const row = await db.getFirstAsync<{ value: string; saved_at: string }>('SELECT value, saved_at FROM cache WHERE key = ?', key);

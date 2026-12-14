@@ -80,7 +80,11 @@ export const admin = {
   receivables: (api: ApiClient, query: { age?: string; search?: string; page: number }, signal: Signal) => api.request<Receivables>('receivables', { query, signal }),
   transactionAudit: (api: ApiClient, query: { period: string; kind?: AuditKind; page: number }) => api.request<TransactionAudit>('transaction-audit', { query }),
   financialReport: (api: ApiClient, query: { from: string; to: string }) => api.request<FinancialReport>('reports/summary', { query }),
-  branchPerformance: (api: ApiClient, sort: PerformanceSort) => api.request<BranchPerformance>('branch-performance', { query: { sort } }),
+  /**
+   * Every branch ranked (the super admin). Anyone else gets a 303 to their own
+   * branch, which fetch follows, so the answer is then that branch's detail.
+   */
+  branchPerformance: (api: ApiClient, sort: PerformanceSort) => api.request<BranchPerformance | BranchPerformanceDetail>('branch-performance', { query: { sort } }),
   branchPerformanceDetail: (api: ApiClient, branchId: number) => api.request<BranchPerformanceDetail>(`branch-performance/${branchId}`),
 
   disconnectionLists: (api: ApiClient, state: 'open' | 'closed') => api.request<Paginated<DisconnectionList>>('disconnection-lists', { query: { state } }),

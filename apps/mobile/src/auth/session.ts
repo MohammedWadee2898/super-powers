@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { admin } from '@/api/adminEndpoints';
 import { appApi, endSession } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
@@ -113,4 +114,17 @@ export async function forgetCompany(): Promise<boolean> {
   useSessionStore.getState().end(null);
   useTenantStore.getState().clearTenant();
   return true;
+}
+
+/**
+ * PUT /me/work-branch (the super admin's branch chip; no operation_id, as the
+ * API exempts it). What the screens showed belonged to the old branch, so the
+ * memory cache is emptied.
+ */
+export async function switchWorkBranch(branchId: number | null): Promise<Me> {
+  const me = await admin.setWorkBranch(appApi(), branchId);
+  await writeCache(await openDatabase(), 'me', me);
+  queryClient.clear();
+  useSessionStore.getState().setMe(me);
+  return me;
 }
