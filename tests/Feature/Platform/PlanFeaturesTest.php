@@ -10,6 +10,7 @@ use App\Models\Tariff;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
+use App\Support\Platform\PlanFeatures;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -125,6 +126,22 @@ class PlanFeaturesTest extends TestCase
         $this->assertSame(1, Branch::query()->count());
     }
 
+    public function test_api_v2_reads_the_same_plan_by_its_own_feature_keys(): void
+    {
+        $this->putTheCompanyOn(['name' => 'الأساسية', 'features' => ['messages'], 'max_branches' => 1, 'max_users' => 3]);
+        $features = app(PlanFeatures::class);
+
+        $this->assertSame([
+            'name' => 'الأساسية',
+            'features' => ['field_readings', 'reading_distribution', 'field_collections', 'split_payments', 'sms_messaging', 'cash_boxes', 'dashboard', 'disconnections'],
+            'limits' => ['subscriptions' => null, 'branches' => 1, 'users' => 3],
+            'status' => 'active',
+            'ends_at' => null,
+        ], $features->plan());
+        $this->assertFalse($features->enabled('mobile_app'));
+        $this->assertFalse($features->enabled('unknown_feature'));
+    }
+
     public function test_a_company_with_no_plan_has_no_limits(): void
     {
         $this->putTheCompanyOn(null);
@@ -132,6 +149,7 @@ class PlanFeaturesTest extends TestCase
         $owner = User::factory()->superAdmin()->create();
 
         $this->assertTrue($owner->hasPermission(PermissionKey::SendMessages));
+        $this->assertSame(PlanFeatures::KEYS, app(PlanFeatures::class)->plan()['features']);
         $this->actingAs($owner)->post(route('branches.store'), ['name' => 'فرع رابع'])->assertSessionHasNoErrors();
     }
 

@@ -1,10 +1,14 @@
 <?php
 
+use App\Http\Middleware\AuthenticateApiV2Token;
 use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBranchDomainAccess;
 use App\Http\Middleware\EnsureFinancialAuditorAccess;
+use App\Http\Middleware\EnsureIdempotentOperation;
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformArea;
+use App\Http\Middleware\EnsureSupportedApiV2App;
 use App\Http\Middleware\EnsureSupportedMobileApp;
 use App\Http\Middleware\EnsureUserDeviceAccess;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -12,6 +16,8 @@ use App\Http\Middleware\IdentifyTenant;
 use App\Http\Middleware\ResolveBranchDomain;
 use App\Http\Middleware\ResolveBranchView;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\Api\ApiError;
+use App\Support\Api\ApiErrors;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -35,6 +41,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'mobile.auth' => AuthenticateMobileToken::class,
             'mobile.supported' => EnsureSupportedMobileApp::class,
             'platform.area' => EnsurePlatformArea::class,
+            'v2.auth' => AuthenticateApiV2Token::class,
+            'v2.supported' => EnsureSupportedApiV2App::class,
+            'v2.idempotent' => EnsureIdempotentOperation::class,
+            'v2.feature' => EnsurePlanFeature::class,
         ]);
         // The platform panel has its own sign-in, apart from the company's.
         $middleware->redirectGuestsTo(fn (Request $request): string => $request->routeIs('platform.*', 'central-*') ? route('platform.login') : route('login'));
@@ -48,6 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: ResolveBranchView::class);
         // The app's token is checked before a route's record is looked up, so a visitor cannot learn which records exist.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateMobileToken::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateApiV2Token::class);
         // The company routes are not served on the platform's own domains, and a session is only good in the company it began in.
         $middleware->api(prepend: [PreventAccessFromCentralDomains::class]);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ScopeSessions::class);
@@ -65,6 +76,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // API v2 answers every error in its one shape, in Arabic, with a stable code.
+        $exceptions->dontReport(ApiError::class);
+        $exceptions->render(fn (Throwable $exception, Request $request) => ApiErrors::render($exception, $request));
 
         // No permission, not found, expired and the like are Arabic pages in the app's own layout, with a way back;
         // opening a page without permission says only that it is not open to the account, with the way back.

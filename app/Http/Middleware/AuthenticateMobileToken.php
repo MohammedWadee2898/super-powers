@@ -11,6 +11,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticateMobileToken
 {
+    /** The routes a device over the device limit may still call: signing out. */
+    protected const SIGN_OUT_ROUTES = ['mobile.logout', 'mobile.v1.logout'];
+
     /**
      * Handle an incoming request.
      *
@@ -18,20 +21,20 @@ class AuthenticateMobileToken
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $plainTextToken = $request->bearerToken();
-        $token = $plainTextToken
-            ? MobileAccessToken::query()->with('user')->where('token_hash', hash('sha256', $plainTextToken))->first()
-            : null;
+        $token = MobileAccessToken::findByPlainText($request->bearerToken());
 
         if (! $token || $token->expires_at->isPast() || ! $token->user?->is_active) {
-            return response()->json(['message' => 'Unauthenticated.'], 401);
+            return $this->unauthenticated();
         }
 
-        abort_if($token->user->isAuditOnly(), 403);
-        if (! $request->routeIs('mobile.logout', 'mobile.v1.logout') && ! app(UserDeviceAccess::class)->allowed($token->user, 'mobile:'.$token->id)) {
+        if ($token->user->isAuditOnly()) {
+            return $this->auditOnly();
+        }
+
+        if (! $request->routeIs(...static::SIGN_OUT_ROUTES) && ! app(UserDeviceAccess::class)->allowed($token->user, 'mobile:'.$token->id)) {
             $token->delete();
 
-            return response()->json(['message' => __(UserDeviceAccess::LIMIT_MESSAGE)], 401);
+            return $this->deviceLimit();
         }
 
         Auth::setUser($token->user);
@@ -40,6 +43,28 @@ class AuthenticateMobileToken
 
         $token->forceFill(['last_used_at' => now()])->saveQuietly();
 
+        $this->authenticated($request, $token);
+
         return $next($request);
     }
+
+    protected function unauthenticated(): Response
+    {
+        return response()->json(['message' => 'Unauthenticated.'], 401);
+    }
+
+    protected function auditOnly(): Response
+    {
+        abort(403);
+    }
+
+    protected function deviceLimit(): Response
+    {
+        return response()->json(['message' => __(UserDeviceAccess::LIMIT_MESSAGE)], 401);
+    }
+
+    /**
+     * Anything a version of the API keeps on the token for the request.
+     */
+    protected function authenticated(Request $request, MobileAccessToken $token): void {}
 }

@@ -15,6 +15,8 @@ Schedule::command('backup:run')->dailyAt('02:30')->withoutOverlapping();
 // A run stopped half way (a deploy, a restart) holds its lock ten minutes, not Laravel's default day.
 Schedule::command('closings:process')->everyMinute()->withoutOverlapping(10);
 Schedule::command('readings:prepare-distributions')->hourly()->withoutOverlapping(10);
+// Records kept for a while only (API v2's operation records) are removed once they are old.
+Schedule::command('tenants:prune')->dailyAt('03:30')->withoutOverlapping();
 
 // A company whose trial or plan has ended is suspended the next day (its data kept; the panel can resume it).
 Schedule::command('platform:expire-companies')->dailyAt('00:20')->withoutOverlapping(10);

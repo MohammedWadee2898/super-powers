@@ -18,10 +18,22 @@ use Illuminate\Validation\ValidationException;
  * subscription, branch or user is added only within the plan's limits.
  * Existing data is never closed. Outside a company, in the adopted install
  * (install_defaults) and in a company with no plan, everything is open.
- * Read once per request or job (scoped).
+ * Read once per request or job (scoped). API v2 asks it by its own feature
+ * keys (enabled(), plan()).
  */
 class PlanFeatures
 {
+    /**
+     * API v2's feature keys (docs/saas/api-v2/SCREENS.md): the screens and
+     * routes the app opens (ScreenCatalog, `v2.feature:<key>`).
+     *
+     * @var list<string>
+     */
+    public const KEYS = [
+        'mobile_app', 'field_readings', 'reading_distribution', 'field_collections', 'split_payments',
+        'sms_messaging', 'cash_boxes', 'dashboard', 'advanced_reports', 'financial_audit', 'disconnections', 'multi_branch',
+    ];
+
     /** How long an add waits for another one under the same limit to finish. */
     public const LOCK_WAIT_SECONDS = 5;
 
@@ -29,7 +41,8 @@ class PlanFeatures
 
     private ?Plan $plan = null;
 
-    public function plan(): ?Plan
+    /** The company's plan; none outside a company, in the adopted install or without a plan. */
+    public function currentPlan(): ?Plan
     {
         if (! $this->resolved) {
             $this->resolved = true;
@@ -41,9 +54,45 @@ class PlanFeatures
         return $this->plan;
     }
 
+    /**
+     * Whether API v2 feature `$key` (KEYS, from docs/saas/api-v2/SCREENS.md)
+     * is open: the app's sign-in, messages and the reports follow the plan's
+     * features, several branches its branch limit, and the daily field work
+     * every plan has.
+     */
+    public function enabled(string $key): bool
+    {
+        return match ($key) {
+            'mobile_app' => $this->allows(PlanFeature::MobileApp),
+            'sms_messaging' => $this->allows(PlanFeature::Messages),
+            'advanced_reports', 'financial_audit' => $this->allows(PlanFeature::AdvancedReports),
+            'multi_branch' => ($this->currentPlan()?->limit(PlanLimit::Branches) ?? 2) > 1,
+            default => in_array($key, self::KEYS, true),
+        };
+    }
+
+    /**
+     * The plan as API v2's `GET /me` sends it.
+     *
+     * @return array{name: ?string, features: list<string>, limits: array<string, ?int>, status: string, ends_at: ?string}
+     */
+    public function plan(): array
+    {
+        $plan = $this->currentPlan();
+        $tenant = tenancy()->initialized ? tenant() : null;
+
+        return [
+            'name' => $plan?->name,
+            'features' => array_values(array_filter(self::KEYS, $this->enabled(...))),
+            'limits' => $plan === null ? [] : ['subscriptions' => $plan->limit(PlanLimit::Subscriptions), 'branches' => $plan->limit(PlanLimit::Branches), 'users' => $plan->limit(PlanLimit::Users)],
+            'status' => $tenant?->status->value ?? 'active',
+            'ends_at' => $tenant?->endsOn()?->toDateString(),
+        ];
+    }
+
     public function allows(PlanFeature $feature): bool
     {
-        return $this->plan()?->allows($feature) ?? true;
+        return $this->currentPlan()?->allows($feature) ?? true;
     }
 
     public function allowsPermission(PermissionKey $key): bool
@@ -68,7 +117,7 @@ class PlanFeatures
      */
     public function withRoomFor(PlanLimit $limit, Closure $add): mixed
     {
-        if ($this->plan()?->limit($limit) === null) {
+        if ($this->currentPlan()?->limit($limit) === null) {
             return $add();
         }
 
@@ -90,7 +139,7 @@ class PlanFeatures
      */
     public function ensureCanAdd(PlanLimit $limit): void
     {
-        $most = $this->plan()?->limit($limit);
+        $most = $this->currentPlan()?->limit($limit);
 
         if ($most !== null && $limit->used() >= $most) {
             throw ValidationException::withMessages([

@@ -12,9 +12,15 @@ use App\Models\Closing;
 use App\Models\MessageBatch;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
+use App\Models\User;
+use App\Support\ArabicSearch;
 use App\Support\Messaging\SmsGateway;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request; /**
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+
+/**
  * The collections data the field app receives: subscriptions, their statements and today's payments.
  */
 class MobileCollectionData
@@ -43,7 +49,73 @@ class MobileCollectionData
         return $entry;
     }
 
+    /**
+     * The subscriptions the collector may find: any of the user's branch that
+     * is not archived (a suspended or disconnected one may still be settling
+     * their debt), the account typed in full first, then the largest debts.
+     *
+     * @return Builder<Subscription>
+     */
+    public static function subscriptionSearch(User $user, string $search): Builder
+    {
+        return Subscription::query()
+            ->whereNull('subscriptions.archived_at')
+            ->visibleTo($user)
+            ->with('meterBox:id,box_number')
+            ->withSum('transactions as balance', 'amount')
+            ->matchingSearch($search)
+            ->when($search !== '', fn ($query) => $query->orderByRaw('case when account_number = ? then 0 else 1 end', [ArabicSearch::normalize($search)]))
+            ->orderByDesc('balance')
+            ->orderBy('id');
+    }
+
+    /** @return array<string, mixed> */
+    public static function subscriptionListItem(Subscription $subscription): array
+    {
+        return [
+            'id' => $subscription->id,
+            'full_name' => $subscription->displayName(),
+            'account_number' => $subscription->account_number,
+            'meter_box_number' => $subscription->meterBox?->box_number,
+            'balance' => $subscription->balance ?? '0.00',
+            'status' => $subscription->status->value,
+            'status_label' => __($subscription->status->label()),
+        ];
+    }
+
+    /**
+     * A page of a subscription's statement, newest first, each line with the
+     * balance it left.
+     *
+     * @param  Collection<int, SubscriptionTransaction>  $transactions
+     * @return list<array<string, mixed>>
+     */
+    public static function statementLines(Subscription $subscription, Collection $transactions): array
+    {
+        $first = $transactions->first();
+        $balanceAfterInCents = $first ? Closing::cents($subscription->transactions()
+            ->where(fn ($query) => $query->where('created_at', '<', $first->created_at)
+                ->orWhere(fn ($sameTime) => $sameTime->where('created_at', $first->created_at)->where('id', '<=', $first->id)))
+            ->sum('amount')) : 0;
+
+        return $transactions->map(function (SubscriptionTransaction $transaction) use (&$balanceAfterInCents): array {
+            return self::statementLine($transaction, $balanceAfterInCents);
+        })->values()->all();
+    }
+
     public static function show(Request $request, string $subscription): JsonResponse
+    {
+        return response()->json(self::data($request, $subscription));
+    }
+
+    /**
+     * One subscription's account as the collector sees it before taking a
+     * payment: who they are, what they owe, their last payment and the
+     * latest lines of their statement, newest first.
+     *
+     * @return array<string, mixed>
+     */
+    public static function data(Request $request, string $subscription): array
     {
         abort_unless($request->user()->can('recordAnyPayment', Subscription::class)
             || $request->user()->can('viewAny', Subscription::class)
@@ -76,7 +148,7 @@ class MobileCollectionData
             return MobileCollectionData::statementLine($transaction, $balanceAfterInCents);
         });
 
-        return response()->json([
+        return [
             'subscription' => [
                 'id' => $subscription->id,
                 'full_name' => $subscription->displayName(),
@@ -134,6 +206,6 @@ class MobileCollectionData
                 'can_view_history' => $request->user()->can('viewAny', MessageBatch::class),
                 'sms_available' => app(SmsGateway::class)->deliversMessages(),
             ],
-        ]);
+        ];
     }
 }

@@ -30,16 +30,20 @@ class RouteAuthenticationTest extends TestCase
         'POST api/mobile/login',
         'GET api/mobile/v1/brand',
         'POST api/mobile/v1/login',
+        'GET api/v2/app/version',
+        'GET api/v2/brand',
+        'POST api/v2/auth/login',
     ];
 
     /**
      * The platform's own addresses (its central domain) a visitor may reach:
      * the landing page, its request form, the app's download, the step that
-     * sends a visitor to their company's sign-in, and the panel's sign-in. Every other one sends the visitor to the panel's sign-in.
+     * sends a visitor to their company's sign-in, the panel's sign-in, and
+     * the field app's company-code lookup (API v2). Every other one sends the visitor to the panel's sign-in.
      *
      * @var list<string>
      */
-    private const PUBLIC_PLATFORM_ROUTES = ['GET /', 'POST requests', 'GET app/download', 'GET login', 'POST login', 'GET panel/login', 'POST panel/login'];
+    private const PUBLIC_PLATFORM_ROUTES = ['GET /', 'POST requests', 'GET app/download', 'GET login', 'POST login', 'GET panel/login', 'POST panel/login', 'GET api/v2/tenants/resolve'];
 
     /**
      * Laravel's own route for private files: it answers only a signed link, so a visitor gets 403.
@@ -129,7 +133,7 @@ class RouteAuthenticationTest extends TestCase
 
     private function isMobile(Route $route): bool
     {
-        return str_starts_with($route->uri(), 'api/mobile/');
+        return str_starts_with($route->uri(), 'api/mobile/') || str_starts_with($route->uri(), 'api/v2/');
     }
 
     private function describe(Route $route): string

@@ -112,8 +112,16 @@ class CashBoxReceiving
 
     public function confirmBox(CashBox $box, User $actor): void
     {
-        $this->require($box->type->isCounted() && $actor->id === $box->user_id && $box->status === 'received' && $box->close_reason !== CashBox::CLOSE_REASON_PERIOD_END && ! $box->confirmed_at, __('Only the box owner can confirm, after it is received.'));
+        $this->require(self::mayConfirm($box, $actor), __('Only the box owner can confirm, after it is received.'));
         $box->update(['confirmed_at' => now()]);
+    }
+
+    /**
+     * Whether the collector may confirm their counted box: once the branch received it, and not one closed by the period's end.
+     */
+    public static function mayConfirm(CashBox $box, User $actor): bool
+    {
+        return $box->type->isCounted() && $actor->id === $box->user_id && $box->status === 'received' && $box->close_reason !== CashBox::CLOSE_REASON_PERIOD_END && ! $box->confirmed_at;
     }
 
     public function reviewEntry(CashBoxPayment $payment, User $actor, string $status): void

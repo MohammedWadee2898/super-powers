@@ -4,14 +4,13 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use App\Support\Branches\BranchDomainContext;
+use App\Support\SignInThrottle;
 use App\Support\UserDeviceAccess;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
@@ -82,30 +81,27 @@ class LoginRequest extends FormRequest
         });
 
         if (! $signedIn) {
-            RateLimiter::hit($this->throttleKey());
-
             throw ValidationException::withMessages([
                 'username' => trans($isStopped ? 'auth.inactive' : 'auth.failed'),
             ]);
         }
 
-        RateLimiter::clear($this->throttleKey());
+        SignInThrottle::succeeded((string) $this->string('username'), (string) $this->ip());
     }
 
     /**
-     * Ensure the login request is not rate limited.
+     * Ensure the login request is not rate limited, counting it (SignInThrottle).
      *
      * @throws ValidationException
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        $seconds = SignInThrottle::attempt((string) $this->string('username'), (string) $this->ip());
+        if ($seconds === null) {
             return;
         }
 
         event(new Lockout($this));
-
-        $seconds = RateLimiter::availableIn($this->throttleKey());
 
         throw ValidationException::withMessages([
             'username' => trans('auth.throttle', [
@@ -113,13 +109,5 @@ class LoginRequest extends FormRequest
                 'minutes' => ceil($seconds / 60),
             ]),
         ]);
-    }
-
-    /**
-     * Get the rate limiting throttle key for the request.
-     */
-    public function throttleKey(): string
-    {
-        return Str::transliterate(Str::lower($this->string('username')).'|'.$this->ip());
     }
 }

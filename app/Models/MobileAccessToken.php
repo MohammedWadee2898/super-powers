@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['user_id', 'token_hash', 'expires_at', 'last_used_at'])]
+#[Fillable(['user_id', 'token_hash', 'device_id', 'device_name', 'platform', 'app_build', 'view_branch_id', 'expires_at', 'last_used_at'])]
 class MobileAccessToken extends Model
 {
     protected function casts(): array
@@ -15,7 +15,21 @@ class MobileAccessToken extends Model
         return [
             'expires_at' => 'datetime',
             'last_used_at' => 'datetime',
+            'app_build' => 'integer',
         ];
+    }
+
+    /**
+     * The branch a Super Admin chose to work in on this device (API v2); none means all branches.
+     */
+    public function viewBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'view_branch_id');
+    }
+
+    public static function findByPlainText(?string $plainTextToken): ?self
+    {
+        return $plainTextToken ? self::query()->with('user')->where('token_hash', hash('sha256', $plainTextToken))->first() : null;
     }
 
     public function user(): BelongsTo

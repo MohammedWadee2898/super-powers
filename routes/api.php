@@ -1,5 +1,15 @@
 <?php
 
+use App\Http\Controllers\Api\V2\AppVersionController;
+use App\Http\Controllers\Api\V2\BrandController;
+use App\Http\Controllers\Api\V2\CashBoxController;
+use App\Http\Controllers\Api\V2\CollectionController;
+use App\Http\Controllers\Api\V2\MeController;
+use App\Http\Controllers\Api\V2\MessageController;
+use App\Http\Controllers\Api\V2\ReadingController;
+use App\Http\Controllers\Api\V2\ReadingDistributionController;
+use App\Http\Controllers\Api\V2\SessionController;
+use App\Http\Controllers\Api\V2\SubscriptionController;
 use App\Http\Controllers\Mobile\MobileAdjustmentController;
 use App\Http\Controllers\Mobile\MobileBrandController;
 use App\Http\Controllers\Mobile\MobileCashBoxController;
@@ -56,3 +66,63 @@ $mobileRoutes = function (): void {
 
 Route::prefix('mobile/v1')->name('mobile.v1.')->middleware('mobile.supported')->group($mobileRoutes);
 Route::prefix('mobile')->name('mobile.')->middleware('mobile.supported')->group($mobileRoutes);
+
+/**
+ * API v2 (docs/saas/api-v2/openapi.yaml): the React Native app's API, on
+ * each company's own address. One error shape (App\Support\Api\ApiErrors),
+ * one list shape (App\Support\Api\Paginated), and every write made once per
+ * `operation_id` (`v2.idempotent`). The phase 5a (field) routes.
+ */
+Route::prefix('v2')->name('v2.')->group(function (): void {
+    Route::get('/app/version', AppVersionController::class)->middleware('throttle:v2-public')->name('app.version');
+
+    Route::middleware('v2.supported')->group(function (): void {
+        Route::get('/brand', BrandController::class)->middleware('throttle:v2-public')->name('brand');
+        Route::post('/auth/login', [SessionController::class, 'store'])->name('auth.login');
+
+        Route::middleware(['v2.auth', 'v2.feature:mobile_app'])->group(function (): void {
+            Route::post('/auth/logout', [SessionController::class, 'destroy'])->name('auth.logout');
+            Route::get('/me', [MeController::class, 'show'])->middleware('throttle:v2-read')->name('me');
+            Route::put('/me/work-branch', [MeController::class, 'updateWorkBranch'])->middleware(['throttle:v2-write', 'v2.feature:multi_branch'])->name('me.work-branch');
+            Route::post('/diagnostics', [MobileDiagnosticsController::class, 'store'])->middleware('throttle:v2-diagnostics')->name('diagnostics');
+
+            Route::middleware('v2.feature:field_readings')->group(function (): void {
+                Route::get('/reading-assignments', [MobileReadingAssignmentController::class, 'index'])->middleware('throttle:v2-read')->name('reading-assignments.index');
+                Route::post('/reading-assignments/sync', [MobileReadingAssignmentController::class, 'sync'])->middleware('throttle:v2-sync')->name('reading-assignments.sync');
+                Route::get('/readings', [ReadingController::class, 'index'])->middleware('throttle:v2-read')->name('readings.index');
+                Route::post('/readings', [ReadingController::class, 'store'])->middleware(['throttle:v2-write', 'v2.idempotent'])->name('readings.store');
+            });
+
+            Route::middleware('v2.feature:reading_distribution')->group(function (): void {
+                Route::get('/reading-distribution', [MobileReadingDistributionController::class, 'index'])->middleware('throttle:v2-read')->name('reading-distribution');
+                Route::post('/reading-cycles/{readingCycle}/assignments', [ReadingDistributionController::class, 'assign'])->whereNumber('readingCycle')->middleware(['throttle:v2-write', 'v2.idempotent'])->name('reading-cycles.assignments');
+                Route::post('/reading-cycles/{readingCycle}/assignments/approve', [ReadingDistributionController::class, 'approve'])->whereNumber('readingCycle')->middleware(['throttle:v2-write', 'v2.idempotent'])->name('reading-cycles.assignments.approve');
+            });
+
+            Route::middleware('v2.feature:field_collections')->group(function (): void {
+                Route::middleware('throttle:v2-read')->group(function (): void {
+                    Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
+                    Route::get('/subscriptions/{subscription}', [SubscriptionController::class, 'show'])->whereNumber('subscription')->name('subscriptions.show');
+                    Route::get('/subscriptions/{subscription}/transactions', [SubscriptionController::class, 'transactions'])->whereNumber('subscription')->name('subscriptions.transactions');
+                    Route::get('/payments/reference-status', [MobileCollectionController::class, 'referenceStatus'])->name('payments.reference-status');
+                    Route::get('/collections/today', [MobileCollectionController::class, 'index'])->name('collections.today');
+                });
+                Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
+                    Route::post('/subscriptions/{subscription}/payments', [CollectionController::class, 'payment'])->whereNumber('subscription')->name('subscriptions.payments');
+                    foreach (['charges' => 'charge', 'discounts' => 'discount', 'clearings' => 'clearing'] as $path => $adjustment) {
+                        Route::post("/subscriptions/{subscription}/{$path}", [CollectionController::class, 'adjustment'])->whereNumber('subscription')->defaults('adjustment', $adjustment)->name("subscriptions.{$path}");
+                    }
+                    Route::post('/split-payments', [CollectionController::class, 'splitPayment'])->middleware('v2.feature:split_payments')->name('split-payments');
+                });
+            });
+
+            Route::middleware('v2.feature:sms_messaging')->group(function (): void {
+                Route::get('/messages/subscribers', [MessageController::class, 'subscribers'])->middleware('throttle:v2-read')->name('messages.subscribers');
+                Route::get('/subscriptions/{subscription}/messages', [MessageController::class, 'index'])->whereNumber('subscription')->middleware('throttle:v2-read')->name('subscriptions.messages.index');
+                Route::post('/subscriptions/{subscription}/messages', [MessageController::class, 'store'])->whereNumber('subscription')->middleware(['throttle:v2-sms', 'v2.idempotent'])->name('subscriptions.messages.store');
+            });
+
+            Route::get('/cash-boxes/mine', [CashBoxController::class, 'mine'])->middleware(['throttle:v2-read', 'v2.feature:cash_boxes'])->name('cash-boxes.mine');
+        });
+    });
+});

@@ -25,7 +25,7 @@ class SecurityHeaders
         $nonce = $mode === 'off' ? null : Vite::useCspNonce();
 
         $response = $next($request);
-        if ($request->is('api/mobile/*')) {
+        if ($request->is('api/mobile/*', 'api/v2/*')) {
             $response->headers->set('Cache-Control', 'no-store, private');
         }
 
