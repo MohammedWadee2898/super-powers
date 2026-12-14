@@ -88,6 +88,14 @@ describe('branch cash boxes (M07, M09)', () => {
     expect(screen.queryByRole('button', { name: 'اعتماد تدقيق الصندوق' })).toBeNull();
   });
 
+  it('shows the place the server answered (closed-only users)', async () => {
+    mockServer({ 'GET branches/1/cash-boxes': () => ({ body: branch([], {}, { place: 'closed' }) }) });
+
+    await renderScreen(<BranchCashBoxesScreen />);
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'المغلقة' }).props.accessibilityState.selected).toBe(true));
+  });
+
   it('asks for a work branch first', async () => {
     signedIn(me({ work_branch: { current: null } }));
     mockServer({});

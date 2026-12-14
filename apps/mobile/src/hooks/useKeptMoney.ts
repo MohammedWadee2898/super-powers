@@ -23,8 +23,8 @@ export function useKeptMoney<Request extends object, Result>(kind: MoneyKind, su
   const [pending, setPending] = useState<PendingMoney<Request & { operation_id: string }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  /** The fields the last refusal named (a confirmation the server asks for, such as confirm_over_balance). */
-  const [refusedFields, setRefusedFields] = useState<string[]>([]);
+  /** The fields the last refusal named, with the server's messages (and confirmations it asks for, such as confirm_over_balance). */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const oneAtATime = useOneAtATime();
 
   // One sent before without an answer comes back as it was sent.
@@ -55,7 +55,7 @@ export function useKeptMoney<Request extends object, Result>(kind: MoneyKind, su
     setPending({ operation_id: operationId, user_id: userId, kind, subscription_id: subscriptionId, path, request: { ...request, operation_id: operationId }, summary, context, saved_at: new Date().toISOString() });
     setError(null);
     setResult(null);
-    setRefusedFields([]);
+    setFieldErrors({});
     setPhase('confirming');
   }
 
@@ -92,7 +92,7 @@ export function useKeptMoney<Request extends object, Result>(kind: MoneyKind, su
       } else if (outcome.status === 'refused') {
         setPending(null);
         setError(outcome.error.message);
-        setRefusedFields(Object.keys(outcome.error.fieldErrors));
+        setFieldErrors(outcome.error.fieldErrors);
         setPhase('idle');
       } else {
         setError(outcome.error ? `${outcome.error.message}\n${UNCERTAIN_WRITE_MESSAGE}` : UNCERTAIN_WRITE_MESSAGE);
@@ -101,5 +101,5 @@ export function useKeptMoney<Request extends object, Result>(kind: MoneyKind, su
     });
   }
 
-  return { phase, pending, error, result, refusedFields, ask, confirm, cancel, dismiss: () => void dismiss(), busy: phase === 'sending' };
+  return { phase, pending, error, result, fieldErrors, refusedFields: Object.keys(fieldErrors), ask, confirm, cancel, dismiss: () => void dismiss(), busy: phase === 'sending' };
 }

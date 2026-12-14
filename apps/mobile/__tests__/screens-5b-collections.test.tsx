@@ -58,8 +58,8 @@ describe('adjustment, phone and link rules', () => {
   it('builds each request with its own rules', () => {
     expect(adjustmentRequest(form({}), chargeTypes)).toEqual({ problem: 'اكتب السبب.' });
     expect(adjustmentRequest(form({ notes: 'تأخير' }), chargeTypes)).toEqual({ path: 'charges', request: { type: 'penalty', amount: '20', notes: 'تأخير' } });
-    // The minimum charge always takes the company's amount.
-    expect(adjustmentRequest(form({ chargeType: 'minimum_charge', amount: '1' }), chargeTypes)).toEqual({ path: 'charges', request: { type: 'minimum_charge', amount: '15.00', notes: null } });
+    // The minimum charge is the subscriber's own minimum payment, as the server requires.
+    expect(adjustmentRequest(form({ chargeType: 'minimum_charge', amount: '1' }), chargeTypes, '25.00')).toEqual({ path: 'charges', request: { type: 'minimum_charge', amount: '25.00', notes: null } });
     expect(adjustmentRequest(form({ kind: 'discount', amount: '5.5' }), chargeTypes)).toEqual({ path: 'discounts', request: { method: 'shekel', value: '5.5', notes: null } });
     expect(adjustmentRequest(form({ kind: 'clearing', amount: '10' }), chargeTypes)).toEqual({ problem: 'اكتب السبب.' });
     expect(adjustmentRequest(form({ kind: 'clearing', amount: '10', notes: 'صيانة', confirmOverBalance: true }), chargeTypes)).toEqual({
@@ -182,6 +182,30 @@ describe('adjustment (F14)', () => {
     expect(posts[1].operation_id).not.toBe(posts[0].operation_id);
     const [kept] = await listPendingMoney(db, 5);
     expect(kept).toMatchObject({ kind: 'adjustment', path: 'subscriptions/1/clearings', operation_id: posts[1].operation_id });
+  });
+});
+
+describe('adjustment form details', () => {
+  it("locks a minimum charge to the subscriber's minimum payment, and shows a refusal under its field", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockServer({
+      'GET subscriptions/1': () => ({ body: { ...detail(), subscription: { ...detail().subscription, minimum_payment: '25.00' } } }),
+      'POST subscriptions/1/charges': (body) => {
+        posts.push(body as Record<string, unknown>);
+        return { status: 422, body: { message: 'السبب مطلوب.', code: 'validation_failed', errors: { notes: ['اكتب سبب الحد الأدنى.'] } } };
+      },
+    });
+
+    await renderScreen(<AdjustmentScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'حد أدنى' }));
+    expect(screen.getByLabelText('المبلغ (₪)').props.value).toBe('25.00');
+    expect(screen.getByText('مبلغ الحد الأدنى ثابت من إعدادات الشركة.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'متابعة' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'تأكيد التسجيل' }));
+
+    // The reason shows under the notes field (and in the refusal notice).
+    expect(await screen.findAllByText('اكتب سبب الحد الأدنى.')).toHaveLength(2);
+    expect(posts[0]).toMatchObject({ type: 'minimum_charge', amount: '25.00' });
   });
 });
 

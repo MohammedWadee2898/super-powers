@@ -30,16 +30,17 @@ export function allowedAdjustKinds(permissions: SubscriptionDetail['permissions'
 /**
  * The request for the chosen kind, or why it cannot be sent yet
  * (StoreSubscriptionChargeRequest, …DiscountRequest, …ClearingRequest). A
- * minimum charge takes the company's usual amount, which cannot be changed.
+ * minimum charge is the subscriber's own minimum payment (what the server
+ * requires), which cannot be changed here.
  */
-export function adjustmentRequest(form: AdjustForm, chargeTypes: ChargeType[]): { path: 'charges' | 'discounts' | 'clearings'; request: Record<string, unknown> } | { problem: string } {
+export function adjustmentRequest(form: AdjustForm, chargeTypes: ChargeType[], minimumPayment: string | null = null): { path: 'charges' | 'discounts' | 'clearings'; request: Record<string, unknown> } | { problem: string } {
   const notes = form.notes.trim();
   if (form.kind === 'charge') {
     const type = chargeTypes.find((item) => item.value === form.chargeType);
     if (!type) {
       return { problem: ar.adjust.chargeType };
     }
-    const amount = type.value === 'minimum_charge' && type.usual_amount ? type.usual_amount : form.amount.trim();
+    const amount = type.value === 'minimum_charge' && minimumPayment ? minimumPayment : form.amount.trim();
     if ((amountCents(amount) ?? 0) <= 0) {
       return { problem: ar.adjust.invalidAmount };
     }

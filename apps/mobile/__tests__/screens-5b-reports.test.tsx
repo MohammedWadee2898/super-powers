@@ -10,7 +10,8 @@ import BranchPerformanceScreen from '../app/(app)/manage/branches/index';
 import FinancialReportScreen from '../app/(app)/manage/report';
 import NotificationsScreen from '../app/(app)/notifications';
 import type { DisconnectionItem } from '@/api/adminTypes';
-import { queryClient } from '@/api/queryClient';
+import { queryClient, scopedQueryHash } from '@/api/queryClient';
+import { switchWorkBranch } from '@/auth/session';
 import { writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import type { Db } from '@/db/types';
@@ -20,7 +21,7 @@ import { notificationText } from '@/i18n/notificationText';
 import { validPeriod } from '@/lib/period';
 import { useSessionStore } from '@/store/session';
 import { memoryDb } from './support/memoryDb';
-import { me, mockServer, renderScreen, signedIn } from './support/screens';
+import { me, mockServer, renderScreen, signedIn, testQueryClient } from './support/screens';
 
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 
@@ -261,11 +262,14 @@ describe('notifications and home', () => {
       },
     });
 
-    await renderScreen(<NotificationsScreen />);
+    const badge = testQueryClient();
+    badge.setQueryData(['notifications', 1], { unread_count: 1 });
+    await renderScreen(<NotificationsScreen />, badge);
     expect(await screen.findByText('تم اعتماد القراءات بنجاح.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'تعليم الكل كمقروء' }));
 
     await waitFor(() => expect(posts).toEqual([{ operation_id: expect.any(String) }]));
+    expect(badge.getQueryState(['notifications', 1])?.isInvalidated).toBe(true);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'تعليم الكل كمقروء' })).toBeNull());
   });
 
@@ -285,6 +289,18 @@ describe('notifications and home', () => {
 });
 
 describe('work branch', () => {
+  it('keys the cache by work branch and drops the saved dashboards on a switch', async () => {
+    signedIn(me({ work_branch: { current: { id: 1, name: 'فرع غزة' } } }));
+    const before = scopedQueryHash(['branch-boxes']);
+    signedIn(me({ work_branch: { current: { id: 2, name: 'فرع خانيونس' } } }));
+    expect(scopedQueryHash(['branch-boxes'])).not.toBe(before);
+
+    await writeCache(db, 'dashboard:30', { sections: {} });
+    mockServer({ 'PUT me/work-branch': () => ({ body: me() }) });
+    await switchWorkBranch(1);
+    expect(await db.getFirstAsync("SELECT key FROM cache WHERE key = 'dashboard:30'")).toBeNull();
+  });
+
   it('switches the branch and empties the memory cache', async () => {
     signedIn(me({ work_branch: { current: null, can_switch: true, options: [{ id: 1, name: 'فرع غزة' }, { id: 2, name: 'فرع خانيونس' }] } }));
     const puts: unknown[] = [];

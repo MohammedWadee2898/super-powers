@@ -47,7 +47,8 @@ export default function AdjustmentScreen() {
   const chargeTypes = detail.charge_types ?? meChargeTypes ?? [];
   const current: AdjustForm = form ?? { kind: kinds[0] ?? 'charge', chargeType: chargeTypes[0]?.value ?? null, amount: '', notes: '', voucher: '', confirmOverBalance: false };
   const chosenType = chargeTypes.find((item) => item.value === current.chargeType);
-  const minimumLocked = current.kind === 'charge' && chosenType?.value === 'minimum_charge' && Boolean(chosenType.usual_amount);
+  const minimumPayment = detail.subscription.minimum_payment ?? null;
+  const minimumLocked = current.kind === 'charge' && chosenType?.value === 'minimum_charge' && Boolean(minimumPayment);
   const locked = money.phase !== 'idle';
   const edit = (change: Partial<AdjustForm>) => {
     setForm({ ...current, ...change });
@@ -56,7 +57,7 @@ export default function AdjustmentScreen() {
   };
 
   function proceed() {
-    const built = adjustmentRequest(current, chargeTypes);
+    const built = adjustmentRequest(current, chargeTypes, minimumPayment);
     if ('problem' in built) {
       setProblem(built.problem);
       return;
@@ -68,6 +69,9 @@ export default function AdjustmentScreen() {
       summary: ar.adjust.summary(ar.adjust.kinds[current.kind], amount, detail?.subscription.full_name ?? ''),
     });
   }
+
+  /** The server's reason for a refused field, under that field. */
+  const fieldError = (...fields: string[]) => fields.map((field) => money.fieldErrors[field]?.[0]).find(Boolean) ?? null;
 
   const pendingAmount = money.pending ? String((money.pending.request as Record<string, unknown>).amount ?? (money.pending.request as Record<string, unknown>).value ?? '') : '';
 
@@ -94,15 +98,16 @@ export default function AdjustmentScreen() {
       ) : null}
       <TextInputField
         label={ar.adjust.amount}
-        value={minimumLocked ? (chosenType?.usual_amount ?? '') : current.amount}
+        value={minimumLocked ? (minimumPayment ?? '') : current.amount}
         onChangeText={(amount) => edit({ amount: latinDigits(amount) })}
         keyboardType="decimal-pad"
         ltr
         isDisabled={locked || minimumLocked}
+        error={fieldError('amount', 'value')}
         description={minimumLocked ? ar.adjust.minimumLocked : chosenType?.usual_amount && current.kind === 'charge' ? ar.adjust.usual(ltr(chosenType.usual_amount)) : null}
       />
-      <TextInputField label={ar.adjust.notes} value={current.notes} onChangeText={(notes) => edit({ notes })} multiline isDisabled={locked} />
-      {current.kind === 'clearing' ? <TextInputField label={ar.adjust.voucher} value={current.voucher} onChangeText={(voucher) => edit({ voucher })} ltr isDisabled={locked} /> : null}
+      <TextInputField label={ar.adjust.notes} value={current.notes} onChangeText={(notes) => edit({ notes })} multiline isDisabled={locked} error={fieldError('notes')} />
+      {current.kind === 'clearing' ? <TextInputField label={ar.adjust.voucher} value={current.voucher} onChangeText={(voucher) => edit({ voucher })} ltr isDisabled={locked} error={fieldError('manual_voucher_number')} /> : null}
       {current.kind === 'clearing' && money.refusedFields.includes('confirm_over_balance') ? (
         <CheckBox label={ar.adjust.confirmOverBalance} checked={current.confirmOverBalance} onChange={(confirmOverBalance) => edit({ confirmOverBalance })} isDisabled={locked} />
       ) : null}

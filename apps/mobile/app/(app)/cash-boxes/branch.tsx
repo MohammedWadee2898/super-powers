@@ -72,7 +72,7 @@ export default function BranchCashBoxesScreen() {
     <Screen title={data ? `${ar.branchBoxes.title}: ${data.branch.name}` : ar.branchBoxes.title} onBack={() => router.back()} scroll>
       <WritePanel write={write} title={text.title} description={text.description || null} confirmLabel={ar.branchBoxes.confirm} />
       {saved ? <Notice tone="good" title={ar.branchBoxes.saved} /> : null}
-      <ChoiceGroup label={ar.branchBoxes.place} options={(['open', 'closed'] as const).map((value) => ({ value, label: ar.branchBoxes.places[value] }))} value={place} onChange={setPlace} />
+      <ChoiceGroup label={ar.branchBoxes.place} options={(['open', 'closed'] as const).map((value) => ({ value, label: ar.branchBoxes.places[value] }))} value={data?.place ?? place} onChange={setPlace} />
       {query.isError ? <Notice tone="bad" title={errorText(query.error)} actionLabel={ar.common.retry} onAction={() => void query.refetch()} /> : null}
       {query.isLoading ? <LoadingState /> : null}
       {data && !data.started ? <Notice tone="info" title={ar.branchBoxes.notStarted} actionLabel={data.access.manage && idle ? ar.branchBoxes.start : undefined} onAction={() => ask({ kind: 'start' })} /> : null}

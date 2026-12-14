@@ -6,7 +6,7 @@ import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
 import type { Me } from '@/api/types';
 import { queryClient } from '@/api/queryClient';
-import { clearCaches, readCache, writeCache } from '@/db/cache';
+import { clearCaches, clearSavedDashboards, readCache, writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import { forgetTenant } from '@/db/tenant';
 import type { Db } from '@/db/types';
@@ -124,7 +124,9 @@ export async function forgetCompany(): Promise<boolean> {
  */
 export async function switchWorkBranch(branchId: number | null): Promise<Me> {
   const me = await admin.setWorkBranch(appApi(), branchId);
-  await writeCache(await openDatabase(), 'me', me);
+  const db = await openDatabase();
+  await writeCache(db, 'me', me);
+  await clearSavedDashboards(db);
   queryClient.clear();
   useSessionStore.getState().setMe(me);
   return me;

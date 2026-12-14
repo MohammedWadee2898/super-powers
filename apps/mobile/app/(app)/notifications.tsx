@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
@@ -17,6 +18,7 @@ import { DataList, EmptyState, ListRow, LoadingState, ltr, Notice, Screen, Secon
 export default function NotificationsScreen() {
   const list = usePaged(['notifications-list'], (page) => admin.notifications(appApi(), page));
   const oneAtATime = useOneAtATime();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const unread = list.first?.unread_count ?? 0;
 
@@ -26,6 +28,8 @@ export default function NotificationsScreen() {
       const operationId = newOperationId();
       const outcome = await sendIdempotent(() => admin.readNotifications(appApi(), { operation_id: operationId }));
       if (outcome.status === 'done') {
+        // The home badge reads the same notifications.
+        await queryClient.invalidateQueries({ queryKey: ['notifications'] });
         await list.query.refetch();
       } else {
         setError(outcome.error?.message ?? ar.common.offline);

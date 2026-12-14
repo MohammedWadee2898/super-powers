@@ -318,6 +318,7 @@ export interface SubscriptionDetail {
     status_label?: string;
     accounting_type_label?: string;
     tariff_name?: string | null;
+    minimum_payment?: string | null;
   };
   last_reading?: { week_start: string; current_reading: string; consumption: string; status_label?: string } | null;
   last_payment?: Collection | null;

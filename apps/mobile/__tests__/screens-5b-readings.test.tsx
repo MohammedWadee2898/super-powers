@@ -105,6 +105,16 @@ describe('the approval screen (M05)', () => {
     expect(posts).toEqual([{ operation_id: expect.any(String), all: true, week: '2026-12-10', search: 'سوق' }]);
   });
 
+  it('offers approving all only on the pending tab, where it shows what it approves', async () => {
+    mockServer({ 'GET meter-readings': () => ({ body: sheet([row(1), row(2, { unusual_consumption: true })], true) }) });
+
+    await renderScreen(<ReadingApprovalScreen />);
+    expect(await screen.findByRole('button', { name: 'اعتماد كل المعلّق في القائمة' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('radio', { name: /غير معتادة/ }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'اعتماد كل المعلّق في القائمة' })).toBeNull());
+  });
+
   it('shows the sheet without approval keys when the user may not approve', async () => {
     mockServer({ 'GET meter-readings': () => ({ body: sheet([row(1, { can_approve: false })], false) }) });
 

@@ -71,7 +71,7 @@ export default function ReadingApprovalScreen() {
             <PrimaryKey onPress={() => write.ask({ all: false, reading_ids: selection.readingIds, confirm_unusual: selection.unusual > 0 ? true : undefined })} isDisabled={selection.blocked}>
               {ar.approval.approveSelected(selection.readingIds.length)}
             </PrimaryKey>
-            {first && first.summary.pending > 0 ? (
+            {status === 'pending' && first && first.summary.pending > 0 ? (
               <SecondaryKey onPress={() => write.ask({ all: true, week: first.week_start, search: term || null })}>{ar.approval.approveAll}</SecondaryKey>
             ) : null}
           </>

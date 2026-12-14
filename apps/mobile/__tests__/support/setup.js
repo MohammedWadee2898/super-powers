@@ -28,7 +28,7 @@ jest.mock('expo-router', () => ({
 }));
 // Jest has no CSS step, so the theme's colour variables are missing and the UI
 // library warns on every render. Those warnings are dropped; any other stays.
-const themeNoise = [/Uniwind - We couldn't find your variable/, /\[colorKit\.RGB\]/, /is not a valid color or brush/];
+const themeNoise = [/Uniwind - We couldn't find your variable/, /\[colorKit\.RGB\]/, /is not a valid color or brush/, /is not a valid offset/];
 for (const level of ['warn', 'error']) {
   const original = console[level];
   console[level] = (...args) => {
