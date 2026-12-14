@@ -26,6 +26,7 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-hero: var(--hero);
   --color-hero-foreground: var(--hero-foreground);
+  --color-hero-progress: var(--hero-progress);
   --color-pay: var(--success);
   --color-pay-soft: var(--pay-soft);
   --color-owe: var(--danger);
@@ -64,6 +65,7 @@
       --focus: #f5a524;
       --hero: #0e1a2b;
       --hero-foreground: #ffffff;
+      --hero-progress: #f5a524;
 
       --success: #147a47;
       --success-foreground: #ffffff;
@@ -113,6 +115,7 @@
       --focus: #f5a524;
       --hero: #f5a524;
       --hero-foreground: #0e1a2b;
+      --hero-progress: #0e1a2b;
 
       --success: #4cc38a;
       --success-foreground: #0b1424;

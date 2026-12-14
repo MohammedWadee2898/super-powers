@@ -22,3 +22,6 @@ key.properties
 
 # Uniwind regenerates its type file on every Metro start.
 uniwind-types.d.ts
+
+# The web preview's screenshots (preview/screenshots.mjs) go to a PR, not into git.
+preview/shots/

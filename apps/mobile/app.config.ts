@@ -7,7 +7,8 @@ const config: ExpoConfig = {
   slug: 'super-powers',
   scheme: 'superpowers',
   version: build.version,
-  platforms: ['android', 'ios'],
+  // The web build is only the screenshot preview (APP_PREVIEW_WEB=1); the app ships for phones.
+  platforms: process.env.APP_PREVIEW_WEB === '1' ? ['android', 'ios', 'web'] : ['android', 'ios'],
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   // Same package id as the Flutter app (owner decision D1), so it installs over it as an update.

@@ -96,9 +96,6 @@ class MeterReadingController extends Controller
     }
 
     /**
-     * The field readings a cycle's readers uploaded (ReadingCyclePolicy::view), held ones first by default.
-     */
-    /**
      * The branch's most recent round whose reading day has come: the one its
      * field readings arrive for and are held in. Unlike the distribution's
      * upcoming round it never looks ahead and never prepares a cycle.
@@ -123,6 +120,9 @@ class MeterReadingController extends Controller
         ]]);
     }
 
+    /**
+     * The field readings a cycle's readers uploaded (ReadingCyclePolicy::view), held ones first by default.
+     */
     public function submissions(ListReadingSubmissionsRequest $request, ReadingCycle $readingCycle): JsonResponse
     {
         $validated = $request->validated();

@@ -36,6 +36,8 @@ export function useOnlineWrite<Body extends object, Result>(
   const [phase, setPhase] = useState<WritePhase>('idle');
   const [pending, setPending] = useState<(Body & { operation_id: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A 422's reasons by field (the form shows each under its field). */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [result, setResult] = useState<Result | null>(null);
   const oneAtATime = useOneAtATime();
 
@@ -72,6 +74,7 @@ export function useOnlineWrite<Body extends object, Result>(
     }
     setPending({ ...body, operation_id: newOperationId() });
     setError(null);
+    setFieldErrors({});
     setPhase('confirming');
   }
 
@@ -116,6 +119,7 @@ export function useOnlineWrite<Body extends object, Result>(
       } else if (outcome.status === 'refused') {
         setPending(null);
         setError(outcome.error.message);
+        setFieldErrors(outcome.error.fieldErrors);
         setPhase('idle');
       } else {
         setError(outcome.error ? `${outcome.error.message}\n${UNCERTAIN_WRITE_MESSAGE}` : UNCERTAIN_WRITE_MESSAGE);
@@ -124,5 +128,5 @@ export function useOnlineWrite<Body extends object, Result>(
     });
   }
 
-  return { phase, pending, error, result, ask, confirm, cancel, dismiss, busy: phase === 'sending', clearResult: () => setResult(null) };
+  return { phase, pending, error, fieldErrors, result, ask, confirm, cancel, dismiss, busy: phase === 'sending', clearResult: () => setResult(null) };
 }

@@ -9,11 +9,13 @@ use App\Support\Api\Paginated;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * The user's own notifications: the website's bell (HandleInertiaRequests
  * `activity`, ReadNotificationController). `action` is the same key the
- * website names its messages by.
+ * website names its messages by, and `label` how it reads (lang/ar/actions.php),
+ * or null for a key the server has no wording for.
  */
 class NotificationController extends Controller
 {
@@ -24,7 +26,8 @@ class NotificationController extends Controller
 
         return response()->json(Paginated::body($page, $page->getCollection()->map(fn (DatabaseNotification $notification): array => [
             'id' => $notification->id,
-            'action' => $notification->data['action'] ?? null,
+            'action' => $action = $notification->data['action'] ?? null,
+            'label' => is_string($action) && Lang::has("actions.{$action}") ? __("actions.{$action}") : null,
             'subject' => $notification->data['subject'] ?? null,
             'read_at' => $notification->read_at?->toIso8601String(),
             'created_at' => $notification->created_at->toIso8601String(),

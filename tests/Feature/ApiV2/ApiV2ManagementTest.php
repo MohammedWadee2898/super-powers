@@ -182,19 +182,39 @@ class ApiV2ManagementTest extends TestCase
         $other = $this->userWith([PermissionKey::RecordCollections]);
         $user->notify(new ActionCompleted('subscription-phone-updated', 'أحمد'));
         $user->notify(new ActionCompleted('meter-readings-approved', 'عدد القراءات: 2'));
+        $user->notify(new ActionCompleted('a-later-action', 'قائمة'));
         $other->notify(new ActionCompleted('subscription-phone-updated', 'سامي'));
         $first = $user->notifications()->latest()->first()->id;
 
-        $this->asApp($user)->getJson('/api/v2/notifications')->assertOk()->assertJsonPath('meta.total', 2)->assertJsonPath('unread_count', 2)
-            ->assertJsonPath('data.0.read_at', null)->assertJsonStructure(['data' => [['id', 'action', 'subject', 'created_at']]]);
+        $this->asApp($user)->getJson('/api/v2/notifications')->assertOk()->assertJsonPath('meta.total', 3)->assertJsonPath('unread_count', 3)
+            ->assertJsonPath('data.0.read_at', null)->assertJsonStructure(['data' => [['id', 'action', 'label', 'subject', 'created_at']]]);
         $read = ['operation_id' => $this->operationId(), 'ids' => [$first, $other->notifications()->first()->id]];
         $this->postJson('/api/v2/notifications/read', $read)->assertNoContent();
         $this->postJson('/api/v2/notifications/read', $read)->assertNoContent()->assertHeader('Idempotent-Replayed', 'true');
         $this->postJson('/api/v2/notifications/read', [...$read, 'ids' => []])->assertConflict()->assertJsonPath('code', 'operation_conflict');
         $this->postJson('/api/v2/notifications/read')->assertUnprocessable()->assertJsonValidationErrors('operation_id');
-        $this->getJson('/api/v2/notifications')->assertJsonPath('unread_count', 1);
+        $this->getJson('/api/v2/notifications')->assertJsonPath('unread_count', 2);
         $this->postJson('/api/v2/notifications/read', ['operation_id' => $this->operationId()])->assertNoContent();
         $this->getJson('/api/v2/notifications')->assertJsonPath('unread_count', 0);
         $this->assertSame(1, $other->unreadNotifications()->count());
+    }
+
+    public function test_a_notification_carries_the_websites_wording_of_its_action(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections]);
+        $user->notify(new ActionCompleted('meter-readings-approved', 'عدد القراءات: 2'));
+        $user->notify(new ActionCompleted('a-later-action', 'قائمة'));
+        $labels = collect($this->asApp($user)->getJson('/api/v2/notifications')->assertOk()->json('data'))->pluck('label', 'action');
+
+        $this->assertEquals(['meter-readings-approved' => 'تم اعتماد القراءات بنجاح.', 'a-later-action' => null], $labels->all());
+    }
+
+    public function test_the_servers_wording_is_the_websites_list(): void
+    {
+        preg_match_all("/^ {4}'([^']+)': '([^']*)',$/m", file_get_contents(resource_path('js/lib/actionMessages.js')), $website, PREG_SET_ORDER);
+        $messages = collect($website)->mapWithKeys(fn (array $line): array => [$line[1] => $line[2]])->all();
+
+        $this->assertNotEmpty($messages);
+        $this->assertSame($messages, require lang_path('ar/actions.php'));
     }
 }

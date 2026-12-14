@@ -18,6 +18,7 @@ import type {
   Ledger,
   LedgerPeriod,
   MessageSubscribers,
+  MeterBoxOption,
   MeterReadings,
   Notifications,
   PaymentReceipt,
@@ -30,6 +31,10 @@ import type {
   Saved,
   Statement,
   SubscriberMessage,
+  SubscriptionFields,
+  SubscriptionFormOptions,
+  TariffSegment,
+  TariffSegments,
   TransactionAudit,
 } from './adminTypes';
 import type { ApiClient } from './client';
@@ -48,6 +53,13 @@ export const admin = {
     api.request<Paginated<SubscriptionListItem>>('subscriptions', { query, signal }),
   updatePhone: (api: ApiClient, subscriptionId: number, body: Op & { phone: string }) =>
     api.request<{ id: number; phone: string | null }>(`subscriptions/${subscriptionId}/phone`, { method: 'PATCH', body }),
+  newSubscriptionForm: (api: ApiClient) => api.request<{ form: SubscriptionFormOptions }>('subscriptions/new'),
+  editSubscription: (api: ApiClient, subscriptionId: number) => api.request<{ subscription: SubscriptionFields; form: SubscriptionFormOptions }>(`subscriptions/${subscriptionId}/edit`),
+  meterBoxOptions: (api: ApiClient, query: { search?: string; branch_id?: number }, signal: Signal) =>
+    api.request<{ data: MeterBoxOption[]; has_more: boolean }>('meter-boxes/options', { query, signal }),
+  tariffSegments: (api: ApiClient) => api.request<TariffSegments>('tariff-segments'),
+  createSegment: (api: ApiClient, body: Op & { name: string }) => api.request<TariffSegment>('tariff-segments', { method: 'POST', body }),
+  updateSegment: (api: ApiClient, segmentId: number, body: Op & { name: string }) => api.request<TariffSegment>(`tariff-segments/${segmentId}`, { method: 'PUT', body }),
   statement: (api: ApiClient, subscriptionId: number) => api.request<Statement>(`subscriptions/${subscriptionId}/statement`),
   receipt: (api: ApiClient, subscriptionId: number, transactionId: number) => api.request<PaymentReceipt>(`subscriptions/${subscriptionId}/payments/${transactionId}/receipt`),
   transactions: (api: ApiClient, subscriptionId: number, page: number) =>

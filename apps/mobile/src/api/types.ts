@@ -71,7 +71,7 @@ export type CurrencyCode = 'ILS' | 'JOD' | 'USD' | 'EUR';
 /** components.schemas.Screen */
 export interface Screen {
   key: string;
-  phase: '5a' | '5b';
+  phase: '5a' | '5b' | '5c';
   group?: string;
   title?: string;
   icon?: string;

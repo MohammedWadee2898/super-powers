@@ -53,8 +53,11 @@ describe('rules', () => {
   });
 
   it('words a notification as the website does, and keeps the same messages as the website', () => {
-    expect(notificationText('meter-readings-approved', 'القراءات: 3')).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: 'القراءات: 3' });
-    expect(notificationText('something-new', 'قائمة')).toEqual({ title: 'قائمة', detail: null });
+    expect(notificationText({ action: 'meter-readings-approved', subject: 'القراءات: 3' })).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: 'القراءات: 3' });
+    expect(notificationText({ action: 'something-new', subject: 'قائمة' })).toEqual({ title: 'قائمة', detail: null });
+    // The server's wording first, then this build's copy.
+    expect(notificationText({ action: 'something-new', label: 'تم شيء جديد.', subject: 'قائمة' })).toEqual({ title: 'تم شيء جديد.', detail: 'قائمة' });
+    expect(notificationText({ action: 'meter-readings-approved', label: null, subject: null })).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: null });
     // Node's own modules (no @types/node in this app); Jest runs from apps/mobile.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const web = (require('fs') as { readFileSync: (path: string, encoding: string) => string }).readFileSync('../../resources/js/lib/actionMessages.js', 'utf8');
