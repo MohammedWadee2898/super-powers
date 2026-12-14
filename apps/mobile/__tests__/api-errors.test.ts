@@ -1,0 +1,88 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { ApiError, createApiClient, parseApiError, type FetchLike } from '@/api';
+
+function headers(values: Record<string, string>) {
+  return { get: (name: string) => values[name] ?? null };
+}
+
+describe('parseApiError reads the v2 error shape', () => {
+  it('shows the first field error of a 422 and keeps every field', () => {
+    const error = parseApiError(422, {
+      message: 'البيانات المدخلة غير صحيحة.',
+      code: 'validation_failed',
+      errors: { amount: ['المبلغ يجب أن يكون أكبر من صفر.'], reference: ['المرجع مستخدم من قبل.'] },
+      request_id: 'req-1',
+    });
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.code).toBe('validation_failed');
+    expect(error.message).toBe('المبلغ يجب أن يكون أكبر من صفر.');
+    expect(error.fieldErrors).toEqual({ amount: ['المبلغ يجب أن يكون أكبر من صفر.'], reference: ['المرجع مستخدم من قبل.'] });
+    expect(error.requestId).toBe('req-1');
+    expect(error.isUncertain).toBe(false);
+  });
+
+  it("keeps the server's Arabic message and stable code", () => {
+    const error = parseApiError(401, {
+      message: 'انتهت جلسة هذا الجهاز بعد تسجيل الدخول من جهاز آخر.',
+      code: 'device_limit',
+    });
+
+    expect(error.code).toBe('device_limit');
+    expect(error.message).toBe('انتهت جلسة هذا الجهاز بعد تسجيل الدخول من جهاز آخر.');
+  });
+
+  it('reads retry_after from the body, else from the Retry-After header', () => {
+    expect(parseApiError(429, { message: 'طلبات كثيرة.', code: 'rate_limited', retry_after: 30 }).retryAfter).toBe(30);
+    expect(parseApiError(429, { message: 'طلبات كثيرة.', code: 'rate_limited' }, headers({ 'Retry-After': '12' })).retryAfter).toBe(12);
+  });
+
+  it('carries the update details of a 426', () => {
+    const error = parseApiError(426, {
+      message: 'يجب تحديث التطبيق.',
+      code: 'upgrade_required',
+      update: { min_build: 11, latest_build: 12, store_url: null },
+    });
+
+    expect(error.code).toBe('upgrade_required');
+    expect(error.update).toEqual({ min_build: 11, latest_build: 12, store_url: null });
+  });
+
+  it('falls back to a code from the status and an Arabic message when the body is not the v2 shape', () => {
+    const unknownCode = parseApiError(404, { message: 'غير موجود.', code: 'something_new' });
+    expect(unknownCode.code).toBe('not_found');
+    expect(unknownCode.message).toBe('غير موجود.');
+
+    const htmlPage = parseApiError(502, undefined, headers({ 'X-Request-Id': 'req-9' }));
+    expect(htmlPage.code).toBe('server_error');
+    expect(htmlPage.message).toBe('حدث خطأ في الخادم. أعد المحاولة بعد قليل.');
+    expect(htmlPage.requestId).toBe('req-9');
+    expect(htmlPage.isUncertain).toBe(true);
+  });
+});
+
+describe('createApiClient', () => {
+  it('sends the build headers and the token, and throws ApiError for an error response', async () => {
+    const fetchImpl = jest.fn<FetchLike>(async () => new Response(JSON.stringify({ message: 'ليست لديك صلاحية.', code: 'forbidden' }), { status: 403 }));
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2/', getToken: () => 'token-1', fetchImpl });
+
+    await expect(client.request('me', { query: { page: 2 } })).rejects.toMatchObject({ status: 403, code: 'forbidden', message: 'ليست لديك صلاحية.' });
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://ma.example.test/api/v2/me?page=2');
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer token-1', 'X-App-Build': '10', 'X-App-Platform': 'android', 'Accept-Language': 'ar' });
+  });
+
+  it('turns a failed connection into an uncertain network error', async () => {
+    const fetchImpl = jest.fn<FetchLike>(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', fetchImpl });
+
+    const error = await client.request('me').catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(0);
+    expect((error as ApiError).isUncertain).toBe(true);
+  });
+});
