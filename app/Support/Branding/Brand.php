@@ -2,8 +2,11 @@
 
 namespace App\Support\Branding;
 
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use JsonException;
 
 /**
@@ -30,6 +33,9 @@ class Brand
 
     /** The logo files a company may upload, by extension (no SVG). */
     public const LOGO_TYPES = ['png', 'jpg', 'jpeg', 'webp'];
+
+    /** How long a save waits for another save of the same company to finish, in seconds. */
+    public const LOCK_WAIT_SECONDS = 5;
 
     /** The largest logo, in kilobytes. */
     public const MAX_LOGO_KILOBYTES = 200;
@@ -113,18 +119,31 @@ class Brand
     /**
      * Save the names and, if given, a new logo (validated by the request); the
      * replaced file is deleted. `$removeLogo` goes back to the default mark.
+     * One save at a time per company, so a second one never sweeps away the
+     * logo the first just stored.
+     *
+     * @throws ValidationException
      */
     public function update(string $name, ?string $nameEnglish, ?UploadedFile $logo = null, bool $removeLogo = false): void
     {
-        $path = match (true) {
-            $logo !== null => $logo->storeAs(self::LOGO_DIRECTORY, 'logo-'.substr(hash_file('sha256', $logo->getRealPath()), 0, 16).'.'.$logo->extension(), 'public'),
-            $removeLogo => null,
-            default => $this->hasOwnLogo() ? $this->profile()['logo'] : null,
-        };
+        $company = tenancy()->initialized ? tenant()->getTenantKey() : 'central';
 
-        Storage::disk('local')->put(self::STORED, json_encode(['name' => $name, 'nameEnglish' => $nameEnglish, 'logo' => $path], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $this->profile = null;
-        self::removeUnusedLogos($path);
+        try {
+            Cache::lock('brand-update:'.$company, 30)->block(self::LOCK_WAIT_SECONDS, function () use ($name, $nameEnglish, $logo, $removeLogo): void {
+                $this->profile = null;
+                $path = match (true) {
+                    $logo !== null => $logo->storeAs(self::LOGO_DIRECTORY, 'logo-'.substr(hash_file('sha256', $logo->getRealPath()), 0, 16).'.'.$logo->extension(), 'public'),
+                    $removeLogo => null,
+                    default => $this->hasOwnLogo() ? $this->profile()['logo'] : null,
+                };
+
+                Storage::disk('local')->put(self::STORED, json_encode(['name' => $name, 'nameEnglish' => $nameEnglish, 'logo' => $path], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                $this->profile = null;
+                self::removeUnusedLogos($path);
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['logo' => __('Another save of the name and logo is in progress. Try again in a moment.')]);
+        }
     }
 
     /**

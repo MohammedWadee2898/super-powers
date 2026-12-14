@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Branding\Brand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -119,6 +120,21 @@ class BrandSettingTest extends TestCase
 
         $this->post(route('settings.appearance.update'), $this->form(['logo' => UploadedFile::fake()->image('logo.jpg', 512, 512)->size(200)]))
             ->assertSessionHasNoErrors();
+    }
+
+    public function test_a_save_waits_for_another_save_of_the_same_company_and_never_sweeps_its_logo(): void
+    {
+        $this->actingAs($this->superAdmin)->post(route('settings.appearance.update'), $this->form(['logo' => UploadedFile::fake()->image('first.png', 100, 100)]));
+        $kept = Storage::disk('public')->files('brand');
+        $otherSave = Cache::lock('brand-update:'.tenant()->getTenantKey(), 30);
+        $otherSave->get();
+
+        $this->post(route('settings.appearance.update'), $this->form(['logo' => UploadedFile::fake()->image('second.png', 100, 100)]))
+            ->assertSessionHasErrors('logo');
+
+        $otherSave->release();
+        $this->assertSame($kept, Storage::disk('public')->files('brand'));
+        $this->assertSame(Storage::disk('public')->url($kept[0]), app(Brand::class)->logoUrl());
     }
 
     public function test_the_name_is_required(): void
