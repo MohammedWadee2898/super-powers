@@ -37,6 +37,8 @@ export interface ApiClientOptions {
   onUnauthorized?: (token: string | null, error: ApiError) => void;
   /** A 426: this build is too old; the app shows the update screen (F03). */
   onUpgradeRequired?: (error: ApiError) => void;
+  /** Whether the server answered at all (the connection pill). */
+  onReachability?: (online: boolean) => void;
   fetchImpl?: FetchLike;
 }
 
@@ -91,6 +93,7 @@ export function createApiClient({
   getDeviceId,
   onUnauthorized,
   onUpgradeRequired,
+  onReachability,
   fetchImpl = fetch,
 }: ApiClientOptions): ApiClient {
   return {
@@ -130,11 +133,13 @@ export function createApiClient({
           redirect: 'manual',
         });
       } catch {
+        onReachability?.(false);
         throw ApiError.network();
       } finally {
         clearTimeout(timeout);
       }
 
+      onReachability?.(true);
       observeServerTime(response.headers.get('Date'), sentAt, Date.now());
       const payload = await readJson(response);
       // Android's networking follows redirects whatever `redirect` says; an

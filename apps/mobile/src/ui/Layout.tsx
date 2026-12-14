@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
-import { FlatList, View, type ListRenderItem } from 'react-native';
+import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+import { View } from 'react-native';
 
 import { tokens, type Gap } from './tokens';
 
@@ -19,7 +20,10 @@ export function Tile({ children }: { children: ReactNode }) {
   return <View className={`${tokens.gap.small} ${tokens.tile}`}>{children}</View>;
 }
 
-/** A long list that scrolls on its own (inside a Screen without `scroll`). */
+/**
+ * A long list that scrolls on its own (inside a Screen without `scroll`),
+ * recycled by FlashList so a few hundred rows stay smooth on a modest phone.
+ */
 export function DataList<Item>({
   data,
   keyOf,
@@ -34,14 +38,19 @@ export function DataList<Item>({
   footer?: ReactElement;
 }) {
   return (
-    <FlatList
+    <FlashList
       data={data}
       keyExtractor={(item) => String(keyOf(item))}
       renderItem={render}
-      contentContainerClassName={`${tokens.gap.medium} pb-6`}
+      ItemSeparatorComponent={ListGap}
+      contentContainerStyle={{ paddingBottom: 24 }}
       keyboardShouldPersistTaps="handled"
       ListEmptyComponent={empty}
-      ListFooterComponent={footer}
+      ListFooterComponent={footer ? <View className="pt-3">{footer}</View> : undefined}
     />
   );
+}
+
+function ListGap() {
+  return <View className="h-3" />;
 }

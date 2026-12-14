@@ -17,7 +17,7 @@ import { listQueue, saveReadings } from '@/readings/queue';
 import type { Roster } from '@/readings/roster';
 import { listPendingMoney } from '@/sync/moneySubmitter';
 import { memoryDb } from './support/memoryDb';
-import { API, mockServer, renderScreen, signedIn } from './support/screens';
+import { API, mockServer, renderScreen, signedIn, typeOnKeypad } from './support/screens';
 
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 
@@ -176,7 +176,7 @@ describe('payment (F11)', () => {
 
     await renderScreen(<PaymentScreen />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'نقد' }));
-    await fireEvent.changeText(screen.getByLabelText('المبلغ'), '50');
+    await typeOnKeypad('50');
     expect(screen.getByRole('button', { name: 'تسجيل الدفعة' })).toBeDisabled();
     await fireEvent.press(screen.getByRole('checkbox', { name: 'استلمت المبلغ وتأكدت من البيانات' }));
     await fireEvent.press(screen.getByRole('button', { name: 'تسجيل الدفعة' }));
@@ -209,7 +209,7 @@ describe('payment (F11)', () => {
 
     await renderScreen(<PaymentScreen />);
     await fireEvent.press(await screen.findByRole('radio', { name: 'نقد' }));
-    await fireEvent.changeText(screen.getByLabelText('المبلغ'), '900');
+    await typeOnKeypad('900');
     await fireEvent.press(screen.getByRole('checkbox', { name: 'استلمت المبلغ وتأكدت من البيانات' }));
     await fireEvent.press(screen.getByRole('button', { name: 'تسجيل الدفعة' }));
 

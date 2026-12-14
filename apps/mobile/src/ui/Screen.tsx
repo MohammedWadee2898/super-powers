@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FramedContext } from './AppFrame';
 import { QuietKey } from './Keys';
 import { tokens } from './tokens';
 import { Heading } from './Typography';
@@ -14,12 +15,13 @@ interface ScreenProps {
   onBack?: () => void;
   /** Scrolls the content; off for screens that hold their own list. */
   scroll?: boolean;
-  /** Stays under the content (the main action). */
+  /** Stays under the content (the main action), fixed at the bottom. */
   footer?: ReactNode;
 }
 
 /** A full screen on the theme background, inside the safe area. */
 export function Screen({ children, title, onBack, scroll = false, footer }: ScreenProps) {
+  const framed = useContext(FramedContext);
   const header =
     title || onBack ? (
       <View className={`flex-row items-center ${tokens.gap.small}`}>
@@ -29,7 +31,7 @@ export function Screen({ children, title, onBack, scroll = false, footer }: Scre
     ) : null;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background" edges={framed ? [] : ['top', 'bottom', 'left', 'right']}>
       {scroll ? (
         <ScrollView contentContainerClassName={`${tokens.gap.large} ${tokens.screenPadding}`} keyboardShouldPersistTaps="handled">
           {header}

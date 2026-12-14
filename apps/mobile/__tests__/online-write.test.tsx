@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook as renderBareHook, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 
 import { ApiError } from '@/api/errors';
 import { forgetCompany } from '@/auth/session';
@@ -10,7 +12,13 @@ import { sendIdempotent } from '@/sync/idempotent';
 import { findWrite } from '@/sync/pendingWrites';
 
 import { memoryDb } from './support/memoryDb';
-import { signedIn } from './support/screens';
+import { signedIn, testQueryClient } from './support/screens';
+
+/** The hooks need the query client the app's root layout gives them. */
+function renderHook<Result>(hook: () => Result) {
+  const client = testQueryClient();
+  return renderBareHook(hook, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 

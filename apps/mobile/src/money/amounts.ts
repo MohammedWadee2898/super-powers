@@ -74,6 +74,9 @@ export function formatMoney(value: string | number | null | undefined): string {
  * characters and two decimals (payment_form.dart enterAmount).
  */
 export function enterAmountKey(current: string, key: string): string {
+  if (key === '000') {
+    return ['0', '0', '0'].reduce((value, digit) => enterAmountKey(value, digit), current);
+  }
   if (key === 'clear') {
     return '';
   }

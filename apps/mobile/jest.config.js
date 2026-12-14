@@ -5,7 +5,7 @@ module.exports = {
   preset: 'jest-expo/android',
   // The UI kit's libraries ship ES modules; let Babel compile them as it does Expo's.
   transformIgnorePatterns: expoPreset.transformIgnorePatterns.map((pattern) =>
-    pattern.startsWith('/node_modules/(?!(') ? pattern.replace('/node_modules/(?!(', '/node_modules/(?!(heroui-native|uniwind|tailwind-variants|tailwind-merge|') : pattern,
+    pattern.startsWith('/node_modules/(?!(') ? pattern.replace('/node_modules/(?!(', '/node_modules/(?!(heroui-native|uniwind|tailwind-variants|tailwind-merge|@shopify/flash-list|') : pattern,
   ),
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { openDatabase } from '@/db/database';
@@ -5,7 +6,7 @@ import { newOperationId } from '@/lib/ids';
 import { sendIdempotent } from '@/sync/idempotent';
 import { findWrite, forgetWrite, saveWrite } from '@/sync/pendingWrites';
 
-import { useUserId } from './field';
+import { localKeys, useUserId } from './field';
 import { useOneAtATime } from './useOneAtATime';
 
 export const UNCERTAIN_WRITE_MESSAGE = 'تعذّر التأكد من تنفيذ العملية. أعد المحاولة بنفس البيانات، أو تحقّق منها قبل طلبها من جديد.';
@@ -31,6 +32,7 @@ export function useOnlineWrite<Body extends object, Result>(
 ) {
   const { scope } = options;
   const userId = useUserId();
+  const queryClient = useQueryClient();
   const [phase, setPhase] = useState<WritePhase>('idle');
   const [pending, setPending] = useState<(Body & { operation_id: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export function useOnlineWrite<Body extends object, Result>(
   async function forgetKept(operationId: string) {
     if (scope) {
       await forgetWrite(await openDatabase(), operationId);
+      await queryClient.invalidateQueries({ queryKey: localKeys.pendingWrites });
     }
   }
 
@@ -99,6 +102,7 @@ export function useOnlineWrite<Body extends object, Result>(
       setPhase('sending');
       if (scope && userId !== null) {
         await saveWrite(await openDatabase(), { operation_id: pending.operation_id, user_id: userId, scope, body: pending, saved_at: new Date().toISOString() });
+        await queryClient.invalidateQueries({ queryKey: localKeys.pendingWrites });
       }
       const outcome = await sendIdempotent(() => send(pending));
       if (outcome.status !== 'uncertain') {

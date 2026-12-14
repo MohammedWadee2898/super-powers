@@ -3,6 +3,8 @@
 // Worklets ship mocks for exactly this; Reanimated runs its JS version through
 // the resolver set in jest.config.js.
 require('react-native-gesture-handler/jestSetup');
+// FlashList measures its layout natively; its own setup gives it a phone-sized one.
+require('@shopify/flash-list/jestSetup');
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
 // expo-crypto is native; operation ids in tests come from Node's crypto.
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
@@ -23,6 +25,7 @@ jest.mock('expo-secure-store', () => {
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
+  usePathname: jest.fn(() => '/home'),
   Redirect: () => null,
   Stack: () => null,
 }));

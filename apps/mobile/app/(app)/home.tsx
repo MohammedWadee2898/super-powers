@@ -1,17 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
+import { appApi } from '@/api/appClient';
+import { endpoints } from '@/api/endpoints';
 import { refreshMe } from '@/auth/session';
 import { clockIsOff, describeClockOffset } from '@/clock/trustedClock';
-import { usePendingMoney, useQueue } from '@/hooks/field';
+import { usePendingMoney, useQueue, useRoster } from '@/hooks/field';
 import { useNotifications } from '@/hooks/useNotifications';
 import { ar } from '@/i18n/ar';
 import { readingsCount } from '@/readings/rules';
-import { groupedHomeCards } from '@/screens/catalog';
+import { formatMoney } from '@/money/amounts';
+import { groupedHomeCards, hasScreen } from '@/screens/catalog';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
 import { resumeRoute } from '@/sync/moneySubmitter';
-import { BodyText, CompanyBadge, EmptyState, ListRow, Notice, Screen, Stack, StatusPill, Subheading } from '@/ui';
+import { BodyText, CompanyBadge, EmptyState, HeroCard, ListRow, Notice, Screen, Stack, StatusPill, Subheading } from '@/ui';
 
 /** F04, home: what waits on the phone first, then the screens the server lists for this user. */
 export default function HomeScreen() {
@@ -24,11 +27,25 @@ export default function HomeScreen() {
   const groups = groupedHomeCards(me?.screens ?? [], queue.length);
   const unread = useNotifications().data?.unread_count ?? 0;
   const refused = queue.some((reading) => reading.state === 'error');
+  const screens = me?.screens;
+  const today = useQuery({ queryKey: ['collections-today'], queryFn: () => endpoints.todayCollections(appApi()), enabled: hasScreen(screens, 'collections.search'), retry: false });
+  const { roster } = useRoster({ enabled: hasScreen(screens, 'readings.entry') });
+  const roundTotal = roster?.subscribers.length ?? 0;
+  const roundDone = (roster?.subscribers ?? []).filter((subscriber) => subscriber.reading_status !== null || queue.some((reading) => reading.subscription_id === subscriber.id && reading.week_start === roster?.week_start)).length;
 
   return (
     <Screen scroll>
       {tenant ? <CompanyBadge name={tenant.name} logoUrl={tenant.logoUrl} /> : null}
       {me ? <BodyText muted>{ar.home.greeting(me.user.name)}</BodyText> : null}
+      {today.data || roundTotal > 0 ? (
+        <HeroCard
+          label={today.data ? ar.home.todayTotal : ar.home.roundTitle}
+          value={today.data ? formatMoney(today.data.total) : `${roundDone} / ${roundTotal}`}
+          unit={today.data ? ar.common.shekel : undefined}
+          progress={roundTotal > 0 ? roundDone / roundTotal : null}
+          progressLabel={roundTotal > 0 ? ar.home.readingsProgress(roundDone, roundTotal) : null}
+        />
+      ) : null}
       {clockIsOff() ? <Notice tone="warn" title={ar.home.clockOffTitle} description={ar.home.clockOff(describeClockOffset())} /> : null}
       <ListRow
         title={ar.notifications.title}

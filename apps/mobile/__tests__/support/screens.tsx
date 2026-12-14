@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
 import type { Me } from '@/api/types';
@@ -71,4 +71,11 @@ export function mockServer(routes: Record<string, Route>) {
   });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
   return fetchMock;
+}
+
+/** Types an amount on the pay screen's own keypad, key by key. */
+export async function typeOnKeypad(amount: string) {
+  for (const key of amount) {
+    await fireEvent.press(screen.getByRole('button', { name: key === '.' ? 'فاصلة عشرية' : key }));
+  }
 }
