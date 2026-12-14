@@ -127,7 +127,7 @@ class IndividualUserPermissionsTest extends TestCase
         $type = UserType::factory()->create(['name' => 'مشرف التحصيل']);
         $manager->update(['user_type_id' => $type->id]);
         $manager->permissions()->sync(Permission::idsFor([PermissionKey::ViewSubscriptions]));
-        $migration = require database_path('migrations/2026_10_20_071427_convert_user_roles_to_individual_permissions.php');
+        $migration = require database_path('migrations/tenant/2026_10_20_071427_convert_user_roles_to_individual_permissions.php');
 
         $migration->up();
         $migration->up();
@@ -146,7 +146,7 @@ class IndividualUserPermissionsTest extends TestCase
         $employee = User::factory()->collector()->create();
         $employee->permissions()->sync(Permission::idsFor([PermissionKey::PrepareClosings]));
         $auditor = User::factory()->financialAuditor()->create();
-        $migration = require database_path('migrations/2026_10_20_071427_convert_user_roles_to_individual_permissions.php');
+        $migration = require database_path('migrations/tenant/2026_10_20_071427_convert_user_roles_to_individual_permissions.php');
 
         $migration->up();
 

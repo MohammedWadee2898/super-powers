@@ -24,7 +24,7 @@ class BranchBoxPeriodSettingsTest extends TestCase
 
     public function test_registering_the_permission_does_not_grant_it_to_existing_branch_admins(): void
     {
-        $migration = require database_path('migrations/2026_10_18_104321_add_manage_box_periods_permission.php');
+        $migration = require database_path('migrations/tenant/2026_10_18_104321_add_manage_box_periods_permission.php');
         $migration->down();
         $manager = User::factory()->branchAdmin()->create();
 

@@ -44,13 +44,18 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Brand::class);
 
         // SMS go out through the provider set up in the dashboard while it is on, else the gateway named in
-        // services.sms.driver; until one is set up they're only logged.
+        // services.sms.driver; until one is set up they're only logged. The server's account is the adopted install's
+        // (Tenant::usesInstallDefaults): any other company sends only through its own.
         $this->app->bind(SmsGateway::class, function (Application $app): SmsGateway {
             $setting = SmsSetting::active();
             $gateways = $app->make(SmsGatewayFactory::class);
 
             if ($setting !== null) {
                 return $gateways->make($setting->gatewayConfig(), $setting->country_code);
+            }
+
+            if (tenancy()->initialized && ! tenant()->usesInstallDefaults()) {
+                return new LogSmsGateway;
             }
 
             return match (config('services.sms.driver')) {
@@ -80,7 +85,10 @@ class AppServiceProvider extends ServiceProvider
         SubscriptionTransaction::observe(ClosingLedgerSync::class);
         Event::listen(function (QueueBusy $event): void {
             report(new RuntimeException("The {$event->connectionName}:{$event->queue} queue has {$event->size} jobs waiting."));
-            OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
+            // The queue is the platform's: the scheduler watches it outside any company, so only the log hears of it there.
+            if (tenancy()->initialized) {
+                OperationsAlert::notifySuperAdmins('queue-busy', (string) $event->size);
+            }
         });
         // Report figures stay cached until what they count changes (ReportCache).
         SubscriptionTransaction::updated(fn () => ReportCache::touch(ReportCache::HISTORY));

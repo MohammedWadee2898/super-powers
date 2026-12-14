@@ -21,7 +21,7 @@ class SplitCashBoxesMigrationTest extends TestCase
 
     private function migration(): Migration
     {
-        return require database_path('migrations/2026_10_12_062207_split_cash_boxes_by_type.php');
+        return require database_path('migrations/tenant/2026_10_12_062207_split_cash_boxes_by_type.php');
     }
 
     /** @param array<string, mixed> $attributes */

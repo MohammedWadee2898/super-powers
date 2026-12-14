@@ -100,7 +100,7 @@ class RemovedFinancialFeaturesTest extends TestCase
         $holder->permissions()->syncWithoutDetaching(Permission::idsFor([PermissionKey::ViewOwnClosings]));
         $permissions = DB::table('permissions')->orderBy('id')->get()->toArray();
         $grants = DB::table('permission_user')->orderBy('user_id')->orderBy('permission_id')->get()->toArray();
-        $migration = require database_path('migrations/2026_10_10_142909_add_financial_report_permissions.php');
+        $migration = require database_path('migrations/tenant/2026_10_10_142909_add_financial_report_permissions.php');
 
         $migration->up();
 

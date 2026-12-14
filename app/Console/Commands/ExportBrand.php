@@ -2,11 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\RunsInOneTenant;
 use App\Support\Branding\Brand;
 use Illuminate\Console\Command;
 
 class ExportBrand extends Command
 {
+    use RunsInOneTenant;
+
     protected $signature = 'brand:export
         {file? : Where to write the identity file; without one it is printed}';
 

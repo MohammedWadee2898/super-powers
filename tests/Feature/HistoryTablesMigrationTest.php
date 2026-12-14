@@ -18,7 +18,7 @@ class HistoryTablesMigrationTest extends TestCase
 
     private function migration(string $name): Migration
     {
-        return require database_path("migrations/{$name}.php");
+        return require database_path("migrations/tenant/{$name}.php");
     }
 
     public function test_a_readings_adjustment_history_becomes_rows_and_the_json_column_goes(): void
