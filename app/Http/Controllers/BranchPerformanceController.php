@@ -2,14 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\SubscriptionStatus;
 use App\Models\Branch;
-use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
-use App\Support\Ledger\Money;
 use App\Support\Reports\BranchPerformancePage;
-use App\Support\Reports\DailySeries;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -56,78 +51,16 @@ class BranchPerformanceController extends Controller
         $sort = $request->query('sort');
         $sort = is_string($sort) && array_key_exists($sort, self::SORTS) ? $sort : 'revenue';
 
-        $branches = BranchPerformancePage::withFigures(Branch::query())->with(['governorate', 'area'])->orderBy('name')->get();
-        $entries = BranchPerformancePage::entriesPerDay($branches->modelKeys(), self::SPARKLINE_DAYS);
-
-        $debts = BranchPerformancePage::debtsByBranch($branches->modelKeys());
-        $summaries = $branches
-            ->map(fn (Branch $branch): array => [...BranchPerformancePage::branchSummary($branch, $entries[$branch->id] ?? []), ...$debts[$branch->id]])
-            ->sortByDesc(fn (array $branch): float => (float) ($branch[self::SORTS[$sort]] ?? -1))
-            ->values()
-            ->map(fn (array $branch, int $index): array => [...$branch, 'rank' => $index + 1]);
-
-        return Inertia::render('BranchPerformance/Index', [
-            'sort' => $sort,
-            'summary' => [
-                'branches' => $branches->count(),
-                'activeBranches' => $branches->where('is_active', true)->count(),
-                'chargesTotal' => Money::sum($summaries->pluck('chargesTotal')),
-                'collectedTotal' => Money::sum($summaries->pluck('collectedTotal')),
-                'owed' => Money::sum($summaries->pluck('owed')),
-                'older' => Money::sum($summaries->pluck('older')),
-                'subscriptions' => $summaries->sum('subscriptions'),
-                'activeSubscriptions' => $summaries->sum('activeSubscriptions'),
-                'weekEntries' => $summaries->sum('weekEntries'),
-                'todayEntries' => $summaries->sum('todayEntries'),
-                'staff' => $summaries->sum('staff'),
-            ],
-            'branches' => $summaries,
-        ]);
+        return Inertia::render('BranchPerformance/Index', ['sort' => $sort, ...BranchPerformancePage::ranking(self::SORTS[$sort], self::SPARKLINE_DAYS)]);
     }
 
     public function show(Request $request, Branch $branch): InertiaResponse
     {
         $this->authorize('viewForBranch', [SubscriptionTransaction::class, $branch]);
 
-        $branch = BranchPerformancePage::withFigures(Branch::query())->with(['governorate', 'area'])->findOrFail($branch->id);
-        $entries = BranchPerformancePage::entriesPerDay([$branch->id], self::CHART_DAYS)[$branch->id] ?? [];
-        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id));
-        $statusCounts = $branch->subscriptions()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
-
         return Inertia::render('BranchPerformance/Show', [
-            'branch' => [
-                ...BranchPerformancePage::branchSummary($branch, $entries),
-                'phone' => $branch->phone,
-                'statusCounts' => array_map(fn (array $status): array => [
-                    ...$status,
-                    'count' => (int) ($statusCounts[$status['value']] ?? 0),
-                ], SubscriptionStatus::options()),
-                'monthChargesTotal' => Money::amount($charges()
-                    ->where('subscription_transactions.created_at', '>=', DailySeries::startOfDay(self::CHART_DAYS - 1))
-                    ->toBase()
-                    ->selectRaw('coalesce(sum(abs(amount)), 0) as total')
-                    ->value('total')),
-                'monthEntries' => array_sum($entries),
-            ],
+            ...BranchPerformancePage::detail($branch, self::CHART_DAYS, self::LATEST_REGISTRATIONS),
             'canCompareBranches' => $request->user()->isSuperAdmin(),
-            'dailyRegistrations' => DailySeries::counts(Subscription::query()->where('branch_id', $branch->id), 'subscriptions.created_at', self::CHART_DAYS),
-            'dailyCharges' => DailySeries::sums($charges(), 'subscription_transactions.created_at', 'subscription_transactions.amount', self::CHART_DAYS),
-            'team' => BranchPerformancePage::team($branch),
-            'workLog' => BranchPerformancePage::workLog($branch, $charges()),
-            'latestRegistrations' => $branch->subscriptions()
-                ->with('registeredBy')
-                ->latest()
-                ->latest('id')
-                ->take(self::LATEST_REGISTRATIONS)
-                ->get()
-                ->map(fn (Subscription $subscription): array => [
-                    'id' => $subscription->id,
-                    'name' => $subscription->displayName(),
-                    'phone' => $subscription->contactPhone(),
-                    'status' => $subscription->status->value,
-                    'registeredByName' => $subscription->registeredBy?->name,
-                    'createdAt' => $subscription->created_at->toIso8601String(),
-                ]),
         ]);
     }
 }

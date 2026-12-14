@@ -163,14 +163,17 @@ class DisconnectionListPage
         ];
     }
 
-    public static function index(Request $request): InertiaResponse
+    /**
+     * The lists the actor may see, with what each row shows counted.
+     *
+     * @return Builder<DisconnectionList>
+     */
+    public static function listQuery(User $actor): Builder
     {
-
-        $actor = $request->user();
         $today = DailySeries::today()->toDateString();
         $scheduled = fn (Builder $items) => $items->where('status', DisconnectionItemStatus::Scheduled);
 
-        $query = DisconnectionList::query()
+        return DisconnectionList::query()
             ->visibleTo($actor)
             ->with(['branch', 'createdBy', 'closedBy'])
             ->withCount([
@@ -182,6 +185,39 @@ class DisconnectionListPage
             ])
             ->withSum('items as fees_total', 'fee_amount')
             ->withMin(['items as next_date' => $scheduled], 'scheduled_for');
+    }
+
+    /**
+     * One list as the lists page shows it (from listQuery).
+     *
+     * @return array<string, mixed>
+     */
+    public static function listRow(DisconnectionList $list): array
+    {
+        return [
+            'id' => $list->id,
+            'title' => $list->title,
+            'notes' => $list->notes,
+            'branchName' => $list->branch->name,
+            'createdBy' => $list->createdBy?->name,
+            'createdAt' => $list->created_at->toIso8601String(),
+            'isClosed' => $list->isClosed(),
+            'closedAt' => $list->closed_at?->toIso8601String(),
+            'itemsCount' => (int) $list->items_count,
+            'scheduledCount' => (int) $list->scheduled_count,
+            'overdueCount' => (int) $list->overdue_count,
+            'disconnectedCount' => (int) $list->disconnected_count,
+            'removedCount' => (int) $list->removed_count,
+            'feesTotal' => number_format((float) $list->fees_total, 2, '.', ''),
+            'nextDate' => $list->next_date ? substr((string) $list->next_date, 0, 10) : null,
+        ];
+    }
+
+    public static function index(Request $request): InertiaResponse
+    {
+
+        $actor = $request->user();
+        $query = self::listQuery($actor);
         DataTableFilters::applyDataTableFilters($query, $request, ['title', 'notes'], ['created_at', 'title'], 'created_at', 'desc');
         DataTableFilters::applyDataTableFilterSelects($query, $request, ['branch_id']);
 
@@ -191,23 +227,7 @@ class DisconnectionListPage
 
         $lists = $query->paginate(DataTableFilters::dataTablePerPage($request))
             ->withQueryString()
-            ->through(fn (DisconnectionList $list) => [
-                'id' => $list->id,
-                'title' => $list->title,
-                'notes' => $list->notes,
-                'branchName' => $list->branch->name,
-                'createdBy' => $list->createdBy?->name,
-                'createdAt' => $list->created_at->toIso8601String(),
-                'isClosed' => $list->isClosed(),
-                'closedAt' => $list->closed_at?->toIso8601String(),
-                'itemsCount' => (int) $list->items_count,
-                'scheduledCount' => (int) $list->scheduled_count,
-                'overdueCount' => (int) $list->overdue_count,
-                'disconnectedCount' => (int) $list->disconnected_count,
-                'removedCount' => (int) $list->removed_count,
-                'feesTotal' => number_format((float) $list->fees_total, 2, '.', ''),
-                'nextDate' => $list->next_date ? substr((string) $list->next_date, 0, 10) : null,
-            ]);
+            ->through(fn (DisconnectionList $list): array => self::listRow($list));
 
         $filterOptions = [
             DataTableFilters::filterGroup('state', __('Status'), [['value' => 'open', 'label' => __('Open list')], ['value' => 'closed', 'label' => __('Closed list')]]),

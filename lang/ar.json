@@ -1028,5 +1028,22 @@
     "Financial transactions": "الحركات المالية",
     "Send a message": "إرسال رسالة",
     "Message history": "سجل الرسائل",
-    "My cash boxes": "صناديقي"
+    "My cash boxes": "صناديقي",
+    "Account statement": "كشف الحساب",
+    "Receipt": "الوصل",
+    "Approve readings": "اعتماد القراءات",
+    "Readings to review": "قراءات تحتاج مراجعة",
+    "Branch cash boxes": "صناديق الفرع",
+    "Confirm my boxes": "تأكيد صناديقي",
+    "Audit approvals": "موافقات التدقيق",
+    "Transaction audit": "سجل تدقيق الحركات",
+    "Financial log": "السجل المالي",
+    "Debt aging": "أعمار الديون",
+    "Financial report": "التقرير المالي",
+    "Branch performance": "أداء الفروع",
+    "My collection summary": "ملخص تحصيلي",
+    "Disconnections": "قوائم القطع",
+    "The chosen readings use far more than usual; check them, then tick and approve them once confirmed.": "القراءات المختارة استهلاكها أعلى بكثير من المعتاد؛ راجعها، ثم حدّدها واعتمدها بعد تأكيدها.",
+    "No readings in your selection await approval.": "لا توجد قراءات بانتظار الاعتماد ضمن اختيارك.",
+    "Readings: :count": "عدد القراءات: :count"
 }

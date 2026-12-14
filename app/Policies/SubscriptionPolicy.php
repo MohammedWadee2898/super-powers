@@ -4,7 +4,10 @@ namespace App\Policies;
 
 use App\Enums\PermissionKey;
 use App\Models\Subscription;
+use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Closing\BranchClosingAccess;
+use App\Support\Ledger\LineHistory;
 use App\Support\Readings\ReadingWeeks;
 use Carbon\CarbonInterface;
 
@@ -41,6 +44,23 @@ class SubscriptionPolicy
         }
 
         return $this->hasBaseAccess($user) && $subscription->branch_id === $user->workBranchId();
+    }
+
+    /**
+     * Whether the user may open a payment's or clearing's receipt: whoever
+     * may view the subscription or record its payments (even without the
+     * subscriptions list), and an auditor of the branch once the day is
+     * closed. An audit-only account sees only the latter.
+     */
+    public function viewReceipt(User $user, Subscription $subscription, SubscriptionTransaction $transaction): bool
+    {
+        $auditor = BranchClosingAccess::audit($user) && $user->auditIncludesBranch($subscription->branch_id) && LineHistory::isInClosedDay($transaction);
+
+        if ($user->isAuditOnly()) {
+            return $auditor;
+        }
+
+        return $auditor || $this->view($user, $subscription) || $this->recordPayment($user, $subscription);
     }
 
     /**

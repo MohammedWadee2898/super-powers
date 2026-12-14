@@ -103,6 +103,7 @@ class BranchBoxes
 
             return [
                 ...$row,
+                'totals' => $box->totals(),
                 'canCount' => CashBoxReceiving::mayReceive($box, $actor),
                 'isOwn' => $box->user_id === $actor->id,
                 'canAudit' => $canAudit || ($box->status === 'received' && $actor->canAuditAction(AuditAction::ApproveBoxes) && $box->audit === null),

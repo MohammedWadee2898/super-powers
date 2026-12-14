@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\FinancialReportFiltersRequest;
 use App\Http\Requests\ViewFinancialReportRequest;
 use App\Models\Branch;
-use App\Models\Closing;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Support\Branches\BranchScope;
@@ -63,30 +62,8 @@ class ReportController extends Controller
         $period = ReportPeriod::describe($from, $to, $request->query('view'), $today, $weekBranch);
         $summary = $chosen->isNotEmpty() && in_array($section, ['overview', 'collections', 'movements'], true);
         $collections = $summary ? $report->collections() : null;
-        $comparison = null;
-        if ($collections !== null) {
-            $previous = (new BranchReport($chosen, ClosingPeriods::date($period['comparison']['from']), ClosingPeriods::date($period['comparison']['to'])))->collections(includeReceipts: false);
-            $previousCents = Closing::cents($previous['total']);
-            $difference = Closing::cents($collections['total']) - $previousCents;
-            $comparison = [
-                ...$period['comparison'],
-                'total' => $previous['total'],
-                'difference' => Closing::money($difference),
-                'percentage' => $previousCents === 0 ? null : round($difference / $previousCents * 100, 1),
-            ];
-        }
-        $branchSummary = $summary && $chosen->count() > 1
-            ? $chosen->map(function (Branch $item) use ($from, $to): array {
-                $branchReport = new BranchReport(collect([$item]), $from, $to);
-
-                return [
-                    'id' => $item->id,
-                    'name' => $item->name,
-                    'flow' => $branchReport->flow(),
-                    'collections' => $branchReport->collections(includeReceipts: false),
-                ];
-            })->values()
-            : collect();
+        $comparison = $collections === null ? null : FinancialReportPage::comparison($chosen, $collections, $period['comparison']);
+        $branchSummary = $summary && $chosen->count() > 1 ? FinancialReportPage::branchSummary($chosen, $from, $to) : collect();
         $flow = $summary ? $report->flow() : null;
         $scopeLabel = $chosen->count() === 1 ? $chosen->first()->name : 'كل الفروع';
         $transactions = $summary

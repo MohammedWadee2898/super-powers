@@ -8,10 +8,8 @@ use App\Http\Requests\StoreSubscriptionPaymentRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Notifications\ActionCompleted;
-use App\Support\Closing\BranchClosingAccess;
 use App\Support\Closing\ClosingPeriods;
 use App\Support\Ledger\LedgerAmounts;
-use App\Support\Ledger\LineHistory;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Ledger\PaymentReferences;
 use App\Support\Ledger\WebPaymentOperation;
@@ -99,10 +97,7 @@ class SubscriptionPaymentController extends Controller
      */
     public function receipt(Request $request, Subscription $subscription, SubscriptionTransaction $transaction): InertiaResponse
     {
-        // Whoever records payments may print their receipts, even without access to the subscriptions list.
-        $auditor = BranchClosingAccess::audit($request->user()) && $request->user()->auditIncludesBranch($subscription->branch_id) && LineHistory::isInClosedDay($transaction);
-        abort_unless($auditor || $request->user()->can('view', $subscription) || $request->user()->can('recordPayment', $subscription), 403);
-        abort_if($request->user()->isAuditOnly() && ! $auditor, 403);
+        $this->authorize('viewReceipt', [$subscription, $transaction]);
         abort_unless($transaction->isPayment() || $transaction->isClearing(), 404);
 
         $subscription->loadMissing(['profile', 'branch', 'meterBox']);

@@ -6,9 +6,8 @@ use App\Enums\ReadingSubmissionStatus;
 use App\Http\Requests\ReviewReadingSubmissionRequest;
 use App\Models\ReadingCycle;
 use App\Models\ReadingSubmission;
-use App\Notifications\ActionCompleted;
 use App\Support\Queries\DataTableFilters;
-use App\Support\Readings\FieldReadingSync;
+use App\Support\Readings\ReviewReadingSubmission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,8 +19,6 @@ use Inertia\Response as InertiaResponse;
  */
 class ReadingSubmissionController extends Controller
 {
-    public function __construct(private FieldReadingSync $sync) {}
-
     public function index(Request $request, ReadingCycle $readingCycle): InertiaResponse
     {
         $this->authorize('view', $readingCycle);
@@ -62,24 +59,10 @@ class ReadingSubmissionController extends Controller
     /**
      * Save a held reading as the week's reading, or refuse it.
      */
-    public function review(ReviewReadingSubmissionRequest $request, ReadingSubmission $readingSubmission): RedirectResponse
+    public function review(ReviewReadingSubmissionRequest $request, ReadingSubmission $readingSubmission, ReviewReadingSubmission $review): RedirectResponse
     {
-
         $validated = $request->validated();
 
-        if ($validated['decision'] === 'accept') {
-            $why = $this->sync->accept($readingSubmission, $request->user(), $validated['note'] ?? null);
-
-            if ($why !== null) {
-                return back()->withErrors(['decision' => $why]);
-            }
-        } elseif (! $this->sync->reject($readingSubmission, $request->user(), $validated['note'] ?? null)) {
-            return back()->withErrors(['decision' => 'تمت مراجعة هذه القراءة من قبل.']);
-        }
-
-        $status = $validated['decision'] === 'accept' ? 'reading-submission-accepted' : 'reading-submission-rejected';
-        $request->user()->notify(new ActionCompleted($status, $readingSubmission->subscription->displayName()));
-
-        return back()->with('status', $status);
+        return back()->with('status', $review->handle($readingSubmission, $request->user(), $validated['decision'], $validated['note'] ?? null));
     }
 }
