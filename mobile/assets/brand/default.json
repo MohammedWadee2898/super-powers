@@ -1,8 +1,8 @@
 {
     "company": {
         "name": "مصعب العجل وأحمد الكفارنة",
-        "short_name": "MA",
-        "tagline": "للتجارة العامة"
+        "short_name": "مصعب العجل وأحمد الكفارنة",
+        "tagline": null
     },
     "logos": {
         "main": null,
@@ -25,10 +25,10 @@
             "ink2": "#373C44",
             "muted": "#59606A",
             "faint": "#606670",
-            "brand": "#CA4E05",
-            "brand_strong": "#AF4204",
-            "brand_tint": "#FBF1EE",
-            "brand_fill": "#CA4E05",
+            "brand": "#14213D",
+            "brand_strong": "#101B34",
+            "brand_tint": "#F2F4F6",
+            "brand_fill": "#14213D",
             "brand_fill_ink": "#FFFFFF",
             "action": "#24272E",
             "action_hover": "#343841",
@@ -52,11 +52,11 @@
             "ink2": "#D2D6DC",
             "muted": "#A2A9B3",
             "faint": "#8D949E",
-            "brand": "#DC642E",
-            "brand_strong": "#EA875E",
-            "brand_tint": "#391708",
-            "brand_fill": "#CA4E05",
-            "brand_fill_ink": "#FFFFFF",
+            "brand": "#E89E28",
+            "brand_strong": "#F0B65C",
+            "brand_tint": "#321D00",
+            "brand_fill": "#F5A524",
+            "brand_fill_ink": "#14213D",
             "action": "#39404A",
             "action_hover": "#444C58",
             "action_ink": "#FFFFFF",

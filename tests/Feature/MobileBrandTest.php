@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Support\Branding\BrandPalette;
+use App\Support\Branding\Brand;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
+/**
+ * The field app's brand: the company's name and logo with Super Powers'
+ * fixed fonts and colours, under the keys the installed apps already read.
+ */
 class MobileBrandTest extends TestCase
 {
     use RefreshDatabase;
@@ -21,43 +25,39 @@ class MobileBrandTest extends TestCase
         Storage::fake('public');
     }
 
-    public function test_the_app_gets_the_websites_default_look_before_anyone_signs_in(): void
+    public function test_the_app_gets_the_companys_name_and_logo_with_the_fixed_palette(): void
     {
         $required = Yaml::parseFile(__DIR__.'/mobile-api-contract.yaml')['components']['schemas']['BrandColors']['required'];
 
         $response = $this->getJson(route('mobile.v1.brand'))->assertOk()
-            ->assertJsonPath('company.name', 'مصعب العجل وأحمد الكفارنة')
-            ->assertJsonPath('logos.main', url('/images/logo-ma.svg'))
-            ->assertJsonPath('fonts.body', 'zain')
-            // The MA identity's orange, with theme.css's charcoal main button and graphite page.
-            ->assertJsonPath('colors.light.brand', '#CA4E05')
-            ->assertJsonPath('colors.light.action', '#24272E')
-            ->assertJsonPath('colors.light.page', '#ECEEF1')
-            ->assertJsonPath('colors.dark.brand', '#DC642E')
-            ->assertJsonPath('colors.dark.surface', '#15181D');
+            ->assertJsonPath('company', ['name' => 'مصعب العجل وأحمد الكفارنة', 'short_name' => 'مصعب العجل وأحمد الكفارنة', 'tagline' => null])
+            ->assertJsonPath('logos', ['main' => url('/images/logo-ma.svg'), 'light' => url('/images/logo-ma.svg'), 'icon' => url('/images/logo-ma.svg')])
+            ->assertJsonPath('fonts', ['body' => 'zain', 'heading' => 'zain'])
+            // Super Powers' navy with white on it in the light theme, its amber with navy on it in the dark.
+            ->assertJsonPath('colors.light.brand_fill', '#14213D')
+            ->assertJsonPath('colors.light.brand_fill_ink', '#FFFFFF')
+            ->assertJsonPath('colors.dark.brand_fill', '#F5A524')
+            ->assertJsonPath('colors.dark.brand_fill_ink', '#14213D')
+            ->assertJsonPath('colors.light.action', '#24272E');
 
         foreach (['light', 'dark'] as $theme) {
             $this->assertSame($required, array_keys($response->json("colors.$theme")));
         }
+
+        $this->assertSame($response->json(), $this->getJson('/api/v2/brand')->json());
     }
 
-    public function test_a_companys_own_identity_reaches_the_app_in_both_themes(): void
+    public function test_a_new_logo_reaches_the_app_and_changes_only_the_name_and_logos(): void
     {
-        $before = $this->getJson(route('mobile.v1.brand'))->json('fingerprint');
-        Artisan::call('brand:import', ['file' => resource_path('brand/companies/ma/ma.json')]);
-        $palette = BrandPalette::fromHex('#E2642A');
-        $hex = fn (string $triple): string => vsprintf('#%02X%02X%02X', array_map('intval', explode(' ', $triple)));
+        $before = $this->getJson(route('mobile.v1.brand'))->json();
 
-        $response = $this->getJson(route('mobile.v1.brand'))->assertOk()
-            ->assertJsonPath('company.name', 'مصعب العجل وأحمد الكفارنة')
-            ->assertJsonPath('company.tagline', 'للتجارة العامة')
-            ->assertJsonPath('colors.light.brand', $hex($palette['light'][500]))
-            ->assertJsonPath('colors.dark.brand', $hex($palette['dark'][600]))
-            ->assertJsonPath('colors.light.brand_fill_ink', '#FFFFFF');
+        app(Brand::class)->update('شركة خليل', null, UploadedFile::fake()->image('khalil.png', 120, 60));
+        $after = $this->getJson(route('mobile.v1.brand'))->assertOk()->json();
 
-        $this->assertStringStartsWith(url('/storage/brand/main-'), $response->json('logos.main'));
-        $this->assertStringStartsWith(url('/storage/brand/light-'), $response->json('logos.light'));
-        $this->assertNotSame($before, $response->json('fingerprint'));
+        $this->assertSame('شركة خليل', $after['company']['name']);
+        $this->assertStringStartsWith(url('/storage/brand/logo-'), $after['logos']['main']);
+        $this->assertSame([$before['fonts'], $before['colors']], [$after['fonts'], $after['colors']]);
+        $this->assertNotSame($before['fingerprint'], $after['fingerprint']);
     }
 
     public function test_the_look_the_app_ships_with_is_the_servers_default(): void

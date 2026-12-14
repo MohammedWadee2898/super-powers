@@ -3,11 +3,12 @@
 namespace App\Support\Branding;
 
 /**
- * The company's identity as the field app draws it: its names, logos, fonts
- * and the colours of both themes. The colours are read from the same
- * variables the website paints with (resources/css/theme.css, then the
- * company's own stylesheet from Brand::stylesheet()), so the app always
- * looks like the site, whatever the Super Admin sets.
+ * The identity the field app draws: the company's name and logo, with Super
+ * Powers' fixed fonts and colours in both themes. The colours are read from
+ * the same variables the website paints with (resources/css/theme.css), so
+ * the app always looks like the site. The keys are the app's first API's,
+ * kept for the apps already installed: `short_name` is the name, `tagline`
+ * is empty and every logo is the company's one logo.
  */
 class MobileBrand
 {
@@ -45,9 +46,6 @@ class MobileBrand
         'hero_to' => ['graphite-900', 'graphite-900'],
     ];
 
-    /** The font each of the website's font choices (BrandDesign) is drawn with in the app. */
-    public const FONTS = ['zain', 'plex', 'alexandria', 'cairo', 'tajawal', 'kufi', 'messiri'];
-
     public function __construct(private Brand $brand) {}
 
     /**
@@ -55,28 +53,18 @@ class MobileBrand
      */
     public function payload(): array
     {
-        $profile = $this->brand->profile();
-        [$light, $dark] = $this->variables();
+        $name = $this->brand->profile()['name'];
+        $logo = url($this->brand->logoUrl());
+        [$light, $dark] = self::variables();
         $pick = fn (array $variables, int $theme): array => array_map(
             fn (array $names): string => self::hex($variables[$names[$theme]]),
             self::COLORS,
         );
 
         $payload = [
-            'company' => [
-                'name' => $profile['company']['name'],
-                'short_name' => $profile['company']['shortName'] ?? $profile['company']['name'],
-                'tagline' => $profile['company']['tagline'],
-            ],
-            'logos' => [
-                'main' => url($this->brand->logoUrl('main')),
-                'light' => url($this->brand->logoUrl('light')),
-                'icon' => url($this->brand->logoUrl('icon')),
-            ],
-            'fonts' => [
-                'body' => in_array($profile['design']['bodyFont'], self::FONTS, true) ? $profile['design']['bodyFont'] : 'zain',
-                'heading' => in_array($profile['design']['headingFont'], self::FONTS, true) ? $profile['design']['headingFont'] : 'zain',
-            ],
+            'company' => ['name' => $name, 'short_name' => $name, 'tagline' => null],
+            'logos' => ['main' => $logo, 'light' => $logo, 'icon' => $logo],
+            'fonts' => ['body' => 'zain', 'heading' => 'zain'],
             'colors' => ['light' => $pick($light, 0), 'dark' => $pick($dark, 1)],
         ];
 
@@ -86,16 +74,15 @@ class MobileBrand
 
     /**
      * The website's colour variables (`R G B`) in the light and the dark
-     * theme: theme.css's own, under the company's stylesheet.
+     * theme, from theme.css.
      *
      * @return array{0: array<string, string>, 1: array<string, string>}
      */
-    private function variables(): array
+    private static function variables(): array
     {
         $theme = self::declarations((string) file_get_contents(resource_path('css/theme.css')));
-        $company = self::declarations($this->brand->stylesheet() ?? '');
-        $light = [...$theme['light'], ...$company['light']];
-        $dark = [...$light, ...$theme['dark'], ...$company['dark']];
+        $light = $theme['light'];
+        $dark = [...$light, ...$theme['dark']];
 
         return [self::resolved($light), self::resolved($dark)];
     }

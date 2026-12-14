@@ -14,6 +14,7 @@ use App\Support\Messaging\SmsGateway;
 use ArrayObject;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -40,8 +41,6 @@ class TenantIsolationTest extends TestCase
     private Tenant $alpha;
 
     private Tenant $beta;
-
-    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
     protected function setUp(): void
     {
@@ -142,33 +141,18 @@ class TenantIsolationTest extends TestCase
     {
         $root = $this->useTemporaryDisks();
 
-        $this->alpha->run(fn () => app(Brand::class)->import(['version' => Brand::VERSION, 'company' => ['name' => 'ألفا للطاقة'], 'logos' => ['main' => 'data:image/png;base64,'.self::PNG]]));
+        $this->alpha->run(fn () => app(Brand::class)->update('ألفا للطاقة', null, UploadedFile::fake()->image('alpha.png', 40, 40)));
         $this->beta->run(fn () => Storage::disk('local')->put('documents/contract.pdf', 'beta contract'));
 
         $alphaBrand = $this->getJson('http://alpha.test/api/mobile/v1/brand')->assertOk();
         $this->assertSame('ألفا للطاقة', $alphaBrand->json('company.name'));
-        $this->assertStringStartsWith('http://alpha.test/storage/tenantalpha/brand/main-', $alphaBrand->json('logos.main'));
+        $this->assertStringStartsWith('http://alpha.test/storage/tenantalpha/brand/logo-', $alphaBrand->json('logos.main'));
         $this->assertFileExists($root.'/public/tenantalpha/'.substr($alphaBrand->json('logos.main'), strlen('http://alpha.test/storage/tenantalpha/')));
 
         $this->assertNotSame('ألفا للطاقة', $this->getJson('http://beta.test/api/mobile/v1/brand')->json('company.name'));
         $this->assertFalse($this->alpha->run(fn () => Storage::disk('local')->exists('documents/contract.pdf')));
         $this->assertSame('beta contract', $this->beta->run(fn () => Storage::disk('local')->get('documents/contract.pdf')));
         $this->assertSame([], $this->beta->run(fn () => Storage::disk('public')->allFiles()));
-    }
-
-    public function test_an_identity_command_works_on_the_company_it_is_run_for_and_never_outside_one(): void
-    {
-        $root = $this->useTemporaryDisks();
-        $file = "{$root}/identity.json";
-        File::ensureDirectoryExists($root);
-        File::put($file, json_encode(['version' => Brand::VERSION, 'company' => ['name' => 'بيتا للطاقة'], 'logos' => ['main' => '/images/logo-ma.svg']]));
-
-        $this->artisan('brand:import', ['file' => $file])->expectsOutputToContain('tenants:run brand:import')->assertFailed();
-        $this->assertDirectoryDoesNotExist("{$root}/local/brand");
-
-        $this->artisan('tenants:run', ['commandname' => 'brand:import', '--tenants' => ['beta'], '--argument' => ["file={$file}"]])->assertSuccessful();
-        $this->assertSame('بيتا للطاقة', $this->beta->run(fn () => app(Brand::class)->profile()['company']['name']));
-        $this->assertNotSame('بيتا للطاقة', $this->alpha->run(fn () => app(Brand::class)->profile()['company']['name']));
     }
 
     public function test_a_queued_job_runs_in_the_company_that_queued_it(): void
