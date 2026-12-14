@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\PlanLimit;
 use App\Enums\SubscriptionStatus;
 use App\Http\Requests\StoreSubscriptionRequest;
 use App\Http\Requests\UpdateSubscriptionRequest;
@@ -11,11 +10,9 @@ use App\Models\MessageBatch;
 use App\Models\MeterReading;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
-use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchScope;
 use App\Support\Ledger\StatementBuilder;
 use App\Support\Navigation\DashboardReturn;
-use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Queries\SubscriptionListQuery;
 use App\Support\Readings\ReadingWeeks;
@@ -23,11 +20,10 @@ use App\Support\RecordDeletion;
 use App\Support\Reports\DailySeries;
 use App\Support\Subscriptions\SubscriptionForm;
 use App\Support\Subscriptions\SubscriptionPage;
+use App\Support\Subscriptions\SubscriptionRegistration;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -108,43 +104,9 @@ class SubscriptionController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreSubscriptionRequest $request, PlanFeatures $plan): RedirectResponse
+    public function store(StoreSubscriptionRequest $request, SubscriptionRegistration $registration): RedirectResponse
     {
-        $actor = auth()->user();
-        $data = $request->safe()->except(['charge_subscription_fee', 'source_subscription_id']);
-        $chargeSubscriptionFee = $request->boolean('charge_subscription_fee');
-        $sourceSubscription = $request->sourceSubscription();
-
-        if (! $actor->isSuperAdmin()) {
-            $data['branch_id'] = $actor->workBranchId();
-        }
-
-        $data['registered_by'] = $actor->id;
-        // A subscription connected when registered starts today, unless a date was picked.
-        if ($data['status'] === SubscriptionStatus::Active->value && blank($data['subscription_date'] ?? null)) {
-            $data['subscription_date'] = DailySeries::today()->toDateString();
-        }
-        $data = SubscriptionPage::enforceMinimumChargePermission($actor, $data);
-        $data = SubscriptionPage::enforceKilowattPricePermission($actor, $data);
-
-        $subscription = $plan->withRoomFor(PlanLimit::Subscriptions, fn (): Subscription => DB::transaction(function () use ($data, $actor, $chargeSubscriptionFee, $sourceSubscription): Subscription {
-            $subscription = new Subscription($data);
-
-            if ($sourceSubscription !== null) {
-                $profile = $sourceSubscription->profile()->lockForUpdate()->firstOrFail();
-                $subscription->profile()->associate($profile);
-            }
-
-            $subscription->save();
-
-            if ($chargeSubscriptionFee) {
-                SubscriptionPage::chargeSubscriptionFee($subscription, $actor);
-            }
-
-            return $subscription;
-        }));
-
-        $actor->notify(new ActionCompleted('subscription-created', $subscription->displayName()));
+        $registration->register($request);
 
         return DashboardReturn::redirectAfterSave($request, 'subscriptions.index', 'subscription-created');
     }
@@ -168,34 +130,9 @@ class SubscriptionController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateSubscriptionRequest $request, Subscription $subscription): RedirectResponse
+    public function update(UpdateSubscriptionRequest $request, Subscription $subscription, SubscriptionRegistration $registration): RedirectResponse
     {
-        $data = $request->safe()->except(['charge_subscription_fee']);
-        $data = SubscriptionPage::enforceMinimumChargePermission(auth()->user(), $data, $subscription);
-        $data = SubscriptionPage::enforceKilowattPricePermission(auth()->user(), $data, $subscription);
-        // Only a subscription without the fee on the account is validated for charging it.
-        $chargeSubscriptionFee = (bool) $request->validated('charge_subscription_fee', false);
-
-        // Activating a subscription who was not active starts their subscription today, unless a date was picked;
-        // one who had been active before is connected again, keeping the day they first subscribed.
-        if ($data['status'] === SubscriptionStatus::Active->value && $subscription->status !== SubscriptionStatus::Active) {
-            $dates = $subscription->datesWhenActivated();
-            $datePicked = ($data['subscription_date'] ?? null) !== $subscription->subscription_date?->format('Y-m-d');
-            $data = [...$data, ...($datePicked ? Arr::except($dates, 'subscription_date') : $dates)];
-        }
-
-        DB::transaction(function () use ($subscription, $data, $chargeSubscriptionFee, $request): void {
-            Subscription::query()->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
-            $subscription->refresh();
-            $this->authorize('update', $subscription);
-            $subscription->profile()->lockForUpdate()->firstOrFail();
-            $subscription->update($data);
-
-            if ($chargeSubscriptionFee) {
-                SubscriptionPage::chargeSubscriptionFee($subscription, $request->user());
-            }
-        });
-        $request->user()->notify(new ActionCompleted('subscription-updated', $subscription->displayName()));
+        $registration->change($request, $subscription);
 
         return DashboardReturn::redirectAfterSave($request, 'subscriptions.index', 'subscription-updated');
     }

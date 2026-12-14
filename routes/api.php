@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\V2\ReadingDistributionController;
 use App\Http\Controllers\Api\V2\ReportController;
 use App\Http\Controllers\Api\V2\SessionController;
 use App\Http\Controllers\Api\V2\SubscriptionController;
+use App\Http\Controllers\Api\V2\SubscriptionRegistrationController;
+use App\Http\Controllers\Api\V2\TariffSegmentController;
 use App\Http\Controllers\Mobile\MobileAdjustmentController;
 use App\Http\Controllers\Mobile\MobileBrandController;
 use App\Http\Controllers\Mobile\MobileCashBoxController;
@@ -130,6 +132,20 @@ Route::prefix('v2')->name('v2.')->group(function (): void {
                 });
             });
 
+            // Phase 5c: registering and editing subscribers, and their customer segments, as the website does
+            // (no plan feature beyond the app's own; the plan's subscriber limit applies to registering).
+            Route::middleware('throttle:v2-read')->group(function (): void {
+                Route::get('/subscriptions/new', [SubscriptionRegistrationController::class, 'create'])->name('subscriptions.create');
+                Route::get('/subscriptions/{subscription}/edit', [SubscriptionRegistrationController::class, 'edit'])->whereNumber('subscription')->name('subscriptions.edit');
+                Route::get('/meter-boxes/options', [SubscriptionRegistrationController::class, 'meterBoxes'])->name('meter-boxes.options');
+                Route::get('/tariff-segments', [TariffSegmentController::class, 'index'])->name('tariff-segments.index');
+            });
+            Route::middleware(['throttle:v2-write', 'v2.idempotent'])->group(function (): void {
+                Route::post('/subscriptions', [SubscriptionRegistrationController::class, 'store'])->name('subscriptions.store');
+                Route::put('/subscriptions/{subscription}', [SubscriptionRegistrationController::class, 'update'])->whereNumber('subscription')->name('subscriptions.update');
+                Route::post('/tariff-segments', [TariffSegmentController::class, 'store'])->name('tariff-segments.store');
+                Route::put('/tariff-segments/{tariff_segment}', [TariffSegmentController::class, 'update'])->whereNumber('tariff_segment')->name('tariff-segments.update');
+            });
             Route::middleware('v2.feature:sms_messaging')->group(function (): void {
                 Route::get('/messages/subscribers', [MessageController::class, 'subscribers'])->middleware('throttle:v2-read')->name('messages.subscribers');
                 Route::get('/subscriptions/{subscription}/messages', [MessageController::class, 'index'])->whereNumber('subscription')->middleware('throttle:v2-read')->name('subscriptions.messages.index');

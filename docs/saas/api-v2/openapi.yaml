@@ -106,6 +106,8 @@ tags:
     description: القراءات الميدانية والتوزيع والاعتماد (5أ + 5ب)
   - name: collections
     description: المشتركون، الدفعات، التحميل/الخصم/المقاصة (5أ)
+  - name: subscribers
+    description: تسجيل المشتركين وتعديلهم وتصنيف الزبائن (5ج)
   - name: statement
     description: كشف الحساب والوصل (5ب)
   - name: messages
@@ -965,6 +967,39 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Validation' }
+    post:
+      tags: [subscribers]
+      operationId: storeSubscription
+      summary: تسجيل مشترك — 5ج
+      description: 'قواعد الويب نفسها (`StoreSubscriptionRequest`) والحفظ نفسه (`App\Support\Subscriptions\SubscriptionRegistration`): فرع المستخدم (أو ما يختاره المدير العام)، والحد الأدنى من القاطع لمن لا يملك صلاحيته، وسعر الكيلو لمن يملك صلاحيته فقط، وحد الخطة (`errors.plan_limit`)، وتحميل رسوم الاشتراك عند طلبه.'
+      x-source:
+        web: SubscriptionController@store
+        form_request: StoreSubscriptionRequest (SubscriptionPolicy::create)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionInput' }
+      responses:
+        '201':
+          description: سُجّل
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription]
+                properties:
+                  subscription: { $ref: '#/components/schemas/SubscriptionFields' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
 
   /subscriptions/{subscription}:
     get:
@@ -988,6 +1023,41 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [subscribers]
+      operationId: updateSubscription
+      summary: تعديل مشترك — 5ج
+      description: 'قواعد الويب نفسها (`UpdateSubscriptionRequest`، ومنها: لا يعود مشترك سبق تفعيله إلى «قيد الانتظار»، ولا يتغير مبلغ رسوم حُمّلت) والحفظ نفسه (`SubscriptionRegistration::change`). المشترك خارج فروع المستخدم غير موجود (404).'
+      x-source:
+        web: SubscriptionController@update
+        form_request: Api\V2\UpdateSubscriptionRequest (UpdateSubscriptionRequest، SubscriptionPolicy::update)
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubscriptionInput' }
+      responses:
+        '200':
+          description: حُفظ
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription]
+                properties:
+                  subscription: { $ref: '#/components/schemas/SubscriptionFields' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
 
   /subscriptions/{subscription}/transactions:
     get:
@@ -1086,6 +1156,193 @@ paths:
                 properties:
                   id: { type: integer }
                   phone: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /subscriptions/new:
+    get:
+      tags: [subscribers]
+      operationId: newSubscriptionForm
+      summary: خيارات نموذج المشترك الجديد — 5ج
+      description: 'خيارات صفحة «مشترك جديد» على الويب (`SubscriptionForm::subscriptionFormOptions`) وما يحق للمستخدم تحديده. الطبلونات لا تُرسل هنا: يبحث عنها النموذج أثناء الكتابة (`/meter-boxes/options`).'
+      x-source:
+        web: SubscriptionController@create
+        policy: SubscriptionPolicy::create
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [form]
+                properties:
+                  form: { $ref: '#/components/schemas/SubscriptionFormOptions' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /subscriptions/{subscription}/edit:
+    get:
+      tags: [subscribers]
+      operationId: editSubscriptionForm
+      summary: حقول المشترك وخيارات نموذج التعديل — 5ج
+      description: 'حقول التعديل كما يرسلها الويب (`SubscriptionForm::subscriptionEditableFields`) وخيارات النموذج. المشترك خارج فروع المستخدم غير موجود (404).'
+      x-source:
+        web: SubscriptionController@edit
+        policy: SubscriptionPolicy::update
+      parameters:
+        - $ref: '#/components/parameters/Subscription'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription, form]
+                properties:
+                  subscription: { $ref: '#/components/schemas/SubscriptionFields' }
+                  form: { $ref: '#/components/schemas/SubscriptionFormOptions' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /meter-boxes/options:
+    get:
+      tags: [subscribers]
+      operationId: meterBoxOptions
+      summary: البحث عن طبلون لنموذج المشترك — 5ج
+      description: 'بحث القائمة المنسدلة على الويب نفسه (`App\Support\Subscriptions\MeterBoxOptions`): الطبلونات التي يراها المستخدم، 30 على الأكثر، الأقرب أولًا.'
+      x-source:
+        web: MeterBoxOptionController@index
+        form_request: ListMeterBoxOptionsRequest (SubscriptionPolicy::viewAny)
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: branch_id, in: query, schema: { type: integer } }
+        - { name: sub_area_id, in: query, schema: { type: integer } }
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, hint, branch_id]
+                      properties:
+                        id: { type: integer }
+                        label: { type: string }
+                        hint: { type: string }
+                        branch_id: { type: integer }
+                        sub_area_id: { type: [integer, 'null'] }
+                  has_more: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /tariff-segments:
+    get:
+      tags: [subscribers]
+      operationId: listTariffSegments
+      summary: تصنيف الزبائن — 5ج
+      description: 'التصنيفات كما في صفحة التعرفات على الويب، مع ما يحق للمستخدم إضافته وتعديله (صلاحيات التعرفات).'
+      x-source:
+        web: TariffController@index (segments)
+        policy: TariffSegmentPolicy::viewAny
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, can_create]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/TariffSegment'
+                        - type: object
+                          required: [can_update]
+                          properties:
+                            can_update: { type: boolean }
+                  can_create: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [subscribers]
+      operationId: storeTariffSegment
+      summary: إضافة تصنيف — 5ج
+      x-source:
+        web: TariffSegmentController@store
+        form_request: StoreTariffSegmentRequest (TariffSegmentPolicy::create)
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TariffSegmentInput' }
+      responses:
+        '201':
+          description: أُضيف
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TariffSegment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OperationConflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '423': { $ref: '#/components/responses/TenantLocked' }
+
+  /tariff-segments/{segment}:
+    put:
+      tags: [subscribers]
+      operationId: updateTariffSegment
+      summary: تعديل اسم تصنيف — 5ج
+      x-source:
+        web: TariffSegmentController@update
+        form_request: UpdateTariffSegmentRequest (TariffSegmentPolicy::update)
+      parameters:
+        - $ref: '#/components/parameters/Segment'
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TariffSegmentInput' }
+      responses:
+        '200':
+          description: حُفظ
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TariffSegment' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2703,6 +2960,11 @@ components:
       in: path
       required: true
       schema: { type: integer }
+    Segment:
+      name: segment
+      in: path
+      required: true
+      schema: { type: integer }
     Cycle:
       name: cycle
       in: path
@@ -3028,12 +3290,131 @@ components:
         business_date: { type: string, format: date, description: 'تاريخ اليوم بتوقيت الشركة (business_timezone)' }
         business_timezone: { type: string, example: Asia/Gaza }
 
+    SubscriptionFormOptions:
+      type: object
+      description: 'خيارات نموذج المشترك (`SubscriptionForm::subscriptionFormOptions`). `branches` فارغة إلا للمدير العام؛ لغيره يُحفظ المشترك في فرع عمله.'
+      required: [branches, tariffs, segments, circuit_breakers, sub_areas, statuses, accounting_types, can_choose_branch, can_edit_minimum_charge, can_edit_kilowatt_price]
+      properties:
+        branches:
+          type: array
+          items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+        tariffs:
+          type: array
+          items: { type: object, required: [id, label, rate], properties: { id: { type: integer }, label: { type: string }, rate: { type: string } } }
+        segments:
+          type: array
+          items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+        circuit_breakers:
+          type: array
+          items: { type: object, required: [id, ampere, minimum_payment], properties: { id: { type: integer }, ampere: { type: integer }, minimum_payment: { type: string } } }
+        sub_areas:
+          type: array
+          items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+        statuses:
+          type: array
+          items: { $ref: '#/components/schemas/Option' }
+        accounting_types:
+          type: array
+          items: { $ref: '#/components/schemas/Option' }
+        can_choose_branch: { type: boolean }
+        can_edit_minimum_charge: { type: boolean, description: 'بدونها يأخذ المشترك الحد الأدنى لقاطعه (أو يبقى حده الحالي)، مهما أُرسل.' }
+        can_edit_kilowatt_price: { type: boolean, description: 'بدونها لا يُقرأ `kilowatt_price` من الطلب.' }
+
+    Option:
+      type: object
+      required: [value, label]
+      properties:
+        value: { type: string }
+        label: { type: string }
+
+    SubscriptionFields:
+      type: object
+      description: 'حقول المشترك القابلة للتعديل كما يرسلها الويب (`SubscriptionForm::subscriptionEditableFields`).'
+      required: [id, account_number, full_name, display_name, tariff_id, branch_id, status, accounting_type, minimum_charge, has_been_active, subscription_fee_charged, meter_box]
+      properties:
+        id: { type: integer }
+        account_number: { type: [string, 'null'] }
+        subscriber_number: { type: [string, integer, 'null'] }
+        full_name: { type: string }
+        subscription_name: { type: [string, 'null'] }
+        display_name: { type: string }
+        national_id: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        subscription_phone: { type: [string, 'null'] }
+        contact_phone: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        meter_box_id: { type: [integer, 'null'] }
+        meter_box:
+          type: [object, 'null']
+          required: [id, label]
+          properties:
+            id: { type: integer }
+            label: { type: string }
+        tariff_id: { type: integer }
+        tariff_segment_id: { type: [integer, 'null'] }
+        branch_id: { type: integer }
+        status: { type: string, enum: [active, suspended, disconnected] }
+        accounting_type: { type: string, enum: [weekly, monthly] }
+        circuit_breaker_id: { type: [integer, 'null'] }
+        minimum_charge: { type: string }
+        kilowatt_price: { type: [string, 'null'] }
+        initial_reading: { type: [number, 'null'], description: 'قراءة العداد عند التوصيل (رقم)' }
+        subscription_fee: { type: [string, 'null'] }
+        has_been_active: { type: boolean, description: 'سبق تفعيله: يُفصل ولا يعود إلى «قيد الانتظار».' }
+        subscription_fee_charged: { type: boolean, description: 'الرسوم على الحساب: لا يتغير مبلغها، ولا تُحمّل ثانية.' }
+        subscription_date: { type: [string, 'null'], format: date }
+        reconnected_at: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'] }
+
+    SubscriptionInput:
+      type: object
+      description: 'حقول `StoreSubscriptionRequest` / `UpdateSubscriptionRequest` كما هي على الويب (الرسائل والقواعد منها). `branch_id` للمدير العام فقط؛ `source_subscription_id` لإضافة اشتراك آخر لصاحب ملف موجود عند التسجيل فقط.'
+      required: [operation_id, full_name, tariff_id, status, minimum_charge]
+      properties:
+        operation_id: { $ref: '#/components/schemas/OperationId' }
+        full_name: { type: string, maxLength: 255 }
+        subscription_name: { type: [string, 'null'], maxLength: 255 }
+        national_id: { type: [string, 'null'], description: '9 أرقام' }
+        phone: { type: [string, 'null'], description: '^05[69][0-9]{7}$' }
+        subscription_phone: { type: [string, 'null'], description: '^05[69][0-9]{7}$' }
+        address: { type: [string, 'null'], maxLength: 1000 }
+        meter_box_id: { type: [integer, 'null'], description: 'طبلون من فرع المشترك' }
+        tariff_id: { type: integer }
+        tariff_segment_id: { type: [integer, 'null'] }
+        branch_id: { type: integer }
+        status: { type: string, enum: [active, suspended, disconnected] }
+        accounting_type: { type: string, enum: [weekly, monthly] }
+        circuit_breaker_id: { type: [integer, 'null'] }
+        minimum_charge: { type: [string, number] }
+        kilowatt_price: { type: [string, number, 'null'] }
+        initial_reading: { type: [string, number, 'null'], description: 'إلزامية لمشترك فعّال' }
+        subscription_fee: { type: [string, number, 'null'] }
+        charge_subscription_fee: { type: boolean }
+        subscription_date: { type: [string, 'null'], format: date }
+        notes: { type: [string, 'null'], maxLength: 2000 }
+        source_subscription_id: { type: [integer, 'null'] }
+
+    TariffSegment:
+      type: object
+      required: [id, name, subscriptions_count]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        subscriptions_count: { type: integer }
+
+    TariffSegmentInput:
+      type: object
+      required: [operation_id, name]
+      properties:
+        operation_id: { $ref: '#/components/schemas/OperationId' }
+        name: { type: string, maxLength: 100, description: 'فريد' }
+
     Screen:
       type: object
       required: [key, phase]
       properties:
         key: { type: string, example: readings.entry }
-        phase: { type: string, enum: ['5a', '5b'] }
+        phase: { type: string, enum: ['5a', '5b', '5c'] }
         group: { type: string, enum: [field, collections, finance, reports, account] }
         title: { type: string }
         icon: { type: string }

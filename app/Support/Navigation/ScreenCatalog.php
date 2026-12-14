@@ -10,6 +10,7 @@ use App\Models\MeterReading;
 use App\Models\ReadingCycle;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
+use App\Models\TariffSegment;
 use App\Models\User;
 use App\Support\Closing\BankTransferAuditing;
 use App\Support\Closing\BranchClosingAccess;
@@ -18,7 +19,7 @@ use App\Support\Reports\FinancialReportAccess;
 use Closure;
 
 /**
- * The app's screens (phases 5a and 5b of docs/saas/api-v2/SCREENS.md) and who sees
+ * The app's screens (phases 5a, 5b and 5c of docs/saas/api-v2/SCREENS.md) and who sees
  * each, for `GET /api/v2/me` (GAPS G1). Each screen is shown when the
  * company's plan has its feature and the user passes the same check the
  * screen's endpoints authorize with: the rule below names that Policy or
@@ -100,6 +101,30 @@ class ScreenCatalog
                 'allows' => fn (User $user): bool => $user->can('viewOwnCashBoxes', Subscription::class) && $user->workBranchId() !== null],
             'account' => ['group' => 'account', 'title' => 'Account', 'icon' => 'account', 'offline' => true, 'feature' => 'mobile_app', 'allows' => $always],
             ...self::dailyAdministration(),
+            ...self::subscriberManagement(),
+        ];
+    }
+
+    /**
+     * Phase 5c: registering and editing subscribers and naming their
+     * customer segments, as the website does. No plan feature beyond the
+     * app's own, as on the website.
+     *
+     * @return array<string, array{group: string, title: string, icon: string, offline: bool, feature: string, allows: Closure(User): bool, phase: string}>
+     */
+    private static function subscriberManagement(): array
+    {
+        $screen = fn (string $title, string $icon, Closure $allows): array => [
+            'group' => 'collections', 'title' => $title, 'icon' => $icon, 'offline' => false, 'feature' => 'mobile_app', 'allows' => $allows, 'phase' => '5c',
+        ];
+
+        return [
+            // SubscriptionPolicy::create (StoreSubscriptionRequest).
+            'subscriptions.create' => $screen('New subscriber', 'user-plus', fn (User $user): bool => $user->can('create', Subscription::class)),
+            // SubscriptionPolicy::update (per subscription: the permission in the work branch, or a Super Admin).
+            'subscriptions.edit' => $screen('Edit subscriber', 'user-edit', fn (User $user): bool => $user->isSuperAdmin() || $user->hasPermission(PermissionKey::UpdateSubscriptions)),
+            // TariffSegmentPolicy::viewAny; adding and renaming TariffSegmentPolicy::create / update.
+            'segments.manage' => $screen('Customer segments', 'tags', fn (User $user): bool => $user->can('viewAny', TariffSegment::class)),
         ];
     }
 

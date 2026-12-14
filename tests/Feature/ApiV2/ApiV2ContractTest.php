@@ -15,6 +15,8 @@ use App\Models\ReadingCycle;
 use App\Models\ReadingEntrySetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
+use App\Models\Tariff;
+use App\Models\TariffSegment;
 use App\Models\User;
 use App\Notifications\ActionCompleted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -205,6 +207,34 @@ class ApiV2ContractTest extends TestCase
     /**
      * Checks an answer against the schema its operation gives its status.
      */
+    public function test_the_subscriber_management_answers_match_their_schemas(): void
+    {
+        $owner = User::factory()->superAdmin()->create();
+        $branch = Branch::factory()->create();
+        $box = MeterBox::factory()->create(['branch_id' => $branch->id]);
+        $segment = TariffSegment::factory()->create(['name' => 'مدارس']);
+        $tariff = Tariff::query()->value('id') ?? Tariff::factory()->residential()->create()->id;
+        $subscriber = [
+            'full_name' => 'أحمد سالم', 'national_id' => '012345678', 'phone' => '0591234567', 'tariff_id' => $tariff, 'tariff_segment_id' => $segment->id,
+            'branch_id' => $branch->id, 'meter_box_id' => $box->id, 'status' => 'active', 'minimum_charge' => '15', 'initial_reading' => '120',
+        ];
+
+        $this->asApp($owner);
+        $this->check('get', '/subscriptions/new', $this->getJson('/api/v2/subscriptions/new'));
+        $id = $this->check('post', '/subscriptions', $this->postJson('/api/v2/subscriptions', ['operation_id' => $this->operationId(), ...$subscriber]))->json('subscription.id');
+        $this->check('post', '/subscriptions', $this->postJson('/api/v2/subscriptions', ['operation_id' => $this->operationId(), ...$subscriber]));
+        $this->check('get', '/subscriptions/{subscription}/edit', $this->getJson("/api/v2/subscriptions/{$id}/edit"));
+        $this->check('put', '/subscriptions/{subscription}', $this->putJson("/api/v2/subscriptions/{$id}", ['operation_id' => $this->operationId(), ...$subscriber, 'full_name' => 'سامي']));
+        $this->check('put', '/subscriptions/{subscription}', $this->putJson('/api/v2/subscriptions/999999', ['operation_id' => $this->operationId(), ...$subscriber]));
+        $this->check('get', '/meter-boxes/options', $this->getJson('/api/v2/meter-boxes/options?search='.urlencode($box->box_number)));
+        $this->check('get', '/tariff-segments', $this->getJson('/api/v2/tariff-segments'));
+        $added = $this->check('post', '/tariff-segments', $this->postJson('/api/v2/tariff-segments', ['operation_id' => $this->operationId(), 'name' => 'مساجد']))->json('id');
+        $this->check('post', '/tariff-segments', $this->postJson('/api/v2/tariff-segments', ['operation_id' => $this->operationId(), 'name' => 'مساجد']));
+        $this->check('put', '/tariff-segments/{segment}', $this->putJson("/api/v2/tariff-segments/{$added}", ['operation_id' => $this->operationId(), 'name' => 'مساجد ومراكز']));
+
+        $this->assertSame([], $this->mismatches, implode("\n", $this->mismatches));
+    }
+
     private function check(string $method, string $path, TestResponse $response): TestResponse
     {
         $operation = $this->contract()['paths'][$path][$method] ?? null;
