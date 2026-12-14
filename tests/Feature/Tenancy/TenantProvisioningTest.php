@@ -29,6 +29,7 @@ class TenantProvisioningTest extends TestCase
 
         $this->assertSame(['north.superpowers.test'], $tenant->domains->pluck('domain')->all());
         $this->assertTrue($tenant->isActive());
+        $this->assertFalse($tenant->usesInstallDefaults());
         $this->assertTrue($tenant->database()->manager()->databaseExists($database));
         $tenant->run(function (): void {
             $this->assertSame(count(File::glob(database_path('migrations/tenant/*.php'))), DB::table('migrations')->count());
@@ -74,12 +75,35 @@ class TenantProvisioningTest extends TestCase
     public function test_a_database_that_already_holds_a_company_is_left_to_adoption(): void
     {
         $existing = $this->makeCompany('alpha');
+        // Its record gone, as the single-company install's database before adoption.
+        $existing->delete();
 
         $this->artisan('tenants:create', ['id' => 'copy', 'name' => 'نسخة', '--domain' => 'copy.test', '--database' => $existing->database()->getName(), '--existing-database' => true])
             ->expectsOutputToContain('tenants:adopt')
             ->assertFailed();
 
         $this->assertNull(Tenant::query()->find('copy'));
+    }
+
+    public function test_a_database_another_company_uses_is_refused(): void
+    {
+        $alpha = $this->makeCompany('alpha');
+
+        $this->artisan('tenants:create', ['id' => 'copy', 'name' => 'نسخة', '--domain' => 'copy.test', '--database' => $alpha->database()->getName(), '--existing-database' => true])
+            ->expectsOutputToContain('Another company already uses the database')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('copy'));
+    }
+
+    public function test_the_platform_addresses_cannot_be_a_company_address(): void
+    {
+        config(['tenancy.central_domains' => ['superpowers.test'], 'tenancy.subdomain_base' => 'companies.test']);
+
+        $this->artisan('tenants:create', ['id' => 'central', 'name' => 'المنصة', '--domain' => 'superpowers.test'])->expectsOutputToContain("the platform's own address")->assertFailed();
+        $this->artisan('tenants:create', ['id' => 'base', 'name' => 'الأساس', '--domain' => 'Companies.test'])->expectsOutputToContain("the platform's own address")->assertFailed();
+
+        $this->assertSame(['test'], Tenant::query()->pluck('id')->all());
     }
 
     public function test_codes_and_addresses_must_be_usable(): void

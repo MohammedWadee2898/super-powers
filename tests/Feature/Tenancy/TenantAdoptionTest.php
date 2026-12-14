@@ -58,6 +58,7 @@ class TenantAdoptionTest extends TestCase
         $this->assertSame($before, $this->contentsOf($this->database));
         $tenant = Tenant::query()->findOrFail('ma');
         $this->assertFalse($tenant->getInternal('create_database'));
+        $this->assertTrue($tenant->usesInstallDefaults());
         $this->assertSame(['ma-power.com', 'www.ma-power.com', 'north.ma-power.com'], $tenant->domains->sortBy('id')->pluck('domain')->values()->all());
         $this->assertSame('ma-power.com', $tenant->primaryDomain());
 
@@ -80,6 +81,32 @@ class TenantAdoptionTest extends TestCase
 
         $this->artisan('tenants:adopt', ['id' => 'ma', 'name' => 'MA', '--domain' => ['ma-power.com'], '--database' => $empty->database()->getName()])
             ->expectsOutputToContain('not a company database')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('ma'));
+        $this->assertFileExists("{$this->disks}/public/company-documents/licence.pdf");
+    }
+
+    public function test_a_database_without_a_super_admin_is_refused(): void
+    {
+        $install = (new Tenant)->forceFill(['id' => 'reader', 'tenancy_db_name' => $this->database]);
+        config(['database.connections.reader' => $install->database()->connection()]);
+        DB::connection('reader')->table('users')->where('role', 'super_admin')->delete();
+        DB::purge('reader');
+
+        $this->artisan('tenants:adopt', ['id' => 'ma', 'name' => 'MA', '--domain' => ['ma-power.com'], '--database' => $this->database])
+            ->expectsOutputToContain('no Super Admin')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('ma'));
+    }
+
+    public function test_a_database_another_company_uses_is_refused(): void
+    {
+        $alpha = $this->makeCompany('alpha');
+
+        $this->artisan('tenants:adopt', ['id' => 'ma', 'name' => 'MA', '--domain' => ['ma-power.com'], '--database' => $alpha->database()->getName()])
+            ->expectsOutputToContain('Another company already uses the database')
             ->assertFailed();
 
         $this->assertNull(Tenant::query()->find('ma'));

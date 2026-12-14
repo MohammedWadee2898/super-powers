@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -27,6 +28,9 @@ class TenantProvisioner
 {
     /** A company's code: lower-case letters, digits and inner hyphens, usable as a subdomain and in a database name. */
     public const ID_PATTERN = '/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/';
+
+    /** A database name on a server (not a SQLite file): the managers put it into their SQL as it is. */
+    public const DATABASE_NAME_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
 
     public function __construct(private DatabaseManager $databases) {}
 
@@ -80,7 +84,9 @@ class TenantProvisioner
 
     /**
      * An existing single-company database becomes a company as it is: no
-     * migration, no seeding, no row changed. Its branches' domains become
+     * migration, no seeding, no row changed. It is the install the server's
+     * own SMS account and default identity belong to (install_defaults).
+     * It must have a Super Admin to sign in with. Its branches' domains become
      * the company's addresses after its own, and the files the company kept
      * at the top of each disk move into its folder there (tenant<id>/).
      *
@@ -91,12 +97,16 @@ class TenantProvisioner
     public function adopt(string $id, string $name, array $domains, array $database, bool $moveFiles = true): array
     {
         // The database is the company's already: marked so it is never created for it.
-        $tenant = $this->register($id, $name, $domains, $database, ['tenancy_create_database' => false]);
+        $tenant = $this->register($id, $name, $domains, $database, ['tenancy_create_database' => false, 'install_defaults' => true]);
 
         try {
             $branchDomains = $tenant->run(function (): array {
                 if (! Schema::hasTable('migrations') || ! Schema::hasTable('users')) {
                     throw new RuntimeException('This database is not a company database: it has no users or migrations table.');
+                }
+
+                if (! DB::table('users')->where('role', UserRole::SuperAdmin->value)->exists()) {
+                    throw new RuntimeException('This database has no Super Admin: finish setting it up before bringing it in.');
                 }
 
                 return Branch::query()->whereNotNull('domain')->orderBy('id')->pluck('domain')->all();
@@ -129,11 +139,22 @@ class TenantProvisioner
             throw new RuntimeException("A company with the code {$id} already exists.");
         }
 
+        $base = strtolower((string) config('tenancy.subdomain_base'));
+
+        foreach ($domains as $domain) {
+            if (in_array(strtolower($domain), [...config('tenancy.central_domains'), $base], true)) {
+                throw new RuntimeException("{$domain} is the platform's own address.");
+            }
+        }
+
+        $databaseAttributes = collect($database)->filter(fn (?string $value): bool => filled($value))->mapWithKeys(fn (string $value, string $key): array => ["tenancy_db_{$key}" => $value])->all();
+        $this->ensureDatabaseIsUsable((new Tenant)->forceFill(['id' => $id, ...$databaseAttributes]));
+
         $tenant = Tenant::query()->create([
             'id' => $id,
             'name' => $name,
             'status' => TenantStatus::Active,
-            ...collect($database)->filter(fn (?string $value): bool => filled($value))->mapWithKeys(fn (string $value, string $key): array => ["tenancy_db_{$key}" => $value])->all(),
+            ...$databaseAttributes,
             ...$internal,
         ]);
 
@@ -148,6 +169,25 @@ class TenantProvisioner
         }
 
         return $tenant;
+    }
+
+    /**
+     * A server database's name is plain (it reaches SQL as it is), and no
+     * other company is on the same database (same server, port and name).
+     */
+    private function ensureDatabaseIsUsable(Tenant $tenant): void
+    {
+        $connection = $tenant->database()->connection();
+
+        if ($connection['driver'] !== 'sqlite' && ! preg_match(self::DATABASE_NAME_PATTERN, $tenant->database()->getName())) {
+            throw new RuntimeException('A database name is 1 to 64 letters, digits, underscores or hyphens.');
+        }
+
+        $location = fn (array $config): array => [$config['host'] ?? null, (string) ($config['port'] ?? ''), $config['database']];
+
+        if (Tenant::query()->get()->contains(fn (Tenant $other): bool => $location($other->database()->connection()) === $location($connection))) {
+            throw new RuntimeException("Another company already uses the database {$tenant->database()->getName()}.");
+        }
     }
 
     /**
