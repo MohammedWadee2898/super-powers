@@ -60,9 +60,13 @@ class MobileBrandTest extends TestCase
         $this->assertNotSame($before['fingerprint'], $after['fingerprint']);
     }
 
+    /**
+     * The installed Flutter app ships this look (frozen from its assets in
+     * tests/Feature/fixtures/mobile-v1); API v1's default must stay it. Remove together with API v1.
+     */
     public function test_the_look_the_app_ships_with_is_the_servers_default(): void
     {
-        $shipped = json_decode((string) file_get_contents(base_path('mobile/assets/brand/default.json')), true, flags: JSON_THROW_ON_ERROR);
+        $shipped = json_decode((string) file_get_contents(base_path('tests/Feature/fixtures/mobile-v1/brand_default.json')), true, flags: JSON_THROW_ON_ERROR);
         $server = $this->getJson(route('mobile.v1.brand'))->json();
 
         $this->assertSame([$server['company'], $server['fonts'], $server['colors']], [$shipped['company'], $shipped['fonts'], $shipped['colors']]);

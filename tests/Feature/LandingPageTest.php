@@ -69,7 +69,7 @@ class LandingPageTest extends TestCase
 
         $this->get(self::PLATFORM)->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', null));
 
-        $url = 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.2.3/powercollect.apk';
+        $url = 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.2.3/powercollect.apk';
         File::put("{$directory}/release.json", json_encode(['type' => 'release', 'version' => '1.2.3', 'size' => 1024, 'sha256' => str_repeat('a', 64), 'download_url' => $url]));
 
         $this->get(self::PLATFORM)->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', self::PLATFORM.'/app/download'));

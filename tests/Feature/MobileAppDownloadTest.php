@@ -26,7 +26,7 @@ class MobileAppDownloadTest extends TestCase
     {
         Storage::disk('local')->put('release/release.json', json_encode([
             'version' => '1.0.1', 'type' => $type, 'size' => 19, 'sha256' => str_repeat('a', 64),
-            'download_url' => 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.1/powercollect.apk',
+            'download_url' => 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.1/powercollect.apk',
         ]));
     }
 
@@ -45,7 +45,7 @@ class MobileAppDownloadTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->component('Settings/MobileApp')
                 ->where('release.version', '1.0.1')->where('release.downloadUrl', route('settings.mobile-app.download')));
         $this->get(route('settings.mobile-app.download', ['url' => 'https://untrusted.test/app.apk']))
-            ->assertRedirect('https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.1/powercollect.apk')
+            ->assertRedirect('https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.1/powercollect.apk')
             ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertFileDoesNotExist(Storage::disk('local')->path('release/powercollect.apk'));
         $this->get(route('settings.sms.edit'))->assertForbidden();
@@ -76,7 +76,7 @@ class MobileAppDownloadTest extends TestCase
         $signed = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/apk?sig=abc';
         Http::preventStrayRequests();
         Http::fake([
-            'api.github.com/repos/MohammedWadee2898/super-powers/releases/tags/android-v1.0.1' => Http::response(['assets' => [
+            'api.github.com/repos/MohammedWadee2898/super-powers/releases/tags/mobile-v1.0.1' => Http::response(['assets' => [
                 ['id' => 11, 'name' => 'notes.txt'], ['id' => 42, 'name' => 'powercollect.apk'],
             ]]),
             'api.github.com/repos/MohammedWadee2898/super-powers/releases/assets/42' => Http::response('', 302, ['Location' => $signed]),
@@ -126,11 +126,13 @@ class MobileAppDownloadTest extends TestCase
     }
 
     #[TestWith(['download_url', null])]
-    #[TestWith(['download_url', 'http://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.1/powercollect.apk'])]
+    #[TestWith(['download_url', 'http://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.1/powercollect.apk'])]
     #[TestWith(['download_url', 'https://untrusted.test/powercollect.apk'])]
-    #[TestWith(['download_url', 'https://github.com/other/project/releases/download/android-v1.0.1/powercollect.apk'])]
-    #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.2/powercollect.apk'])]
+    #[TestWith(['download_url', 'https://github.com/other/project/releases/download/mobile-v1.0.1/powercollect.apk'])]
+    #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.2/powercollect.apk'])]
     #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/ios-v1.0.1/powercollect.apk'])]
+    // The Flutter app's releases are no longer offered.
+    #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.0.1/powercollect.apk'])]
     #[TestWith(['download_url', 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.0.1/powercollect.apk?x=1'])]
     #[TestWith(['version', '../1.0.1'])]
     #[TestWith(['sha256', 'invalid'])]
