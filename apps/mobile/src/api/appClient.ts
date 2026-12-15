@@ -1,4 +1,5 @@
 import { deleteStoredSession } from '@/auth/secureStorage';
+import { bearerFor, COOKIE_SESSION } from '@/auth/webSession';
 import { clearCaches } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import { useSessionStore } from '@/store/session';
@@ -24,11 +25,13 @@ export function appApi(options: { token?: string | null } = {}): ApiClient {
   const tenant = useTenantStore.getState().tenant;
   return createApiClient({
     baseUrl: tenant?.apiBaseUrl ?? '',
-    getToken: () => (options.token !== undefined ? options.token : useSessionStore.getState().token),
+    // On the web the cookie carries the session: no bearer token (webSession.web.ts).
+    getToken: () => bearerFor(options.token !== undefined ? options.token : useSessionStore.getState().token),
     getDeviceId: () => useSessionStore.getState().deviceId,
     onUnauthorized: (token, error) => {
-      // A late 401 for an older token is not this session's end.
-      if (token && token === useSessionStore.getState().token) {
+      // A late 401 for an older token is not this session's end; on the web the cookie is the session.
+      const current = useSessionStore.getState().token;
+      if (COOKIE_SESSION ? current !== null : token && token === current) {
         void endSession(error.message);
       }
     },

@@ -52,7 +52,9 @@ export function baseHeaders(): Record<string, string> {
     Accept: 'application/json',
     'Accept-Language': 'ar',
     'X-App-Build': String(APP_BUILD),
-    'X-App-Platform': Platform.OS === 'ios' ? 'ios' : 'android',
+    'X-App-Platform': Platform.OS === 'web' ? 'web' : Platform.OS === 'ios' ? 'ios' : 'android',
+    // The web app's writes ride on its session cookie; the server requires this header with them (WebAppSession).
+    ...(Platform.OS === 'web' ? { 'X-Requested-With': 'XMLHttpRequest' } : {}),
   };
 }
 
