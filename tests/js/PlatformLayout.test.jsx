@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import PlatformLayout from '@/Components/Platform/PlatformLayout';
+import { deviceKind } from '@/Components/Landing/AppLinks';
 import LandingFooter from '@/Components/Landing/LandingFooter';
 import { LANDING_COPY } from '@/Components/Landing/content';
 import { setPage } from './inertia.jsx';
@@ -33,12 +34,49 @@ describe('the platform panel frame', () => {
     });
 });
 
-describe('the landing footer', () => {
-    it('offers the field app only when a release is out', () => {
-        const { rerender } = render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} />);
-        expect(screen.queryByRole('link', { name: /حمّل تطبيق الهاتف/ })).toBeNull();
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 
-        rerender(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
-        expect(screen.getByRole('link', { name: /حمّل تطبيق الهاتف/ }).getAttribute('href')).toBe('/app/download');
+function onDevice(userAgent, maxTouchPoints = 0) {
+    vi.stubGlobal('navigator', { ...navigator, userAgent, maxTouchPoints });
+}
+
+const links = () => screen.queryAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
+
+describe('the field app on the landing footer, by device', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('tells an iPhone, an iPad (a Mac with touch), Android and a computer apart', () => {
+        expect(deviceKind(IPHONE)).toBe('ios');
+        expect(deviceKind(MAC, 5)).toBe('ios');
+        expect(deviceKind(MAC, 0)).toBe('desktop');
+        expect(deviceKind(ANDROID)).toBe('android');
+    });
+
+    it('gives Android the APK first and the web app second', () => {
+        onDevice(ANDROID);
+        render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
+
+        expect(links().slice(0, 2)).toEqual([['تحميل التطبيق', '/app/download'], ['افتح التطبيق من المتصفح', '/app/company']]);
+    });
+
+    it('never offers an iPhone the APK: only the web app and how to keep it on the home screen', () => {
+        onDevice(IPHONE);
+        render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
+
+        expect(links().map(([, href]) => href)).not.toContain('/app/download');
+        expect(screen.getByRole('link', { name: 'افتح التطبيق' }).getAttribute('href')).toBe('/app/company');
+        expect(screen.getByText(/إضافة إلى الشاشة الرئيسية/)).toBeTruthy();
+    });
+
+    it('gives a computer both, and only the web app while no release is out', () => {
+        onDevice(MAC);
+        const { rerender } = render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
+        expect(links().slice(0, 2).map(([, href]) => href)).toEqual(['/app/download', '/app/company']);
+
+        rerender(<LandingFooter copy={LANDING_COPY.ar} platform={platform} />);
+        expect(links().map(([, href]) => href)).not.toContain('/app/download');
+        expect(screen.getByRole('link', { name: 'افتح التطبيق من المتصفح' }).getAttribute('href')).toBe('/app/company');
     });
 });

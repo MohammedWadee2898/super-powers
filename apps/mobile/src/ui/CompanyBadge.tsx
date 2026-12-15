@@ -15,7 +15,8 @@ export function CompanyBadge({ name, logoUrl }: { name: string; logoUrl?: string
         </View>
       ) : null}
       <Text className={`flex-1 ${tokens.text.brand}`} numberOfLines={1}>
-        {name}
+        {/* A name not known yet keeps its line, so nothing moves when it arrives. */}
+        {name || '\u00a0'}
       </Text>
     </View>
   );

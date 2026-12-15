@@ -109,7 +109,8 @@ export interface Me {
 
 /** POST /auth/login */
 export interface LoginResponse {
-  token: string;
+  /** null for the web app (`client: web`): its token is in an HttpOnly cookie. */
+  token: string | null;
   expires_at: string;
   me: Me;
 }

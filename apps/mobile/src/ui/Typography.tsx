@@ -1,4 +1,4 @@
-import { Typography } from 'heroui-native';
+import { Typography } from 'heroui-native/text';
 import type { ReactNode } from 'react';
 
 import { Phrase } from './Phrase';

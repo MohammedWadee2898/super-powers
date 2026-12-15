@@ -1,8 +1,8 @@
 import { Link } from '@heroui/react';
-import Icon from '@/Components/UI/Icon';
+import AppLinks from './AppLinks';
 import PlatformLogo from './PlatformLogo';
 
-/** The closing call to request (and the field app's download, when a release is out), then the platform's name, tagline and year. */
+/** The closing call to request and the field app's ways in (AppLinks: by device), then the platform's name, tagline and year. */
 export default function LandingFooter({ copy, platform, appDownloadUrl = null }) {
     return (
         <footer className="sp-footer">
@@ -13,12 +13,13 @@ export default function LandingFooter({ copy, platform, appDownloadUrl = null })
                         <p className="sp-cta-text">{copy.cta.text}</p>
                     </div>
                     <div className="sp-hero-actions">
-                        {appDownloadUrl && (
-                            <Link href={appDownloadUrl} className="sp-btn sp-btn-ghost-light">
-                                <Icon name="arrow-down-tray" className="h-5 w-5" />
-                                {copy.cta.download}
-                            </Link>
-                        )}
+                        <AppLinks
+                            labels={copy.app}
+                            downloadUrl={appDownloadUrl}
+                            primaryClassName="sp-btn sp-btn-ghost-light"
+                            secondaryClassName="sp-btn sp-btn-text-light"
+                            hintClassName="sp-app-hint"
+                        />
                         <Link href="#contact" className="sp-btn sp-btn-amber">{copy.cta.button}</Link>
                     </div>
                 </div>

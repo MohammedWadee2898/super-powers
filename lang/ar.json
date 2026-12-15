@@ -1032,6 +1032,7 @@
     "Account statement": "كشف الحساب",
     "Receipt": "الوصل",
     "Approve readings": "اعتماد القراءات",
+    "This request did not come from the app.": "لم يصدر هذا الطلب من التطبيق. أعد فتح التطبيق وحاول مجددًا.",
     "New subscriber": "مشترك جديد",
     "Edit subscriber": "تعديل مشترك",
     "Customer segments": "تصنيف الزبائن",

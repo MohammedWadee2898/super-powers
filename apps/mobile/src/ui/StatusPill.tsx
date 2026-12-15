@@ -1,4 +1,4 @@
-import { Chip } from 'heroui-native';
+import { Chip } from 'heroui-native/chip';
 
 export type StatusTone = 'neutral' | 'good' | 'warn' | 'bad' | 'info';
 

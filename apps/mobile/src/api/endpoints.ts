@@ -19,7 +19,7 @@ import type {
 
 /** The v2 field endpoints the app calls (paths relative to api_base_url; openapi.yaml). */
 export const endpoints = {
-  login: (api: ApiClient, body: { username: string; password: string; remember: boolean; device_name?: string }) =>
+  login: (api: ApiClient, body: { username: string; password: string; remember: boolean; device_name?: string; client?: 'web' }) =>
     api.request<LoginResponse>('auth/login', { method: 'POST', body }),
   logout: (api: ApiClient) => api.request<null>('auth/logout', { method: 'POST' }),
   me: (api: ApiClient) => api.request<Me>('me'),

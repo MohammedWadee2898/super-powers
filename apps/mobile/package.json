@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "build:web": "EXPO_WEB_BUILD=1 expo export --platform web --output-dir ../../resources/web-app && node scripts/finish-web-build.mjs ../../resources/web-app"
   },
   "dependencies": {
     "@shopify/flash-list": "~2.3.2",

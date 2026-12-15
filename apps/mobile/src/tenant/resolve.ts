@@ -15,7 +15,8 @@ export async function resolveCompany(code: string, suspendedMessage: string, fet
   return { code: resolution.code, name: resolution.name, apiBaseUrl: resolution.api_base_url, logoUrl: await companyLogo(resolution.brand_url, resolution.api_base_url, fetchImpl) };
 }
 
-async function companyLogo(brandUrl: string, apiBaseUrl: string, fetchImpl: typeof fetch): Promise<string | null> {
+/** The company's small logo from its brand, only from its own host and never SVG; null otherwise. */
+export async function companyLogo(brandUrl: string, apiBaseUrl: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
   try {
     const response = await fetchImpl(brandUrl, { headers: { Accept: 'application/json' } });
     if (!response.ok) {

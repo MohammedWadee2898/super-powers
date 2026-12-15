@@ -11,6 +11,7 @@ use App\Models\SmsSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Api\WebAppSession;
 use App\Support\Branches\BranchDomainScope;
 use App\Support\Branches\BranchSettings;
 use App\Support\Branding\Brand;
@@ -153,15 +154,20 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * API v2's request limits: per address before sign-in, per token after
-     * (the token's hash, as the limits run before the token is checked),
-     * each inside its company. Signing in has its own limits in the
-     * session controller.
+     * (the token's hash, as the limits run before the token is checked: the
+     * APK's bearer token, or the web app's cookie, so people on one network
+     * never share a limit), each inside its company. Signing in has its own
+     * limits in the session controller.
      */
     private function defineApiV2RateLimits(): void
     {
         $company = fn (): string => (string) (tenant()?->getTenantKey() ?? 'central');
         $byAddress = fn (Request $request): string => $company().'|'.$request->ip();
-        $byToken = fn (Request $request): string => $company().'|'.($request->bearerToken() ? hash('sha256', $request->bearerToken()) : $request->ip());
+        $byToken = function (Request $request) use ($company): string {
+            $token = WebAppSession::token($request);
+
+            return $company().'|'.($token !== null ? hash('sha256', $token) : $request->ip());
+        };
 
         RateLimiter::for('v2-resolve', fn (Request $request): Limit => Limit::perMinute(20)->by($byAddress($request)));
         RateLimiter::for('v2-public', fn (Request $request): Limit => Limit::perMinute(60)->by($byAddress($request)));

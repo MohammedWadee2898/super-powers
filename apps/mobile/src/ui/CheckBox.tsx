@@ -1,4 +1,4 @@
-import { Checkbox } from 'heroui-native';
+import { Checkbox } from 'heroui-native/checkbox';
 import { Pressable, Text, View } from 'react-native';
 
 import { Phrase } from './Phrase';
@@ -13,9 +13,13 @@ export function CheckBox({ label, checked, onChange, isDisabled = false }: { lab
       disabled={isDisabled}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityState={{ checked, disabled: isDisabled }}
+      aria-checked={checked}
+      aria-disabled={isDisabled}
     >
-      <Checkbox isSelected={checked} onSelectedChange={onChange} isDisabled={isDisabled} accessible={false} />
+      {/* The row is the one checkbox screen readers meet; the drawn box is only its picture. */}
+      <View aria-hidden pointerEvents="none">
+        <Checkbox isSelected={checked} isDisabled={isDisabled} accessible={false} focusable={false} />
+      </View>
       <View className="flex-1">
         <Phrase text={label} draw={(text, key) => <Text key={key} className={tokens.text.body}>{text}</Text>} />
       </View>

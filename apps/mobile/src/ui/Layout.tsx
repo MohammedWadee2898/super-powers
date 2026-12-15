@@ -1,7 +1,7 @@
 import { createContext, type ReactElement, type ReactNode } from 'react';
-import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { View } from 'react-native';
 
+import { RecycledList, type ListRenderItem } from './RecycledList';
 import { tokens, type Gap } from './tokens';
 
 /** Things side by side, wrapping on a narrow phone. */
@@ -29,7 +29,8 @@ export function Tile({ children }: { children: ReactNode }) {
 
 /**
  * A long list that scrolls on its own (inside a Screen without `scroll`),
- * recycled by FlashList so a few hundred rows stay smooth on a modest phone.
+ * recycled by FlashList so a few hundred rows stay smooth on a modest phone
+ * (FlatList on the web, RecycledList.web.ts).
  */
 export function DataList<Item>({
   data,
@@ -45,7 +46,7 @@ export function DataList<Item>({
   footer?: ReactElement;
 }) {
   return (
-    <FlashList
+    <RecycledList
       data={data}
       keyExtractor={(item) => String(keyOf(item))}
       renderItem={render}

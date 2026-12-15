@@ -1,4 +1,4 @@
-import { Button } from 'heroui-native';
+import { Button } from 'heroui-native/button';
 import { View } from 'react-native';
 
 /** One choice among a few (method, currency, bank): the chosen key is raised. */
@@ -26,7 +26,8 @@ export function ChoiceGroup<Value extends string>({
           onPress={() => onChange(option.value)}
           accessibilityRole="radio"
           accessibilityLabel={option.label}
-          accessibilityState={{ selected: option.value === value, disabled: isDisabled }}
+          aria-checked={option.value === value}
+          aria-disabled={isDisabled}
         >
           {option.label}
         </Button>

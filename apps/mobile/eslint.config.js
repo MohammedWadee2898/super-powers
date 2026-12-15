@@ -22,6 +22,12 @@ module.exports = defineConfig([
     },
   },
   {
+    // The web build's stand-ins for animation libraries (metro.config.js) do on purpose what the
+    // React Compiler rules forbid in app code: module-level tracking and values kept outside React.
+    files: ['web-shims/**'],
+    rules: { 'react-hooks/globals': 'off', 'react-hooks/immutability': 'off', 'react-hooks/refs': 'off' },
+  },
+  {
     // The look lives in src/ui (tokens.ts and global.css) so the owner's final
     // style is a swap of tokens: screens pass no classes or inline styles.
     files: ['app/**/*.tsx'],

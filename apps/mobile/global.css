@@ -54,6 +54,8 @@
       --separator: #e2e6ec;
       --default: #eef1f5;
       --default-foreground: #0e1a2b;
+      /* HeroUI mixes this with color-mix(); its Button needs a plain colour on the web. */
+      --color-default-hover: #e5e8ed;
       --segment: #ffffff;
       --segment-foreground: #0e1a2b;
 
@@ -104,6 +106,7 @@
       --separator: #22304a;
       --default: #1a2840;
       --default-foreground: #eef2f7;
+      --color-default-hover: #223047;
       --segment: #22304a;
       --segment-foreground: #eef2f7;
 

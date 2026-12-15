@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 
 import { observeServerTime } from '@/clock/trustedClock';
-import { APP_BUILD, PLATFORM_API_URL } from '@/config/app';
+import { APP_BUILD } from '@/config/app';
+import { platformApiUrl } from '@/config/platformApi';
 
 import { ApiError, parseApiError } from './errors';
 import type { TenantResolution } from './types';
@@ -30,6 +31,11 @@ export interface ApiClientOptions {
   /** The install's random id (X-Device-Id), sent with every request. */
   getDeviceId?: () => string | null;
   /**
+   * The session a request belongs to, handed to onUnauthorized: the bearer
+   * token unless given (the web app sends none; its cookie carries the token).
+   */
+  getSession?: () => string | null;
+  /**
    * A 401 answered a request sent with `token`. The session compares it with
    * the token it holds now, so a late 401 for an old token is ignored
    * (Flutter api_client.dart:269-273).
@@ -52,7 +58,9 @@ export function baseHeaders(): Record<string, string> {
     Accept: 'application/json',
     'Accept-Language': 'ar',
     'X-App-Build': String(APP_BUILD),
-    'X-App-Platform': Platform.OS === 'ios' ? 'ios' : 'android',
+    'X-App-Platform': Platform.OS === 'web' ? 'web' : Platform.OS === 'ios' ? 'ios' : 'android',
+    // The web app's writes ride on its session cookie; the server requires this header with them (WebAppSession).
+    ...(Platform.OS === 'web' ? { 'X-Requested-With': 'XMLHttpRequest' } : {}),
   };
 }
 
@@ -91,6 +99,7 @@ export function createApiClient({
   baseUrl,
   getToken,
   getDeviceId,
+  getSession,
   onUnauthorized,
   onUpgradeRequired,
   onReachability,
@@ -100,6 +109,7 @@ export function createApiClient({
     async request<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions = {}): Promise<T> {
       const headers = baseHeaders();
       const token = getToken?.();
+      const session = getSession ? getSession() : token;
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
@@ -151,7 +161,7 @@ export function createApiClient({
       if (!response.ok) {
         const error = parseApiError(response.status, payload, response.headers);
         if (response.status === 401 && !redirected) {
-          onUnauthorized?.(token ?? null, error);
+          onUnauthorized?.(session ?? null, error);
         } else if (response.status === 426) {
           onUpgradeRequired?.(error);
         }
@@ -167,7 +177,7 @@ export function createApiClient({
 
 /** GET /tenants/resolve on the platform domain: a company code to its own API address. */
 export function resolveTenant(code: string, options: { fetchImpl?: FetchLike; signal?: AbortSignal } = {}): Promise<TenantResolution> {
-  return createApiClient({ baseUrl: PLATFORM_API_URL, fetchImpl: options.fetchImpl }).request<TenantResolution>('tenants/resolve', {
+  return createApiClient({ baseUrl: platformApiUrl(), fetchImpl: options.fetchImpl }).request<TenantResolution>('tenants/resolve', {
     query: { code },
     signal: options.signal,
   });

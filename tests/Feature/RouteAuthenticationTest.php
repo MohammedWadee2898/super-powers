@@ -35,6 +35,8 @@ class RouteAuthenticationTest extends TestCase
         'POST api/v2/auth/login',
         // The platform's health for an uptime monitor: the verdict only, its details with the health token.
         'GET health',
+        // The field app's web build (WebAppController): static files and the page; its data stays behind the API's token.
+        'GET app/{path?}',
     ];
 
     /**

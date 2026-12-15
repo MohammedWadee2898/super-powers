@@ -31,7 +31,8 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 
    Never commit secrets: the repository is public.
    In production with an https `APP_URL` every generated URL is https (`URL::forceScheme`). Laravel Cloud's proxy is trusted by the framework; elsewhere set `TRUSTED_PROXIES`.
-5. **Build command:** `composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize`. **Deploy command:** `php artisan migrate --force && php artisan tenants:migrate-all`.
+5. **Build command:** `composer install --no-dev --optimize-autoloader && npm ci && npm run build && (cd apps/mobile && npm ci && npm run build:web) && php artisan optimize`. **Deploy command:** `php artisan migrate --force && php artisan tenants:migrate-all`.
+   - `npm run build:web` exports the field app for phone browsers into `resources/web-app` (git-ignored), built fresh on every deploy so it always matches the API. See "Web app" below.
 6. **Scheduler** on. **Queue:** a managed queue or a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Every scheduled duty runs `onOneServer`.
 7. **Domains:** the central domain, plus `*.<central>` **(verify wildcard support and certificates)**, or each company's subdomain. Add a company's own domain in Cloud and in the company's record. Check `/up`.
 8. **First owner:** `php artisan platform:admin owner@example.com "Name" --role=owner`. The password is shown once.
@@ -49,6 +50,16 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
   4. publish `powercollect.apk` and `release.json`.
 - To offer the release on the site, commit its `release.json` as `resources/mobile/release.json`. `MobileAppDownloadController` accepts `mobile-v*` tags only; until the first one is committed the site offers no download.
 - The workflow cannot run without the secrets, so it has not been run.
+
+## Web app (`/app`)
+
+- The field app also runs in phone browsers at `https://<company address>/app`: the main way for iPhone users (Safari, «إضافة إلى الشاشة الرئيسية»); Android users install the APK. On the central domain `/app` asks for the company code and sends the visitor to the company's `/app`.
+- Laravel serves it (`WebAppController`, `routes/app.php`) from `WEB_APP_DIRECTORY` (default `resources/web-app`): hashed files under `_expo/static/` and `assets/` with a year's cache, the page, manifest and service worker revalidated, any other path falls back to the page. Same origin as the API, so no CORS and no company-code step.
+- The page sets its own CSP and cross-origin isolation (COOP/COEP; the on-phone SQLite worker needs `SharedArrayBuffer`).
+- Sign-in uses an HttpOnly, Secure, SameSite=Strict cookie on `/api/v2` (`WebAppSession`), never a token in the page. It needs HTTPS in production (`APP_URL` https; the cookie is host-only, no `SESSION_DOMAIN` involved).
+- The build needs Node 20+ and adds a few minutes (the mobile app's `npm ci` and the Expo export). Without a build, `/app` answers 404 and the rest of the site works.
+- The app's address is `/app/` (the service worker's scope); `/app` redirects there with a 301. The web server must not strip that slash: the repository's `public/.htaccess` exempts `/app/` from its trailing-slash rule, and a VPS nginx needs no rule for it.
+- Before the first release, check `https://<company>/app/` on an iPhone: sign in, add to the home screen, reopen offline.
 
 ## Monitoring
 

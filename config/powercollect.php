@@ -9,6 +9,11 @@ return [
         'github_token' => env('MOBILE_APP_GITHUB_TOKEN'),
     ],
 
+    // The field app's web export (apps/mobile: EXPO_WEB_BUILD=1 npx expo export --platform web), built at deploy, served at /app.
+    'web_app' => [
+        'directory' => env('WEB_APP_DIRECTORY', resource_path('web-app')),
+    ],
+
     'branch_domains_enabled' => (bool) env('BRANCH_DOMAINS_ENABLED', false),
 
     /*

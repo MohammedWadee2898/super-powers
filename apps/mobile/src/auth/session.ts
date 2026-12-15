@@ -17,6 +17,7 @@ import { pendingMoneyCount } from '@/sync/moneySubmitter';
 import { pendingWriteCount } from '@/sync/pendingWrites';
 
 import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
+import { loginClient } from './webSession';
 
 /**
  * The users whose readings still wait on the phone. Unconfirmed money does not
@@ -28,10 +29,18 @@ async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
 }
 
 export const OTHER_ACCOUNT_HAS_WORK = 'على هذا الهاتف قراءات لم تُرسل لحساب آخر. سجّل الدخول بذلك الحساب وأرسلها أولًا.';
+/** Signing out needs the server to end the session there too. */
+export const SIGN_OUT_OFFLINE = 'تعذّر تسجيل الخروج دون اتصال، حاول عند عودة الاتصال.';
 export const SIGN_OUT_BLOCKED = 'لا يمكن الخروج وعلى الهاتف قراءات لم تُرسل. أرسلها أو احذف المرفوض منها أولًا.';
 
+/** The name «أجهزتي» shows: the phone's brand and model, or the browser's platform on the web. */
 function deviceName(): string {
-  const constants = Platform.constants as { Brand?: string; Model?: string };
+  if (Platform.OS === 'web') {
+    const agent = globalThis.navigator?.userAgent ?? '';
+    const device = /iPhone|iPad|Android|Windows|Mac/.exec(agent)?.[0] ?? 'Web';
+    return `${device} (متصفح)`;
+  }
+  const constants = (Platform.constants ?? {}) as { Brand?: string; Model?: string };
   return [constants.Brand, constants.Model].filter(Boolean).join(' ').slice(0, 100) || Platform.OS;
 }
 
@@ -59,7 +68,9 @@ export async function restoreSession(): Promise<boolean> {
 export async function signIn({ username, password, remember }: { username: string; password: string; remember: boolean }): Promise<Me> {
   const db = await openDatabase();
   const stored = await readStoredSession();
-  const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName() });
+  const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
+  // The web app's token stays in its HttpOnly cookie: the session holds only a marker.
+  const token = response.token ?? newCookieSessionMarker();
 
   const owners = await ownersOfQueuedReadings(db);
   if (owners.some((owner) => owner !== response.me.user.id)) {
@@ -67,10 +78,10 @@ export async function signIn({ username, password, remember }: { username: strin
     throw new ApiError({ status: 403, code: 'forbidden', message: OTHER_ACCOUNT_HAS_WORK });
   }
 
-  await writeStoredSession({ token: response.token, remember, userId: response.me.user.id });
+  await writeStoredSession({ token, remember, userId: response.me.user.id });
   await writeCache(db, 'me', response.me);
   queryClient.clear();
-  useSessionStore.getState().signIn(response.token, response.me);
+  useSessionStore.getState().signIn(token, response.me);
   return response.me;
 }
 
@@ -82,7 +93,12 @@ export async function refreshMe(): Promise<Me> {
   return me;
 }
 
-/** Signs out, unless readings still wait on the phone. Unconfirmed money stays for its owner. */
+/**
+ * Signs out, unless readings still wait on the phone. Unconfirmed money
+ * stays for its owner. The server must end the session too (a 401 says it
+ * already has): if it cannot be reached the session stays, so it is never
+ * left alive on the server, for up to 30 days, behind a signed-out phone.
+ */
 export async function signOut(): Promise<void> {
   const db = await openDatabase();
   const queued = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM reading_queue');
@@ -90,7 +106,13 @@ export async function signOut(): Promise<void> {
     throw new ApiError({ status: 409, code: 'forbidden', message: SIGN_OUT_BLOCKED });
   }
   const userId = useSessionStore.getState().me?.user.id ?? null;
-  await endpoints.logout(appApi()).catch(() => undefined);
+  try {
+    await endpoints.logout(appApi());
+  } catch (caught) {
+    if (!(caught instanceof ApiError && caught.status === 401)) {
+      throw caught instanceof ApiError && caught.status !== 0 ? caught : new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+    }
+  }
   if (userId !== null) {
     await clearDrafts(db, userId);
   }
@@ -130,4 +152,13 @@ export async function switchWorkBranch(branchId: number | null): Promise<Me> {
   queryClient.clear();
   useSessionStore.getState().setMe(me);
   return me;
+}
+
+/**
+ * What the session store holds when the web app's cookie carries the session
+ * (the page never sees the token): a new one per sign-in, so a late 401 for an
+ * earlier session is told apart, as a phone tells its tokens apart. Never sent.
+ */
+function newCookieSessionMarker(): string {
+  return `cookie-session:${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }

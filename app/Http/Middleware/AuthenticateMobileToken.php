@@ -21,7 +21,7 @@ class AuthenticateMobileToken
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $token = MobileAccessToken::findByPlainText($request->bearerToken());
+        $token = MobileAccessToken::findByPlainText($this->plainTextToken($request));
 
         if (! $token || $token->expires_at->isPast() || ! $token->user?->is_active) {
             return $this->unauthenticated();
@@ -46,6 +46,12 @@ class AuthenticateMobileToken
         $this->authenticated($request, $token);
 
         return $next($request);
+    }
+
+    /** The token the request carries: v1 reads only the bearer header. */
+    protected function plainTextToken(Request $request): ?string
+    {
+        return $request->bearerToken();
     }
 
     protected function unauthenticated(): Response
