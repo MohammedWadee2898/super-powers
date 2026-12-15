@@ -1,181 +1,173 @@
 /**
- * Screenshots of the app's key screens, rendered on the web, for the owner
- * to look at without a phone. Nothing here ships in the app.
+ * Screenshots of the web app (/app) on phone browser profiles, for the owner
+ * to see without a phone, and a check of each screen. Nothing here ships.
  *
  *   NODE_PATH=$(npm root -g) node preview/screenshots.mjs [export-dir]
  *
- * Without an export directory it first builds one (APP_PREVIEW_WEB=1 npx expo
- * export --platform web; metro.config.js then adds the web-only stand-ins).
- * It serves the build, signs in through the real company and sign-in screens
- * against a pretend server (preview/fixtures.mjs, answered by Playwright),
- * and saves 360×760 shots in light and dark to preview/shots/.
+ * Without an export directory it first runs `npm run build:web` (into
+ * resources/web-app). The build is served at /app as Laravel serves it
+ * (WebAppController: the company's meta tag, the same-origin API, the
+ * isolation headers), the API is answered from preview/fixtures.mjs, and the
+ * real sign-in screen is used. Each screen is checked for sideways overflow
+ * and page errors; shots go to preview/shots/<device>-<screen>-<scheme>.png.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { COMPANY_API, login, routes, tenant } from './fixtures.mjs';
+import { login, routes } from './fixtures.mjs';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.dirname(here);
 const shots = path.join(here, 'shots');
-const PLATFORM_API = 'https://superpowers.laravel.cloud/api/v2';
+const COMPANY = { code: 'ma', name: 'كهرباء المستقبل', status: 'active' };
 
-function exportWeb() {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-web-'));
-  execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', out], { cwd: appRoot, stdio: 'inherit', env: { ...process.env, APP_PREVIEW_WEB: '1' } });
-  return out;
-}
+/** Phone profiles: iPhone first (Safari is the iPhone's way in), then a Samsung. */
+const PROFILES = [
+  ['iphone', 'iPhone 13'],
+  ['samsung', 'Galaxy S9+'],
+];
 
-/** The build, with the headers expo-sqlite's web worker needs, plus the app's fonts under /__fonts/. */
-function serve(root) {
-  const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png' };
-  const fonts = path.join(appRoot, 'assets', 'fonts');
-  const server = http.createServer((request, response) => {
-    const url = decodeURIComponent(request.url.split('?')[0]);
-    let file = url.startsWith('/__fonts/') ? path.join(fonts, path.basename(url)) : path.join(root, url);
-    if (!url.startsWith('/__fonts/') && (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory())) {
-      file = path.join(root, 'index.html');
-    }
-    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
-    response.setHeader('Content-Type', types[path.extname(file)] ?? 'application/octet-stream');
-    fs.createReadStream(file).on('error', () => response.end()).pipe(response);
-  });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
-}
-
-const fontFaces = ['400Regular', '500Medium', '700Bold']
-  .map((weight) => `@font-face { font-family: 'ReadexPro_${weight}'; src: url('/__fonts/ReadexPro_${weight}.ttf') format('truetype'); font-display: block; }`)
-  .join('\n');
-
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' };
-
-/** Answers the platform's and the company's API from the fixtures; logs what it does not know. */
-async function pretendServer(context, role, unknown) {
-  const answers = routes(role);
-  const reply = (route, status, body) =>
-    route.fulfill({ status, headers: { ...cors, 'Content-Type': 'application/json' }, body: body === null || body === undefined ? '' : JSON.stringify(body) });
-  await context.route(`${PLATFORM_API}/**`, (route) => (route.request().method() === 'OPTIONS' ? reply(route, 204) : reply(route, 200, tenant)));
-  await context.route(`${COMPANY_API}/**`, (route) => {
-    const request = route.request();
-    if (request.method() === 'OPTIONS') {
-      return reply(route, 204);
-    }
-    const key = `${request.method()} ${request.url().slice(COMPANY_API.length + 1).split('?')[0]}`;
-    if (key === 'POST auth/login') {
-      return reply(route, 200, login(role));
-    }
-    if (answers[key]) {
-      const body = answers[key]();
-      return reply(route, body === null ? 204 : 200, body);
-    }
-    unknown.add(key);
-    return reply(route, 200, key.startsWith('GET') ? { data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } } : {});
-  });
-}
-
-/**
- * The company code goes through the real screen (it saves the company). The
- * sign-in screen cannot finish on the web: session.ts's deviceName() reads
- * Platform.constants, which react-native-web does not have. So the session is
- * put where «تذكرني» keeps it (the secure-store stand-in) and the app is
- * reloaded, as a phone would start signed in.
- */
-async function signIn(page, base, role) {
-  await page.goto(`${base}/`);
-  await page.getByPlaceholder('مثال: ma').fill('ma');
-  await page.getByRole('button', { name: 'متابعة' }).click();
-  await page.getByLabel('اسم المستخدم').waitFor();
-  const session = login(role);
-  await page.evaluate((stored) => sessionStorage.setItem('session.v1', JSON.stringify(stored)), { token: session.token, remember: true, userId: session.me.user.id });
-  await page.goto(`${base}/`);
-  await page.waitForURL(/\/home/, { timeout: 20_000 });
-  await page.getByRole('tab').first().waitFor({ timeout: 20_000 }).catch(async (error) => {
-    await page.screenshot({ path: path.join(shots, 'sign-in-failed.png') });
-    throw error;
-  });
-}
-
-/** The in-app path, opened as a link would be (no page reload: the session lives in memory too). */
-async function open(page, route) {
-  await page.evaluate((href) => {
-    window.history.pushState({}, '', href);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, route);
-  await page.waitForTimeout(1200);
-}
-
-const plan = {
+const PLAN = {
   collector: [
-    ['home-collector', '/home'],
+    ['home', '/home'],
     ['pay', '/collections/102/pay'],
     ['reading-box', '/readings/box/7'],
     ['more', '/more'],
   ],
   admin: [
-    ['home-admin', '/home'],
     ['readings-approval', '/readings/approval'],
     ['subscriber-new', '/subscribers/new'],
-    ['segments', '/segments'],
   ],
 };
 
-const root = process.argv[2] ? path.resolve(process.argv[2]) : exportWeb();
+const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+/** The build at /app, as WebAppController serves it on a company's address. */
+function serve(root) {
+  const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replace('</head>', `<meta name="sp-company" content="${JSON.stringify(COMPANY).replaceAll('"', '&quot;')}">\n</head>`);
+  const server = http.createServer((request, response) => {
+    const url = decodeURIComponent(request.url.split('?')[0]);
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    const file = url.startsWith('/app/') ? path.join(root, url.slice('/app/'.length)) : null;
+    if (file && file.startsWith(root) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+      response.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+      fs.createReadStream(file).pipe(response);
+    } else if (url === '/app' || url.startsWith('/app/')) {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(page);
+    } else {
+      response.statusCode = 404;
+      response.end();
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+/** The company's API, on the page's own origin, answered from the fixtures; what they lack is logged. */
+async function pretendServer(context, base, role, unknown) {
+  const answers = routes(role);
+  await context.route(`${base}/api/v2/**`, (route) => {
+    const request = route.request();
+    const key = `${request.method()} ${request.url().slice(`${base}/api/v2/`.length).split('?')[0]}`;
+    const reply = (status, body) => route.fulfill({ status, headers: { 'Content-Type': 'application/json' }, body: body == null ? '' : JSON.stringify(body) });
+    if (key === 'POST auth/login') {
+      // The web app's sign-in: the token is the server's cookie, never the page's.
+      return reply(200, { ...login(role), token: null });
+    }
+    if (answers[key]) {
+      const body = answers[key]();
+      return reply(body === null ? 204 : 200, body);
+    }
+    unknown.add(key);
+    return reply(200, key.startsWith('GET') ? { data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 } } : {});
+  });
+}
+
+/** Signs in through the real sign-in screen. */
+async function signIn(page, base, role) {
+  await page.goto(`${base}/app/`);
+  await page.getByLabel('اسم المستخدم').fill(role);
+  await page.getByLabel('كلمة المرور').fill('password');
+  await page.getByRole('button', { name: 'دخول' }).click();
+  try {
+    await page.waitForURL(/\/app\/home/, { timeout: 20_000 });
+    await page.getByRole('tab').first().waitFor({ timeout: 20_000 });
+  } catch (error) {
+    await page.screenshot({ path: path.join(shots, 'sign-in-failed.png') });
+    throw error;
+  }
+}
+
+/** The in-app path, opened as a link inside the app would be. */
+async function open(page, route) {
+  await page.evaluate((href) => {
+    window.history.pushState({}, '', href);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/app${route}`);
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+const root = process.argv[2] ? path.resolve(process.argv[2]) : (execFileSync('npm', ['run', 'build:web'], { cwd: appRoot, stdio: 'inherit' }), path.resolve(appRoot, '../../resources/web-app'));
 const server = await serve(root);
 const base = `http://127.0.0.1:${server.address().port}`;
 fs.mkdirSync(shots, { recursive: true });
-// The machine's preinstalled Chromium, whichever Playwright version resolved.
 const browser = await chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {});
 const unknown = new Set();
+const problems = [];
 const saved = [];
 
 try {
-  for (const [role, screens] of Object.entries(plan)) {
-    for (const scheme of ['light', 'dark']) {
-      const context = await browser.newContext({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 2, colorScheme: scheme, locale: 'ar', timezoneId: 'Asia/Gaza' });
-      await context.addInitScript((css) => {
-        document.addEventListener('DOMContentLoaded', () => {
-          const style = document.createElement('style');
-          style.textContent = css;
-          document.head.appendChild(style);
-          // The phone runs right to left throughout (expo-localization forcesRTL, native only); the page does the same.
-          document.documentElement.dir = 'rtl';
-        });
-      }, fontFaces);
-      await pretendServer(context, role, unknown);
-      const page = await context.newPage();
-      page.on('pageerror', (error) => console.warn(`[${role}/${scheme}] page error: ${error.message}`));
-      if (process.env.PREVIEW_DEBUG) {
-        page.on('console', (message) => console.warn(`[${role}/${scheme}] console ${message.type()}: ${message.text().slice(0, 300)}`));
-        page.on('requestfailed', (request) => console.warn(`[${role}/${scheme}] failed ${request.method()} ${request.url()} ${request.failure()?.errorText}`));
-        page.on('response', (response) => console.warn(`[${role}/${scheme}] ${response.status()} ${response.request().method()} ${response.url().slice(0, 120)}`));
-      }
-      await signIn(page, base, role);
-      for (const [name, route] of screens) {
-        await open(page, route);
-        await page.evaluate(() => document.fonts.ready);
-        // On the phone React Native reads `textAlign: left` as the line's start in right-to-left
-        // (HeroUI's Text relies on it); the web takes it literally, so the preview does what the phone does.
-        await page.evaluate(() => {
-          for (const element of document.querySelectorAll('body *')) {
-            if (element.tagName !== 'INPUT' && element.tagName !== 'TEXTAREA' && getComputedStyle(element).textAlign === 'left') {
-              element.style.textAlign = 'right';
+  for (const [device, profile] of PROFILES.filter(([name]) => !process.env.PREVIEW_DEVICE || name === process.env.PREVIEW_DEVICE)) {
+    const { defaultBrowserType: _browser, ...descriptor } = devices[profile];
+    for (const [role, screens] of Object.entries(PLAN)) {
+      for (const scheme of ['light', 'dark']) {
+        const context = await browser.newContext({ ...descriptor, colorScheme: scheme, locale: 'ar', timezoneId: 'Asia/Gaza' });
+        await pretendServer(context, base, role, unknown);
+        const page = await context.newPage();
+        page.on('pageerror', (error) => problems.push(`${device}/${role}/${scheme}: page error: ${error.message}`));
+        if (process.env.PREVIEW_DEBUG) {
+          page.on('console', (message) => console.warn(`[${device}/${role}/${scheme}] ${message.type()}: ${message.text().slice(0, 300)}`));
+        }
+        await signIn(page, base, role);
+        for (const [name, route] of screens) {
+          await open(page, route);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          if (overflow > 0) {
+            const culprits = await page.evaluate(() => {
+              const frame = document.getElementById('root').getBoundingClientRect();
+              const describe = (el) => { const box = el.getBoundingClientRect(); return `${el.tagName.toLowerCase()}[${Math.round(box.left)}..${Math.round(box.right)}] ${(el.textContent ?? '').trim().slice(0, 30)}`; };
+              return [...document.querySelectorAll('#root *')]
+                .filter((el) => { const box = el.getBoundingClientRect(); return box.width > 0 && (box.left < frame.left - 1 || box.right > frame.right + 1); })
+                .slice(0, 3)
+                .map(describe)
+                .concat(`root[${Math.round(frame.left)}..${Math.round(frame.right)}]`);
+            });
+            problems.push(`${device}/${name}/${scheme}: ${overflow}px sideways overflow (${culprits.join('; ')})`);
+          }
+          if (name === 'pay') {
+            // The amount pad is the app's own keys: tapping one must not focus a text box (which opens the phone's keyboard).
+            await page.getByRole('button', { name: '5', exact: true }).first().tap();
+            const focused = await page.evaluate(() => document.activeElement?.tagName ?? '');
+            if (['INPUT', 'TEXTAREA'].includes(focused)) {
+              problems.push(`${device}/${name}/${scheme}: the amount pad focused a text box`);
             }
           }
-        });
-        const file = path.join(shots, `${name}-${scheme}.png`);
-        await page.screenshot({ path: file });
-        saved.push(path.relative(appRoot, file));
+          const file = path.join(shots, `${device}-${name}-${scheme}.png`);
+          await page.screenshot({ path: file });
+          saved.push(path.relative(appRoot, file));
+        }
+        await context.close();
       }
-      await context.close();
     }
   }
 } finally {
@@ -186,4 +178,8 @@ try {
 console.log(saved.join('\n'));
 if (unknown.size > 0) {
   console.log(`Answered with an empty response (not in preview/fixtures.mjs): ${[...unknown].join(', ')}`);
+}
+if (problems.length > 0) {
+  console.log(`Problems:\n${problems.join('\n')}`);
+  process.exitCode = 1;
 }
