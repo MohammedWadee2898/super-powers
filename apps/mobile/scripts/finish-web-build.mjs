@@ -11,9 +11,9 @@
  *   rendered at build time so they paint before any script runs, and
  *   index.html for every other address. Expo marks a static page with an
  *   inline script (hydrate, do not re-render); the CSP allows no inline
- *   script, so it moves into a file. index.html drops it: it is the shell for
- *   any address, and the router renders that address afresh. The other
- *   exported pages are removed.
+ *   script, so it moves into a file, deferred before the app's scripts.
+ *   index.html drops it: it is the shell for any address, and the router
+ *   renders that address afresh. The other exported pages are removed.
  * - Fails if an inline script is left, and prints the gzipped size of the
  *   JavaScript and CSS each page loads first.
  */
@@ -42,7 +42,10 @@ for (const page of PAGES) {
   } else if (mark) {
     const name = `_expo/static/js/web/hydrate-${crypto.createHash('sha256').update(mark[1]).digest('hex').slice(0, 16)}.js`;
     fs.writeFileSync(path.join(out, name), `${mark[1]}\n`);
-    html = html.replace(MARK, `<script src="/app/${name}"></script>`);
+    // Deferred like the app's scripts and placed before them, so it still runs first without holding up the page.
+    const flag = `<script defer src="/app/${name}"></script>`;
+    html = html.replace(MARK, '');
+    html = /<script defer/.test(html) ? html.replace(/<script defer/, `${flag}<script defer`) : html.replace('</body>', `${flag}</body>`);
   }
   if (/<script(?![^>]*\ssrc=)[^>]*>/.test(html)) {
     throw new Error(`${page} still has an inline script, which the page's CSP refuses.`);

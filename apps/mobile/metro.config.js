@@ -14,24 +14,20 @@ const finalConfig = withUniwindConfig(config, {
   dtsFile: './uniwind-types.d.ts',
 });
 
-// The web app runs no animation (web-shims/reanimated.js explains why): Reanimated and worklets are
-// replaced in the web build only, and Gesture Handler is told there is no Reanimated. Phones are untouched.
+// The web app runs no animation and no swipe gesture (web-shims/ explains why): Reanimated, worklets
+// and Gesture Handler are replaced in the web build only. Phones are untouched.
 if (process.env.EXPO_WEB_BUILD === '1') {
   const shims = {
     'react-native-reanimated': path.resolve(__dirname, 'web-shims/reanimated.js'),
     'react-native-worklets': path.resolve(__dirname, 'web-shims/worklets.js'),
+    'react-native-gesture-handler': path.resolve(__dirname, 'web-shims/gesture-handler.js'),
   };
-  const gestureBridge = path.join('react-native-gesture-handler', 'lib', 'module', 'handlers', 'gestures', 'reanimatedWrapper.js');
   const upstream = finalConfig.resolver.resolveRequest;
   finalConfig.resolver.resolveRequest = (context, moduleName, platform) => {
     if (platform === 'web' && shims[moduleName]) {
       return { type: 'sourceFile', filePath: shims[moduleName] };
     }
-    const resolved = upstream ? upstream(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);
-    if (platform === 'web' && resolved.type === 'sourceFile' && resolved.filePath.endsWith(gestureBridge)) {
-      return { type: 'sourceFile', filePath: path.resolve(__dirname, 'web-shims/gesture-handler-reanimated.js') };
-    }
-    return resolved;
+    return upstream ? upstream(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);
   };
 }
 
