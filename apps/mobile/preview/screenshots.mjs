@@ -99,10 +99,38 @@ async function pretendServer(context, base, role, unknown) {
   });
 }
 
+/**
+ * The ground behind the sign-in's title, as the eye sees it: the first
+ * element under it with a background colour. Its lightness must suit the
+ * scheme (a page rendered at build time once kept a light ground in dark).
+ */
+async function groundLightness(page) {
+  return page.evaluate(() => {
+    let element = [...document.querySelectorAll('div')].find((node) => node.children.length === 0 && node.textContent.trim() === 'تسجيل الدخول');
+    for (; element; element = element.parentElement) {
+      const [r, g, b, a = 1] = (getComputedStyle(element).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+      if (a > 0) {
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      }
+    }
+    return null;
+  });
+}
+
 /** Signs in through the real sign-in screen. */
-async function signIn(page, base, role) {
+async function signIn(page, base, role, label, problems) {
   // Where a new visitor lands (the page rendered at build time, then the app takes it over).
   await page.goto(`${base}/app/login`);
+  await page.getByLabel('اسم المستخدم').waitFor();
+  await page.waitForTimeout(800);
+  const lightness = await groundLightness(page);
+  const dark = await page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  if (lightness === null || (dark ? lightness > 0.3 : lightness < 0.7)) {
+    problems.push(`${label}: the sign-in's ground (lightness ${lightness}) does not suit ${dark ? 'dark' : 'light'} mode`);
+  }
+  if (role === 'collector') {
+    await page.screenshot({ path: path.join(shots, `${label.split('/')[0]}-sign-in-${dark ? 'dark' : 'light'}.png`) });
+  }
   await page.getByLabel('اسم المستخدم').fill(role);
   await page.getByLabel('كلمة المرور').fill('password');
   await page.getByRole('button', { name: 'دخول' }).click();
@@ -151,7 +179,7 @@ try {
         if (process.env.PREVIEW_DEBUG) {
           page.on('console', (message) => console.warn(`[${device}/${role}/${scheme}] ${message.type()}: ${message.text().slice(0, 300)}`));
         }
-        await signIn(page, base, role);
+        await signIn(page, base, role, `${device}/${role}/${scheme}`, problems);
         for (const [name, route] of screens) {
           await open(page, route);
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
