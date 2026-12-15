@@ -9,6 +9,8 @@
  *   icons): kept once fetched, never fetched again; the oldest are dropped
  *   past MAX_FILES.
  * - Anything else (the API, other sites): not touched.
+ * - The page names the files its first visit loaded before this worker was
+ *   there (a `keep` message); the app's own among them are kept too.
  */
 const SHELL = 'sp-app-shell-v1';
 const FILES = 'sp-app-files-v1';
@@ -40,6 +42,31 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(file(request));
   }
 });
+
+self.addEventListener('message', (event) => {
+  const urls = Array.isArray(event.data?.keep) ? event.data.keep : [];
+  event.waitUntil(keep(urls));
+});
+
+async function keep(urls) {
+  const cache = await caches.open(FILES);
+  const own = urls.filter((value) => {
+    try {
+      const url = new URL(value);
+      return url.origin === self.location.origin && FILE_PATTERN.test(url.pathname);
+    } catch {
+      return false;
+    }
+  });
+  await Promise.all(own.map(async (url) => {
+    if (!(await cache.match(url))) {
+      const response = await fetch(url);
+      if (response.ok) {
+        await cache.put(url, response);
+      }
+    }
+  }).map((pending) => pending.catch(() => undefined)));
+}
 
 async function page(request) {
   const cache = await caches.open(SHELL);
