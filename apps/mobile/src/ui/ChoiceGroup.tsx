@@ -26,7 +26,8 @@ export function ChoiceGroup<Value extends string>({
           onPress={() => onChange(option.value)}
           accessibilityRole="radio"
           accessibilityLabel={option.label}
-          accessibilityState={{ selected: option.value === value, disabled: isDisabled }}
+          aria-checked={option.value === value}
+          aria-disabled={isDisabled}
         >
           {option.label}
         </Button>

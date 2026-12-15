@@ -65,7 +65,7 @@ export function AmountPad({
                 className={`h-14 flex-1 items-center justify-center ${tokens.key} border border-line bg-surface`}
                 accessibilityRole="button"
                 accessibilityLabel={key === 'delete' ? deleteLabel : key}
-                accessibilityState={{ disabled: isDisabled }}
+                aria-disabled={isDisabled}
               >
                 {key === 'delete' ? <Icon name="backspace" color={colors.foreground} /> : <Text className={`${tokens.font.bold} text-2xl text-foreground`}>{key}</Text>}
               </Pressable>
