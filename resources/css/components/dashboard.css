@@ -28,6 +28,18 @@
     outline-offset: 3px;
 }
 
+/* A payment kind's icon (Components/Finance/Banks.jsx): a bank or e-wallet in the brand colour, cash in the collection green. */
+.gl-kind-icon {
+    background: var(--ma-brand-soft);
+    color: var(--ma-brand);
+    box-shadow: var(--ma-hl);
+}
+
+.gl-kind-icon[data-kind='cash'] {
+    background: var(--ma-pay-s);
+    color: var(--ma-pay);
+}
+
 /*
  * The dashboard as in the redesign (Pages/Dashboard.jsx): the actions as
  * pills, what waits beside the period's collections (a hero card with its

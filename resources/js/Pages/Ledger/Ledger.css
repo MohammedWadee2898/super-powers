@@ -93,9 +93,8 @@
 .ledger-page .vch{font:600 12.5px var(--font-body, 'Zain');color:var(--ledger-ink2)}
 .ledger-page .vch.m{color:var(--ledger-faint)}
 .ledger-page .mth{display:flex;align-items:center;gap:8px;min-width:0}
-.ledger-page .mth img{width:26px;height:26px;border-radius:calc(8px * var(--radius-scale, 1));flex:none;box-shadow:0 0 0 1px #0000000f}
-.ledger-page .mth .ci{width:26px;height:26px;border-radius:calc(8px * var(--radius-scale, 1));display:grid;place-items:center;background:var(--ledger-sunken);color:var(--ledger-muted);flex:none}
-.ledger-page .mth span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ledger-ink2)}
+.ledger-page .mth .ci{width:26px;height:26px;border-radius:calc(8px * var(--radius-scale, 1));flex:none}
+.ledger-page .mth > span:not(.ci){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ledger-ink2)}
 .ledger-page .ref{font:500 12px var(--font-body, 'Zain');color:var(--ledger-muted);direction:ltr;text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ledger-page .by{color:var(--ledger-muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ledger-page .am{font:800 15px var(--font-body, 'Zain');white-space:nowrap}
