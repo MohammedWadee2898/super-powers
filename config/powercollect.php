@@ -169,8 +169,8 @@ return [
     | Oldest Field App Served
     |--------------------------------------------------------------------------
     |
-    | The lowest field app build number (the number after "+" in
-    | mobile/pubspec.yaml's version) the mobile API still serves. An older
+    | The lowest field app build number (its Android versionCode; the
+    | Flutter app's last release was build 9) the mobile API v1 still serves. An older
     | app is told to update, with the download link above. Raise it when a
     | release changes what the API sends or expects; unset or 0 serves every
     | build, including those from before builds were sent.

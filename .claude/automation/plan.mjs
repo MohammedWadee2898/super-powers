@@ -4,12 +4,12 @@ export function relevantFile(file) {
     const normalized = file.replaceAll('\\', '/').replace(/^\.\//, '');
     if (path.posix.isAbsolute(normalized) || /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..')) return false;
     if (/(^|\/)(?:\.env(?:\..*)?|auth\.json|key\.properties|.*\.(?:jks|keystore|pem|key))$/i.test(normalized)) return false;
-    if (/^(?:bootstrap\/cache\/|mobile\/android\/(?:\.gradle|build)\/|mobile\/android\/local\.properties$)/.test(normalized)) return false;
-    if (!/\.(?:php|jsx?|tsx?|mjs|css|json|ya?ml|dart|xml|gradle|kts|properties|lock|md)$/.test(normalized)) return false;
-    return /^(?:(?:app|bootstrap|config|database|routes|resources|tests|\.github|\.claude\/automation)\/|\.claude\/settings\.json$|mobile\/(?:lib|test|android)\/|mobile\/(?:pubspec\.(?:yaml|lock)|analysis_options\.yaml)$|(?:composer\.(?:json|lock)|package(?:-lock)?\.json|phpunit\.xml|vite\.config\.js|tailwind\.config\.js)$)/.test(normalized);
+    if (/^(?:bootstrap\/cache\/|apps\/mobile\/(?:node_modules|android|ios|\.expo|dist)\/)/.test(normalized)) return false;
+    if (!/\.(?:php|jsx?|tsx?|mjs|cjs|css|json|ya?ml|xml|lock|md)$/.test(normalized)) return false;
+    return /^(?:(?:app|bootstrap|config|database|routes|resources|tests|\.github|\.claude\/automation)\/|\.claude\/settings\.json$|apps\/mobile\/(?:app|src|__tests__)\/|apps\/mobile\/(?:package(?:-lock)?\.json|app\.config\.ts|global\.css|(?:metro|jest|eslint)\.config\.js|tsconfig\.json)$|(?:composer\.(?:json|lock)|package(?:-lock)?\.json|phpunit\.xml|vite\.config\.js|tailwind\.config\.js)$)/.test(normalized);
 }
 
-export function planChecks({ full = false, scope = 'all', files = [], existingFiles = files, apk = false }) {
+export function planChecks({ full = false, scope = 'all', files = [], existingFiles = files }) {
     const changed = [...new Set(files.map((file) => file.replaceAll('\\', '/')).filter(relevantFile))];
     const steps = [];
     const add = (name, command, args, cwd = '.', testing = false) => steps.push({ name, command, args, cwd, testing });
@@ -37,10 +37,11 @@ export function planChecks({ full = false, scope = 'all', files = [], existingFi
         }
         if (full) add('Website production build', 'npm', ['run', 'build']);
     }
-    if (mobile && (full || changed.some((file) => file.startsWith('mobile/')))) {
-        add('Mobile static analysis', 'flutter', ['analyze', '--no-pub'], 'mobile');
-        add('Mobile workflow and widget tests', 'flutter', ['test', '--no-pub', '--reporter', 'expanded'], 'mobile');
-        if (apk) add('Android debug build', 'flutter', ['build', 'apk', '--debug', '--no-pub'], 'mobile');
+    // The mobile app (apps/mobile, Expo): its types, lint and Jest tests. Its APK is built by .github/workflows/mobile-release.yml.
+    if (mobile && (full || changed.some((file) => file.startsWith('apps/mobile/')))) {
+        add('Mobile app types', 'npm', ['run', 'typecheck'], 'apps/mobile');
+        add('Mobile app lint', 'npm', ['run', 'lint'], 'apps/mobile');
+        add('Mobile app tests', 'npm', ['test', '--', '--ci'], 'apps/mobile', true);
     }
     return steps;
 }
