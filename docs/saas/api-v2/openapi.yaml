@@ -256,6 +256,10 @@ paths:
                   type: string
                   maxLength: 100
                   description: اسم يعرضه الويب في "أجهزتي" (مثل طراز الهاتف). x-new-rule
+                client:
+                  type: [string, 'null']
+                  enum: [web, null]
+                  description: '`web` من تطبيق الويب (/app): التوكن لا يُرسل في الجسم بل في كوكي `sp_app_session` (HttpOnly؛ Secure؛ SameSite=Strict؛ Path=/api/v2). يشترط ترويسة `Origin` من نفس الموقع و`X-Requested-With` (`App\Support\Api\WebAppSession`)'
       responses:
         '200':
           description: تم الدخول
@@ -265,7 +269,7 @@ paths:
                 type: object
                 required: [token, expires_at, me]
                 properties:
-                  token: { type: string, description: 'نص صريح 64 حرفاً؛ يُخزَّن في المخزن الآمن فقط' }
+                  token: { type: [string, 'null'], description: 'نص صريح 64 حرفاً؛ يُخزَّن في المخزن الآمن فقط. null لتطبيق الويب (`client: web`): التوكن في الكوكي' }
                   expires_at: { type: string, format: date-time }
                   me: { $ref: '#/components/schemas/Me' }
         '403':
@@ -2905,6 +2909,11 @@ components:
       type: http
       scheme: bearer
       description: توكن `MobileAccessToken` (64 حرفاً، يُخزَّن مجزّأً SHA-256 في قاعدة الشركة).
+    webAppCookie:
+      type: apiKey
+      in: cookie
+      name: sp_app_session
+      description: 'تطبيق الويب (/app، نفس الأصل): نفس التوكن في كوكي HttpOnly؛ Secure؛ SameSite=Strict؛ Path=/api/v2. كل طلب كتابة يحمله يشترط `Origin` من نفس الموقع وترويسة `X-Requested-With`، وإلا 403 `forbidden`. الخروج يلغي التوكن ويحذف الكوكي.'
 
   headers:
     IdempotentReplayed:

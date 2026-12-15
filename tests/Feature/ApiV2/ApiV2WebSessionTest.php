@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Feature\ApiV2;
+
+use App\Enums\PermissionKey;
+use App\Models\MobileAccessToken;
+use App\Support\Api\WebAppSession;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * The web app's session (/app, same origin): the device token lives in an
+ * HttpOnly, Secure, SameSite=Strict cookie the page cannot read, a write it
+ * carries must come from this site's own page, and signing out revokes it.
+ * The APK's bearer token works as before.
+ */
+class ApiV2WebSessionTest extends TestCase
+{
+    use CallsApiV2;
+    use RefreshDatabase;
+
+    private const ORIGIN = 'https://localhost';
+
+    /** @return array<string, string> */
+    private function ownPage(): array
+    {
+        return ['X-App-Build' => '100', 'X-App-Platform' => 'web', 'Accept' => 'application/json', 'Origin' => self::ORIGIN, 'X-Requested-With' => 'XMLHttpRequest'];
+    }
+
+    private function signIn(bool $remember = true): string
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections], ['username' => 'web-user']);
+        $response = $this->withHeaders($this->ownPage())->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => $user->username, 'password' => 'password', 'client' => 'web', 'remember' => $remember])
+            ->assertOk()->assertJsonPath('token', null)->assertJsonPath('me.user.username', 'web-user');
+
+        $cookie = $response->getCookie(WebAppSession::COOKIE, false);
+        $this->assertNotNull($cookie);
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertTrue($cookie->isSecure());
+        $this->assertSame('strict', $cookie->getSameSite());
+        $this->assertSame('/api/v2', $cookie->getPath());
+        $this->assertSame($remember, $cookie->getExpiresTime() > 0);
+
+        return $cookie->getValue();
+    }
+
+    public function test_the_web_app_signs_in_with_a_cookie_it_cannot_read(): void
+    {
+        $token = $this->signIn();
+
+        $this->assertNotNull(MobileAccessToken::findByPlainText($token));
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())
+            ->getJson(self::ORIGIN.'/api/v2/me')->assertOk()->assertJsonPath('user.username', 'web-user');
+        $this->assertSame('web', MobileAccessToken::findByPlainText($token)->platform);
+    }
+
+    public function test_without_remember_me_the_cookie_ends_with_the_browser(): void
+    {
+        $this->signIn(remember: false);
+    }
+
+    public function test_a_write_the_cookie_carries_from_another_site_is_refused(): void
+    {
+        $token = $this->signIn();
+        $read = ['operation_id' => $this->operationId()];
+
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders([...$this->ownPage(), 'Origin' => 'https://evil.test'])
+            ->postJson(self::ORIGIN.'/api/v2/notifications/read', $read)->assertForbidden()->assertJsonPath('code', 'forbidden');
+        $this->flushHeaders();
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders(['X-App-Build' => '100', 'Accept' => 'application/json', 'Origin' => self::ORIGIN])
+            ->postJson(self::ORIGIN.'/api/v2/notifications/read', $read)->assertForbidden();
+        $this->flushHeaders();
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())
+            ->postJson(self::ORIGIN.'/api/v2/notifications/read', $read)->assertNoContent();
+    }
+
+    public function test_another_site_cannot_sign_a_visitor_in(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections]);
+
+        $this->withHeaders([...$this->ownPage(), 'Origin' => 'https://evil.test'])
+            ->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => $user->username, 'password' => 'password', 'client' => 'web'])
+            ->assertForbidden()->assertCookieMissing(WebAppSession::COOKIE);
+    }
+
+    public function test_signing_out_revokes_the_token_and_removes_the_cookie(): void
+    {
+        $token = $this->signIn();
+
+        $response = $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())->postJson(self::ORIGIN.'/api/v2/auth/logout')->assertNoContent();
+
+        $this->assertTrue($response->getCookie(WebAppSession::COOKIE, false)->isCleared());
+        $this->assertNull(MobileAccessToken::findByPlainText($token));
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())->getJson(self::ORIGIN.'/api/v2/me')->assertUnauthorized();
+    }
+
+    public function test_the_apks_bearer_token_works_as_before(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections]);
+        $login = $this->asApp()->postJson('/api/v2/auth/login', ['username' => $user->username, 'password' => 'password'])->assertOk()->assertCookieMissing(WebAppSession::COOKIE);
+        $token = $login->json('token');
+
+        $this->assertIsString($token);
+        // A bearer write needs no Origin: the APK is not a browser.
+        $this->withToken($token)->postJson('/api/v2/notifications/read', ['operation_id' => $this->operationId()])->assertNoContent();
+    }
+}
