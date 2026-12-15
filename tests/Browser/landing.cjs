@@ -1,4 +1,4 @@
-const { chromium, expect: browserExpect } = require('playwright/test');
+const { chromium, devices, expect: browserExpect } = require('playwright/test');
 const { AxeBuilder } = require('@axe-core/playwright');
 const assert = require('node:assert/strict');
 const expect = browserExpect.configure({ timeout: 15_000 });
@@ -7,7 +7,9 @@ const expect = browserExpect.configure({ timeout: 15_000 });
  * The platform's landing page, signed out: light and dark at desktop and
  * phone width, with no sideways scroll and no serious or critical axe
  * finding (WCAG 2.1 A and AA); the English key turns the page left to
- * right; and a request sent from the form is acknowledged on the page.
+ * right; a request sent from the form is acknowledged on the page; and the
+ * field app's ways in follow the device on the landing footer and the
+ * company sign-in (an iPhone opens /app and is never offered the APK).
  */
 const sizes = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]];
 
@@ -54,8 +56,27 @@ const sizes = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390
         await expect(page.getByLabel('اسم الشركة')).toHaveValue('');
         await context.close();
 
+        for (const [device, profile] of [['iphone', 'iPhone 13'], ['android', 'Pixel 7']]) {
+            const { defaultBrowserType: _browser, ...descriptor } = devices[profile];
+            const phone = await browser.newContext({ ...descriptor, baseURL: process.env.BASE_URL, locale: 'ar', reducedMotion: 'reduce' });
+            const phonePage = await phone.newPage();
+            phonePage.on('pageerror', (error) => errors.push(`${device}: ${error.stack ?? error.message}`));
+            for (const [where, url] of [['landing', '/'], ['sign-in', '/login']]) {
+                await phonePage.goto(url);
+                await phonePage.waitForLoadState('networkidle');
+                const open = phonePage.getByRole('link', { name: device === 'iphone' ? 'افتح التطبيق' : 'افتح التطبيق من المتصفح', exact: true });
+                await expect(open).toHaveAttribute('href', '/app');
+                await expect(phonePage.getByText('إضافة إلى الشاشة الرئيسية', { exact: false })).toHaveCount(device === 'iphone' ? 1 : 0);
+                assert.equal(await phonePage.locator('a[href$="/app/download"]').count(), 0, `${device} ${where}: the APK is offered without a release`);
+                assert.ok(await phonePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${device} ${where}: the page scrolls sideways`);
+                await open.scrollIntoViewIfNeeded();
+                await phonePage.screenshot({ path: `${process.env.OUT_DIR}/app-links-${device}-${where}.png` });
+            }
+            await phone.close();
+        }
+
         assert.deepEqual(errors, []);
-        console.log('Landing page: light and dark, desktop and phone, accessible, bilingual, request sent.');
+        console.log('Landing page: light and dark, desktop and phone, accessible, bilingual, request sent, app links by device.');
     } finally {
         await browser.close();
     }

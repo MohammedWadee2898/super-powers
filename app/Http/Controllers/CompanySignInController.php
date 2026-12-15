@@ -16,9 +16,12 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  */
 class CompanySignInController extends Controller
 {
-    public function create(): Response
+    /** The code step, with the field app's download when a release is out (the page also offers the web app). */
+    public function create(MobileAppDownloadController $app): Response
     {
-        return Inertia::render('Landing/CompanySignIn');
+        return Inertia::render('Landing/CompanySignIn', [
+            'appDownloadUrl' => $app->release() === null ? null : route('landing.app.download'),
+        ]);
     }
 
     public function store(CompanySignInRequest $request): HttpResponse
