@@ -16,6 +16,8 @@
  *   renders that address afresh. The other exported pages are removed.
  * - Fails if an inline script is left, and prints the gzipped size of the
  *   JavaScript and CSS each page loads first.
+ * - Writes precache.json: every hashed file of this build, which the service
+ *   worker fetches after a first visit so the whole app opens offline.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -70,6 +72,15 @@ function prune(directory) {
   }
 }
 prune(out);
+
+/** Every file under a folder, as /app/... addresses. */
+function files(directory) {
+  return fs.existsSync(directory)
+    ? fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(path.join(directory, entry.name)) : [`/app/${path.relative(out, path.join(directory, entry.name)).split(path.sep).join('/')}`]))
+    : [];
+}
+const hashed = [...files(path.join(out, '_expo/static')), ...files(path.join(out, 'assets'))].filter((file) => !file.endsWith('.map'));
+fs.writeFileSync(path.join(out, 'precache.json'), `${JSON.stringify(hashed)}\n`);
 
 for (const page of PAGES) {
   const html = fs.readFileSync(path.join(out, page), 'utf8');

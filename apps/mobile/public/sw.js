@@ -4,18 +4,30 @@
  * data, are never stored here: the app's own offline store keeps what it needs.
  *
  * - Pages under /app: the network first (a new build is picked up at once),
- *   the last page kept when offline.
+ *   the last page kept when offline. The screens rendered at build time
+ *   (sign-in, company code) are kept under their own address; any other
+ *   address shares the app's page, which the app renders afresh.
  * - The app's files (hashed names under _expo/static and assets, its fonts and
  *   icons): kept once fetched, never fetched again; the oldest are dropped
  *   past MAX_FILES.
  * - Anything else (the API, other sites): not touched.
  * - The page names the files its first visit loaded before this worker was
- *   there (a `keep` message); the app's own among them are kept too.
+ *   there (a `keep` message); the app's own among them are kept too. Then
+ *   the rest of this build's hashed files (precache.json) are fetched, a few
+ *   at a time, so the whole app opens offline, and older builds' files go.
+ *   Not when the phone asks to save data.
  */
-const SHELL = 'sp-app-shell-v1';
+const SHELL = 'sp-app-shell-v2';
 const FILES = 'sp-app-files-v1';
 const PAGE = '/app/';
-const MAX_FILES = 150;
+const PRERENDERED = ['/app/login', '/app/company'];
+
+/** Where a page is kept: its own address for a prerendered screen, else the app's page. */
+function pageKey(url) {
+  const path = url.pathname.replace(/\/$/, '');
+  return PRERENDERED.includes(path) ? path : PAGE;
+}
+const MAX_FILES = 200;
 const FILE_PATTERN = /^\/app\/(?:_expo\/static\/|assets\/|fonts\/|icons\/|manifest\.webmanifest$)/;
 
 self.addEventListener('install', (event) => {
@@ -45,8 +57,34 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   const urls = Array.isArray(event.data?.keep) ? event.data.keep : [];
-  event.waitUntil(keep(urls));
+  event.waitUntil(keep(urls).then(() => (event.data?.saveData ? undefined : precache())));
 });
+
+async function precache() {
+  const listed = await fetch('/app/precache.json', { cache: 'no-cache' }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  if (!Array.isArray(listed)) {
+    return;
+  }
+  const cache = await caches.open(FILES);
+  const current = new Set(listed.map((file) => new URL(file, self.location.origin).href));
+  // Another build's hashed files are of no use any more.
+  await Promise.all((await cache.keys()).filter((request) => /^\/app\/(?:_expo\/static|assets)\//.test(new URL(request.url).pathname) && !current.has(request.url)).map((request) => cache.delete(request)));
+  const missing = [];
+  for (const url of current) {
+    if (!(await cache.match(url))) {
+      missing.push(url);
+    }
+  }
+  const next = async () => {
+    for (let url = missing.shift(); url; url = missing.shift()) {
+      const response = await fetch(url).catch(() => null);
+      if (response?.ok) {
+        await cache.put(url, response);
+      }
+    }
+  };
+  await Promise.all([next(), next(), next(), next()]);
+}
 
 async function keep(urls) {
   const cache = await caches.open(FILES);
@@ -70,14 +108,15 @@ async function keep(urls) {
 
 async function page(request) {
   const cache = await caches.open(SHELL);
+  const key = pageKey(new URL(request.url));
   try {
     const response = await fetch(request);
     if (response.ok) {
-      await cache.put(PAGE, response.clone());
+      await cache.put(key, response.clone());
     }
     return response;
   } catch (error) {
-    return (await cache.match(PAGE)) ?? Promise.reject(error);
+    return (await cache.match(key)) ?? (await cache.match(PAGE)) ?? Promise.reject(error);
   }
 }
 

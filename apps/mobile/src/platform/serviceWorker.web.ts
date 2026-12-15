@@ -11,7 +11,13 @@ export function registerServiceWorker(): void {
       .register('/app/sw.js', { scope: '/app/' })
       .then(() => navigator.serviceWorker.ready)
       // The files this first visit loaded before the worker was there: it keeps the app's own among them.
-      .then((registration) => registration.active?.postMessage({ keep: performance.getEntriesByType('resource').map((entry) => entry.name) }))
+      .then((registration) =>
+        registration.active?.postMessage({
+          keep: performance.getEntriesByType('resource').map((entry) => entry.name),
+          // The rest of the app is fetched for offline use, unless the phone asks to save data.
+          saveData: Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData),
+        }),
+      )
       .catch(() => undefined);
   // The app usually starts after the page has loaded, when a 'load' listener would never run.
   if (document.readyState === 'complete') {
