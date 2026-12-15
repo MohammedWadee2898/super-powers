@@ -258,9 +258,9 @@ class BackupCommandTest extends TestCase
         $this->assertFalse(is_resource($streams[0]), 'The upload stream must close even when the disk fails.');
     }
 
-    public function test_public_bank_logos_are_backed_up_and_can_be_restored_separately(): void
+    public function test_public_files_are_backed_up_and_can_be_restored_separately(): void
     {
-        Storage::disk('public')->put('bank-logos/bank.webp', 'public-bank-logo');
+        Storage::disk('public')->put('brand/logo-1.png', 'company-logo');
 
         $this->artisan('backup:run')->assertSuccessful();
 
@@ -268,7 +268,7 @@ class BackupCommandTest extends TestCase
         Storage::disk('local')->assertExists($archive);
         $target = $this->restoreFiles($archive);
         try {
-            $this->assertSame('public-bank-logo', file_get_contents($target.'/bank-logos/bank.webp'));
+            $this->assertSame('company-logo', file_get_contents($target.'/brand/logo-1.png'));
         } finally {
             File::deleteDirectory($target);
         }

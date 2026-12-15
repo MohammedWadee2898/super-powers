@@ -23,14 +23,14 @@ return new class extends Migration
         });
 
         foreach ([
-            ['بنك فلسطين', 'bank-of-palestine.webp', true],
-            ['محفظة بالباي', 'palpay.webp', true],
-            ['جوال باي', 'jawwal-pay.webp', true],
-            ['البنك الإسلامي الفلسطيني', 'palestine-islamic-bank.webp', true],
-            ['البنك الإسلامي العربي', 'arab-islamic-bank.webp', true],
-            ['بنك القدس', 'quds-bank.webp', false],
-        ] as [$name, $logo, $receiver]) {
-            DB::table('banks')->insert(['name' => $name, 'logo_path' => '/images/banks/'.$logo, 'is_receiver' => $receiver, 'is_sender' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            ['بنك فلسطين', true],
+            ['محفظة بالباي', true],
+            ['جوال باي', true],
+            ['البنك الإسلامي الفلسطيني', true],
+            ['البنك الإسلامي العربي', true],
+            ['بنك القدس', false],
+        ] as [$name, $receiver]) {
+            DB::table('banks')->insert(['name' => $name, 'is_receiver' => $receiver, 'is_sender' => true, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 

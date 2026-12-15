@@ -35,7 +35,8 @@ class MeResource extends JsonResource
         $user->loadMissing(['branch', 'userType', 'permissions']);
         $canSwitch = BranchViewContext::available($request);
         $workBranch = $user->workBranch();
-        $bank = fn (Bank $bank): array => ['name' => $bank->name, 'logo' => $bank->logoUrl()];
+        // `logo` stays for the apps already installed; banks have icons by kind now, not images.
+        $bank = fn (Bank $bank): array => ['name' => $bank->name, 'logo' => null];
         $banks = Bank::query()->where('is_active', true)->orderBy('id')->get();
 
         return [

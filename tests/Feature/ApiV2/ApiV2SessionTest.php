@@ -99,6 +99,17 @@ class ApiV2SessionTest extends TestCase
         $this->assertSame(1, MobileAccessToken::query()->where('user_id', $user->id)->count());
     }
 
+    public function test_me_lists_banks_by_name_with_the_logo_key_kept_empty(): void
+    {
+        $collector = User::factory()->collector()->create();
+        $collector->permissions()->sync(Permission::idsFor([PermissionKey::RecordCollections, PermissionKey::RecordTransferPayments]));
+
+        $banks = $this->asApp($collector)->getJson('/api/v2/me')->assertOk()->json('payment.transfer_banks');
+
+        $this->assertContains(['name' => 'بنك فلسطين', 'logo' => null], $banks);
+        $this->assertSame([null], array_values(array_unique(array_column($banks, 'logo'))));
+    }
+
     public function test_me_lists_the_permissions_and_only_the_screens_the_user_may_open(): void
     {
         $collector = User::factory()->collector()->create();

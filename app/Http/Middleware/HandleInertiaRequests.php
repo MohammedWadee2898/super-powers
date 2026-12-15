@@ -4,7 +4,6 @@ namespace App\Http\Middleware;
 
 use App\Enums\AuditAction;
 use App\Enums\PermissionKey;
-use App\Models\Bank;
 use App\Models\Branch;
 use App\Models\CircuitBreaker;
 use App\Models\ClosingSetting;
@@ -85,7 +84,6 @@ class HandleInertiaRequests extends Middleware
             'paymentOptions' => fn () => $user ? [
                 'today' => now(config('app.business_timezone'))->toDateString(),
                 'currencies' => CurrencyRate::options(),
-                'banks' => Bank::query()->get(['name', 'logo_path'])->map(fn (Bank $bank): array => ['name' => $bank->name, 'logo' => $bank->logoUrl()])->all(),
             ] : null,
             'auth' => fn () => $user ? [
                 'user' => [

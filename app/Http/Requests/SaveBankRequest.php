@@ -30,7 +30,6 @@ class SaveBankRequest extends FormRequest
             'is_receiver' => ['required', 'boolean'],
             'is_sender' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
-            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
     }
 
@@ -47,6 +46,6 @@ class SaveBankRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['name' => 'اسم البنك', 'logo' => 'شعار البنك'];
+        return ['name' => 'اسم البنك'];
     }
 }
