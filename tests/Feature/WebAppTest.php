@@ -61,6 +61,18 @@ class WebAppTest extends TestCase
         $this->get('/app/readings/box/7')->assertOk()->assertSee('<div id="root">', false);
     }
 
+    public function test_the_sign_in_screen_is_its_prerendered_page_with_the_company(): void
+    {
+        File::put($this->build.'/login.html', '<!doctype html><html><head></head><body><div id="root">تسجيل الدخول</div></body></html>');
+        File::put($this->build.'/home.html', '<!doctype html><html><head></head><body>not served</body></html>');
+
+        $this->get('/app/login')->assertOk()->assertSee('تسجيل الدخول')->assertSee('name="sp-company"', false)
+            ->assertHeader('Content-Security-Policy');
+        // Only the screens that render alike for everyone; any other address is the app's page.
+        $this->get('/app/home')->assertOk()->assertDontSee('not served');
+        $this->get('/app/company')->assertOk()->assertSee('<div id="root"></div>', false);
+    }
+
     public function test_hashed_files_are_cached_for_good_and_others_are_checked_each_time(): void
     {
         $this->get('/app/_expo/static/js/web/entry-abc123.js')->assertOk()

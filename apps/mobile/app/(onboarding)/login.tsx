@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ApiError } from '@/api/errors';
-import { forgetCompany, signIn } from '@/auth/session';
+import { forgetCompany, restoreSession, signIn } from '@/auth/session';
 import { ar } from '@/i18n/ar';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
+import { pageCompany } from '@/tenant/webCompany';
 import { BodyText, CheckBox, CompanyBadge, Notice, PrimaryKey, QuietKey, Screen, TextInputField } from '@/ui';
 
 /** F02, sign in: POST /auth/login on the company's server. */
@@ -17,6 +18,25 @@ export default function LoginScreen() {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (useTenantStore.getState().tenant) {
+      return;
+    }
+    // Opened straight at /app/login in a browser (the page painted before the app started): the page's
+    // company, and a remembered session goes home. A phone always comes here with its company set.
+    void (async () => {
+      const company = await pageCompany();
+      if (!company) {
+        router.replace('/');
+        return;
+      }
+      useTenantStore.getState().setTenant(company);
+      if (await restoreSession()) {
+        router.replace('/home');
+      }
+    })();
+  }, []);
 
   async function submit() {
     if (username.trim() === '' || password === '') {
@@ -46,7 +66,7 @@ export default function LoginScreen() {
 
   return (
     <Screen scroll>
-      {tenant ? <CompanyBadge name={tenant.name} logoUrl={tenant.logoUrl} /> : null}
+      <CompanyBadge name={tenant?.name ?? ''} logoUrl={tenant?.logoUrl} />
       <BodyText muted>{ar.login.title}</BodyText>
       {endedMessage ? <Notice tone="warn" title={ar.login.sessionEnded} description={endedMessage} /> : null}
       <TextInputField label={ar.login.username} value={username} onChangeText={setUsername} autoCapitalize="none" ltr />

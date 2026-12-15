@@ -58,7 +58,7 @@ describe('the field app on the landing footer, by device', () => {
         onDevice(ANDROID);
         render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
 
-        expect(links().slice(0, 2)).toEqual([['تحميل التطبيق', '/app/download'], ['افتح التطبيق من المتصفح', '/app']]);
+        expect(links().slice(0, 2)).toEqual([['تحميل التطبيق', '/app/download'], ['افتح التطبيق من المتصفح', '/app/company']]);
     });
 
     it('never offers an iPhone the APK: only the web app and how to keep it on the home screen', () => {
@@ -66,17 +66,17 @@ describe('the field app on the landing footer, by device', () => {
         render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
 
         expect(links().map(([, href]) => href)).not.toContain('/app/download');
-        expect(screen.getByRole('link', { name: 'افتح التطبيق' }).getAttribute('href')).toBe('/app');
+        expect(screen.getByRole('link', { name: 'افتح التطبيق' }).getAttribute('href')).toBe('/app/company');
         expect(screen.getByText(/إضافة إلى الشاشة الرئيسية/)).toBeTruthy();
     });
 
     it('gives a computer both, and only the web app while no release is out', () => {
         onDevice(MAC);
         const { rerender } = render(<LandingFooter copy={LANDING_COPY.ar} platform={platform} appDownloadUrl="/app/download" />);
-        expect(links().slice(0, 2).map(([, href]) => href)).toEqual(['/app/download', '/app']);
+        expect(links().slice(0, 2).map(([, href]) => href)).toEqual(['/app/download', '/app/company']);
 
         rerender(<LandingFooter copy={LANDING_COPY.ar} platform={platform} />);
         expect(links().map(([, href]) => href)).not.toContain('/app/download');
-        expect(screen.getByRole('link', { name: 'افتح التطبيق من المتصفح' }).getAttribute('href')).toBe('/app');
+        expect(screen.getByRole('link', { name: 'افتح التطبيق من المتصفح' }).getAttribute('href')).toBe('/app/company');
     });
 });

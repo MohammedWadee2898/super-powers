@@ -54,8 +54,11 @@ const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-sr
 
 /** The build at /app, as WebAppController serves it on a company's address. */
 function serve(root) {
-  const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+  const withCompany = (name) => fs.readFileSync(path.join(root, name), 'utf8')
     .replace('</head>', `<meta name="sp-company" content="${JSON.stringify(COMPANY).replaceAll('"', '&quot;')}">\n</head>`);
+  // The screens rendered at build time, the rest from the app's page (WebAppController::PRERENDERED).
+  const pages = Object.fromEntries(['login', 'company'].filter((screen) => fs.existsSync(path.join(root, `${screen}.html`))).map((screen) => [`/app/${screen}`, withCompany(`${screen}.html`)]));
+  const page = withCompany('index.html');
   const server = http.createServer((request, response) => {
     const url = decodeURIComponent(request.url.split('?')[0]);
     response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -67,7 +70,7 @@ function serve(root) {
       fs.createReadStream(file).pipe(response);
     } else if (url === '/app' || url.startsWith('/app/')) {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
-      response.end(page);
+      response.end(pages[url.replace(/\/$/, '')] ?? page);
     } else {
       response.statusCode = 404;
       response.end();
@@ -98,7 +101,8 @@ async function pretendServer(context, base, role, unknown) {
 
 /** Signs in through the real sign-in screen. */
 async function signIn(page, base, role) {
-  await page.goto(`${base}/app/`);
+  // Where a new visitor lands (the page rendered at build time, then the app takes it over).
+  await page.goto(`${base}/app/login`);
   await page.getByLabel('اسم المستخدم').fill(role);
   await page.getByLabel('كلمة المرور').fill('password');
   await page.getByRole('button', { name: 'دخول' }).click();
@@ -140,7 +144,7 @@ try {
         const page = await context.newPage();
         page.on('pageerror', (error) => problems.push(`${device}/${role}/${scheme}: page error: ${error.message}`));
         page.on('console', (message) => {
-          if (/Content Security Policy/i.test(message.text())) {
+          if (/Content Security Policy|hydrat/i.test(message.text())) {
             problems.push(`${device}/${role}/${scheme}: ${message.text().slice(0, 200)}`);
           }
         });

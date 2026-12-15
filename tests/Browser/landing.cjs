@@ -65,7 +65,7 @@ const sizes = [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390
                 await phonePage.goto(url);
                 await phonePage.waitForLoadState('networkidle');
                 const open = phonePage.getByRole('link', { name: device === 'iphone' ? 'افتح التطبيق' : 'افتح التطبيق من المتصفح', exact: true });
-                await expect(open).toHaveAttribute('href', '/app');
+                await expect(open).toHaveAttribute('href', '/app/company');
                 await expect(phonePage.getByText('إضافة إلى الشاشة الرئيسية', { exact: false })).toHaveCount(device === 'iphone' ? 1 : 0);
                 assert.equal(await phonePage.locator('a[href$="/app/download"]').count(), 0, `${device} ${where}: the APK is offered without a release`);
                 assert.ok(await phonePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${device} ${where}: the page scrolls sideways`);

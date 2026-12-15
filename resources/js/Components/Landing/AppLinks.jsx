@@ -16,11 +16,13 @@ export function deviceKind(userAgent = '', maxTouchPoints = 0) {
 
 /**
  * The field app's ways in, by device: Android installs the APK first and may
- * open the web app; an iPhone or iPad only opens the web app (/app), with the
- * hint to add it to the home screen, and is never offered the APK; a
- * computer gets both. Without a release out, the web app is the only way.
+ * open the web app; an iPhone or iPad only opens the web app, with the hint
+ * to add it to the home screen, and is never offered the APK; a computer
+ * gets both. Without a release out, the web app is the only way. The web app
+ * opens at its company-code step (/app/company), which moves on to the
+ * company's own /app.
  */
-export default function AppLinks({ labels, downloadUrl = null, openUrl = '/app', primaryClassName, secondaryClassName, hintClassName }) {
+export default function AppLinks({ labels, downloadUrl = null, openUrl = '/app/company', primaryClassName, secondaryClassName, hintClassName }) {
     const [kind] = useState(() => (typeof navigator === 'undefined' ? 'desktop' : deviceKind(navigator.userAgent, navigator.maxTouchPoints)));
 
     if (kind === 'ios') {

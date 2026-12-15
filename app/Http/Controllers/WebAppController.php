@@ -11,12 +11,16 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * The field app on the web (apps/mobile, exported with EXPO_WEB_BUILD=1 into
  * powercollect.web_app.directory at deploy), at /app on each company's own
  * address, so it calls the API on the same origin. Hashed files are cached
- * for a year; every other path is the app's page, which knows its company
+ * for a year; the sign-in and company-code screens are pages rendered at
+ * build time; every other path is the app's page, which knows its company
  * from a meta tag (none on the platform's domains, where it asks for the
  * company code and moves to the company's own /app).
  */
 class WebAppController extends Controller
 {
+    /** Screens rendered at build time (their .html): they paint before the app's scripts run. */
+    private const PRERENDERED = ['login', 'company'];
+
     /** Files whose name carries their content's hash: never change, cached for good. */
     private const IMMUTABLE = '#^(?:_expo/static/|assets/)#';
 
@@ -39,7 +43,10 @@ class WebAppController extends Controller
         // A file the app asks for that is not there is a 404, not the page.
         abort_if(preg_match(self::IMMUTABLE, $path) === 1 || preg_match('/\.[a-z0-9]{2,11}$/i', $path) === 1, 404);
 
-        return $this->page($root.'/index.html', $request);
+        $screen = trim($path, '/');
+        $page = in_array($screen, self::PRERENDERED, true) && is_file("{$root}/{$screen}.html") ? "{$root}/{$screen}.html" : "{$root}/index.html";
+
+        return $this->page($page, $request);
     }
 
     private function file(string $file, string $path): BinaryFileResponse

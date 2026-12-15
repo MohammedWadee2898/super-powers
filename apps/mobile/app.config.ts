@@ -33,6 +33,8 @@ const config: ExpoConfig = {
     // Arabic only: the whole app is laid out right to left on every phone.
     ['expo-localization', { supportsRTL: true, forcesRTL: true, supportedLocales: ['ar'] }],
   ],
+  // The web app is exported as static pages: the sign-in and company-code screens paint before any script runs (app/+html.tsx is the page).
+  ...(process.env.EXPO_WEB_BUILD === '1' ? { web: { output: 'static' as const } } : {}),
   experiments: {
     typedRoutes: true,
     // The web app lives at /app on each company's domain (Laravel serves it, same origin as the API).

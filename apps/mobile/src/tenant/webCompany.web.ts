@@ -24,6 +24,6 @@ export async function pageCompany(): Promise<CurrentTenant | null> {
 
 /** The platform's /app found the company by its code: the app continues on the company's own /app. */
 export function openCompanyApp(apiBaseUrl: string): boolean {
-  window.location.assign(apiBaseUrl.replace(/\/api\/v2\/?$/, '/app'));
+  window.location.assign(apiBaseUrl.replace(/\/api\/v2\/?$/, '/app/login'));
   return true;
 }
