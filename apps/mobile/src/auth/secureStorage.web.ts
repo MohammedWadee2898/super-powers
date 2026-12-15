@@ -8,17 +8,16 @@ export type { StoredSession } from './secureStorage';
  * The web app keeps no secret in the page: its token is in an HttpOnly
  * cookie (the server's WebAppSession). What is kept here is only that a
  * session exists, for whom, and whether «تذكرني» was ticked (the session
- * marker, never a token), plus this browser's random device id.
+ * marker, never a token), plus this browser's random device id. Both live
+ * in localStorage, as the cookie outlives the tab (its token's 12 hours or
+ * 30 days): a new tab or a reopened app still knows a session exists, and
+ * without «تذكرني» the app asks for a sign-in, which revokes that token.
  */
 const SESSION_KEY = 'sp.session.v1';
 const DEVICE_KEY = 'sp.device_id.v1';
 
-function storage(remember: boolean): Storage {
-  return remember ? window.localStorage : window.sessionStorage;
-}
-
 export async function readStoredSession(): Promise<StoredSession | null> {
-  const value = window.localStorage.getItem(SESSION_KEY) ?? window.sessionStorage.getItem(SESSION_KEY);
+  const value = window.localStorage.getItem(SESSION_KEY);
   if (!value) {
     return null;
   }
@@ -31,11 +30,12 @@ export async function readStoredSession(): Promise<StoredSession | null> {
 
 export async function writeStoredSession(session: StoredSession): Promise<void> {
   await deleteStoredSession();
-  storage(session.remember).setItem(SESSION_KEY, JSON.stringify(session));
+  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export async function deleteStoredSession(): Promise<void> {
   window.localStorage.removeItem(SESSION_KEY);
+  // Where an earlier version kept a session without «تذكرني».
   window.sessionStorage.removeItem(SESSION_KEY);
 }
 

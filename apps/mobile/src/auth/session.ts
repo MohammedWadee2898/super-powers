@@ -29,6 +29,8 @@ async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
 }
 
 export const OTHER_ACCOUNT_HAS_WORK = 'على هذا الهاتف قراءات لم تُرسل لحساب آخر. سجّل الدخول بذلك الحساب وأرسلها أولًا.';
+/** Signing out needs the server to end the session there too. */
+export const SIGN_OUT_OFFLINE = 'تعذّر تسجيل الخروج دون اتصال، حاول عند عودة الاتصال.';
 export const SIGN_OUT_BLOCKED = 'لا يمكن الخروج وعلى الهاتف قراءات لم تُرسل. أرسلها أو احذف المرفوض منها أولًا.';
 
 /** The name «أجهزتي» shows: the phone's brand and model, or the browser's platform on the web. */
@@ -91,7 +93,12 @@ export async function refreshMe(): Promise<Me> {
   return me;
 }
 
-/** Signs out, unless readings still wait on the phone. Unconfirmed money stays for its owner. */
+/**
+ * Signs out, unless readings still wait on the phone. Unconfirmed money
+ * stays for its owner. The server must end the session too (a 401 says it
+ * already has): if it cannot be reached the session stays, so it is never
+ * left alive on the server, for up to 30 days, behind a signed-out phone.
+ */
 export async function signOut(): Promise<void> {
   const db = await openDatabase();
   const queued = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM reading_queue');
@@ -99,7 +106,13 @@ export async function signOut(): Promise<void> {
     throw new ApiError({ status: 409, code: 'forbidden', message: SIGN_OUT_BLOCKED });
   }
   const userId = useSessionStore.getState().me?.user.id ?? null;
-  await endpoints.logout(appApi()).catch(() => undefined);
+  try {
+    await endpoints.logout(appApi());
+  } catch (caught) {
+    if (!(caught instanceof ApiError && caught.status === 401)) {
+      throw caught instanceof ApiError && caught.status !== 0 ? caught : new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+    }
+  }
   if (userId !== null) {
     await clearDrafts(db, userId);
   }

@@ -7,9 +7,11 @@
  *   the last page kept when offline. The screens rendered at build time
  *   (sign-in, company code) are kept under their own address; any other
  *   address shares the app's page, which the app renders afresh.
- * - The app's files (hashed names under _expo/static and assets, its fonts and
- *   icons): kept once fetched, never fetched again; the oldest are dropped
- *   past MAX_FILES.
+ * - The app's hashed files (_expo/static, assets): kept once fetched, never
+ *   fetched again (a new build has new names); the oldest are dropped past
+ *   MAX_FILES. Its unhashed files (fonts, icons, manifest): the kept copy at
+ *   once, and a fresh one fetched behind it for next time, so a change
+ *   reaches an installed app.
  * - Anything else (the API, other sites): not touched.
  * - The page names the files its first visit loaded before this worker was
  *   there (a `keep` message); the app's own among them are kept too. Then
@@ -29,6 +31,7 @@ function pageKey(url) {
 }
 const MAX_FILES = 200;
 const FILE_PATTERN = /^\/app\/(?:_expo\/static\/|assets\/|fonts\/|icons\/|manifest\.webmanifest$)/;
+const HASHED = /^\/app\/(?:_expo\/static|assets)\//;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.add(PAGE)).then(() => self.skipWaiting()));
@@ -50,8 +53,10 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.mode === 'navigate' && url.pathname.startsWith('/app')) {
     event.respondWith(page(request));
-  } else if (FILE_PATTERN.test(url.pathname)) {
+  } else if (HASHED.test(url.pathname)) {
     event.respondWith(file(request));
+  } else if (FILE_PATTERN.test(url.pathname)) {
+    event.respondWith(fresh(request, event));
   }
 });
 
@@ -118,6 +123,23 @@ async function page(request) {
   } catch (error) {
     return (await cache.match(key)) ?? (await cache.match(PAGE)) ?? Promise.reject(error);
   }
+}
+
+/** The kept copy at once (else the network), and a fresh copy kept behind it for next time. */
+async function fresh(request, event) {
+  const cache = await caches.open(FILES);
+  const kept = await cache.match(request);
+  const update = fetch(request).then(async (response) => {
+    if (response.ok) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  });
+  if (kept) {
+    event.waitUntil(update.catch(() => undefined));
+    return kept;
+  }
+  return update;
 }
 
 async function file(request) {
