@@ -49,6 +49,9 @@ const PLAN = {
 
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
+/** WebAppController's page policy, so the preview fails where the real page would. */
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
 /** The build at /app, as WebAppController serves it on a company's address. */
 function serve(root) {
   const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
@@ -57,6 +60,7 @@ function serve(root) {
     const url = decodeURIComponent(request.url.split('?')[0]);
     response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    response.setHeader('Content-Security-Policy', CSP);
     const file = url.startsWith('/app/') ? path.join(root, url.slice('/app/'.length)) : null;
     if (file && file.startsWith(root) && fs.existsSync(file) && fs.statSync(file).isFile()) {
       response.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
@@ -135,6 +139,11 @@ try {
         await pretendServer(context, base, role, unknown);
         const page = await context.newPage();
         page.on('pageerror', (error) => problems.push(`${device}/${role}/${scheme}: page error: ${error.message}`));
+        page.on('console', (message) => {
+          if (/Content Security Policy/i.test(message.text())) {
+            problems.push(`${device}/${role}/${scheme}: ${message.text().slice(0, 200)}`);
+          }
+        });
         if (process.env.PREVIEW_DEBUG) {
           page.on('console', (message) => console.warn(`[${device}/${role}/${scheme}] ${message.type()}: ${message.text().slice(0, 300)}`));
         }

@@ -80,7 +80,8 @@ class WebAppController extends Controller
             'Content-Security-Policy' => implode('; ', [
                 "default-src 'self'",
                 "script-src 'self' 'wasm-unsafe-eval'",
-                "worker-src 'self'",
+                // expo-sqlite starts its worker from a blob: address; only this page's own scripts can make one.
+                "worker-src 'self' blob:",
                 "style-src 'self' 'unsafe-inline'",
                 "font-src 'self'",
                 "img-src 'self' data: blob:",

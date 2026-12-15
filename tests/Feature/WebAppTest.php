@@ -49,6 +49,9 @@ class WebAppTest extends TestCase
         $policy = $page->headers->get('Content-Security-Policy');
         $this->assertStringContainsString("script-src 'self' 'wasm-unsafe-eval'", $policy);
         $this->assertStringNotContainsString('unsafe-eval\'', str_replace("'wasm-unsafe-eval'", '', $policy));
+        // Scripts only from this site (no inline script); a worker also from blob: (expo-sqlite), which only those scripts can make.
+        $this->assertStringContainsString("worker-src 'self' blob:", $policy);
+        $this->assertStringNotContainsString("'unsafe-inline'", str_replace("style-src 'self' 'unsafe-inline'", '', $policy));
         $this->assertSame([], $page->headers->getCookies());
     }
 
