@@ -40,7 +40,7 @@ export function commandFor(step, platform = process.platform) {
     if (step.command === 'npm' && process.env.npm_execpath?.endsWith('npm-cli.js')) {
         return [process.execPath, [process.env.npm_execpath, ...step.args]];
     }
-    if (platform === 'win32' && ['npm', 'flutter', 'composer'].includes(step.command)) {
+    if (platform === 'win32' && ['npm', 'composer'].includes(step.command)) {
         if (!step.args.every((arg) => /^[a-zA-Z0-9:./=-]+$/.test(arg))) throw new Error('Unexpected shell argument');
         return [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `${step.command} ${step.args.join(' ')}`]];
     }
@@ -87,7 +87,7 @@ export async function execute(step, logPath, quiet = false, { timeoutMs = 180000
     });
 }
 
-export async function runChecks({ full = false, scope = 'all', files = null, apk = false, quiet = false, invoke = execute, outputDir = resultsDir, fingerprintFiles = fingerprint, budgetMs = Infinity } = {}) {
+export async function runChecks({ full = false, scope = 'all', files = null, quiet = false, invoke = execute, outputDir = resultsDir, fingerprintFiles = fingerprint, budgetMs = Infinity } = {}) {
     mkdirSync(outputDir, { recursive: true });
     const lockPath = path.join(outputDir, 'running.lock');
     let lock;
@@ -99,7 +99,7 @@ export async function runChecks({ full = false, scope = 'all', files = null, apk
             if (!Number.isInteger(pid) || pid <= 0) return { status: 'busy', passed: false, steps: [] };
             process.kill(pid, 0);
         } catch (failure) {
-            if (failure.code === 'ESRCH') { unlinkSync(lockPath); return runChecks({ full, scope, files, apk, quiet, invoke, outputDir, fingerprintFiles, budgetMs }); }
+            if (failure.code === 'ESRCH') { unlinkSync(lockPath); return runChecks({ full, scope, files, quiet, invoke, outputDir, fingerprintFiles, budgetMs }); }
             if (failure.code !== 'EPERM') throw failure;
         }
         return { status: 'busy', passed: false, steps: [] };
@@ -111,7 +111,7 @@ export async function runChecks({ full = false, scope = 'all', files = null, apk
     try {
         writeFileSync(lock, String(process.pid));
         const selectedFiles = (files ?? changedFiles()).filter((file) => relevantFile(file));
-        const plan = planChecks({ full, scope, files: selectedFiles, existingFiles: selectedFiles.filter(safeFile), apk });
+        const plan = planChecks({ full, scope, files: selectedFiles, existingFiles: selectedFiles.filter(safeFile) });
         if (!plan.length) {
             if (!quiet) console.log('[PowerCollect] Nothing to check. Previous results were preserved.');
             return { status: 'no_checks', passed: null, steps: [] };
@@ -142,8 +142,8 @@ export async function runChecks({ full = false, scope = 'all', files = null, apk
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const args = process.argv.slice(2);
-    if (args.some((arg) => !['--full', '--changed', '--web', '--mobile', '--apk', '--status'].includes(arg)) || (args.includes('--web') && args.includes('--mobile'))) {
-        console.error('Usage: npm run check [-- --web|--mobile] [-- --apk], npm run check:changed, npm run check:status');
+    if (args.some((arg) => !['--full', '--changed', '--web', '--mobile', '--status'].includes(arg)) || (args.includes('--web') && args.includes('--mobile'))) {
+        console.error('Usage: npm run check [-- --web|--mobile], npm run check:changed, npm run check:status');
         process.exitCode = 2;
     } else if (args.includes('--status')) {
         const latest = path.join(resultsDir, 'latest.json');
@@ -151,7 +151,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         console.log(existsSync(latest) ? readFileSync(latest, 'utf8') : 'No checks have run yet. Run npm run check.');
     } else {
         try {
-            const result = await runChecks({ full: args.includes('--full'), scope: args.includes('--web') ? 'web' : args.includes('--mobile') ? 'mobile' : 'all', apk: args.includes('--apk') });
+            const result = await runChecks({ full: args.includes('--full'), scope: args.includes('--web') ? 'web' : args.includes('--mobile') ? 'mobile' : 'all' });
             if (result.status === 'busy') console.error('Another check is running. Wait for it to finish, then retry.');
             process.exitCode = result.passed || result.status === 'no_checks' ? 0 : 1;
         } catch (error) { console.error(`[PowerCollect] ${error.message}`); process.exitCode = 1; }

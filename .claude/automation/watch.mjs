@@ -26,17 +26,17 @@ const changed = (file) => {
     clearTimeout(timer);
     timer = setTimeout(flush, 1200);
 };
-for (const folder of ['app', 'bootstrap', 'config', 'database', 'routes', 'resources', 'tests', '.claude/automation', 'mobile/lib', 'mobile/test', 'mobile/android']) {
+for (const folder of ['app', 'bootstrap', 'config', 'database', 'routes', 'resources', 'tests', '.claude/automation', 'apps/mobile/app', 'apps/mobile/src', 'apps/mobile/__tests__']) {
     const absolute = path.join(root, folder);
     if (!existsSync(absolute)) continue;
     watchers.push(watch(absolute, { recursive: true }, (_, filename) => {
         if (!filename) return;
         const file = `${folder}/${filename}`.replaceAll('\\', '/');
-        if (!relevantFile(file) || /(^|\/)(?:build|\.gradle|\.dart_tool)(\/|$)/.test(file)) return;
+        if (!relevantFile(file) || /(^|\/)node_modules(\/|$)/.test(file)) return;
         changed(file);
     }));
 }
-for (const folder of ['', 'mobile']) watchers.push(watch(path.join(root, folder), (_, filename) => {
+for (const folder of ['', 'apps/mobile']) watchers.push(watch(path.join(root, folder), (_, filename) => {
     if (filename) changed([folder, String(filename)].filter(Boolean).join('/'));
 }));
 console.log('PowerCollect is watching website and mobile source changes. Checks are debounced and run one at a time. Stop with Ctrl+C. Full suite: npm run check.');

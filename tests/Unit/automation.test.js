@@ -16,16 +16,16 @@ function cleanup(outputDir) {
 
 test('checks target the repository and never select credentials, exports, generated files or external paths', () => {
     assert.equal(existsSync(path.join(root, '.claude/automation/check.mjs')), true);
-    for (const file of ['.env', '.env.production', 'mobile/android/key.properties', 'mobile/android/release.keystore', 'mobile/android/key.jks', 'app/keys/private.pem', '../app/Foo.php', 'C:/outside/file.php', '/etc/passwd', 'database/database.sqlite', 'resources/export.csv', 'storage/logs/laravel.log', 'bootstrap/cache/config.php', 'mobile/android/.gradle/config.json']) assert.equal(relevantFile(file), false, file);
-    for (const file of ['app/Http/Controllers/MeterReadingController.php', 'resources/js/Pages/Dashboard.jsx', 'mobile/lib/main.dart', 'mobile/test/reading_flow_test.dart', '.claude/settings.json', '.claude/automation/check.mjs']) assert.equal(relevantFile(file), true, file);
+    for (const file of ['.env', '.env.production', 'apps/mobile/android/key.properties', 'apps/mobile/release.keystore', 'apps/mobile/key.jks', 'apps/mobile/node_modules/expo/package.json', 'app/keys/private.pem', '../app/Foo.php', 'C:/outside/file.php', '/etc/passwd', 'database/database.sqlite', 'resources/export.csv', 'storage/logs/laravel.log', 'bootstrap/cache/config.php', 'apps/mobile/android/app/build.gradle']) assert.equal(relevantFile(file), false, file);
+    for (const file of ['app/Http/Controllers/MeterReadingController.php', 'resources/js/Pages/Dashboard.jsx', 'apps/mobile/app/(app)/home.tsx', 'apps/mobile/src/ui/ListRow.tsx', 'apps/mobile/__tests__/design.test.tsx', '.claude/settings.json', '.claude/automation/check.mjs']) assert.equal(relevantFile(file), true, file);
 });
 
 test('affected checks keep PHP, JavaScript and mobile work separate and do not build on every save', () => {
     const web = planChecks({ files: ['resources/js/Pages/Dashboard.jsx'] });
     assert.deepEqual(web.map((step) => step.command), ['npm']);
-    const mobile = planChecks({ files: ['mobile/lib/main.dart'] });
-    assert.deepEqual(mobile.map((step) => step.args[0]), ['analyze', 'test']);
-    assert.ok(mobile.every((step) => step.cwd === 'mobile' && step.args.includes('--no-pub')));
+    const mobile = planChecks({ files: ['apps/mobile/src/ui/ListRow.tsx'] });
+    assert.deepEqual(mobile.map((step) => step.name), ['Mobile app types', 'Mobile app lint', 'Mobile app tests']);
+    assert.ok(mobile.every((step) => step.cwd === 'apps/mobile' && step.command === 'npm'));
     const backend = planChecks({ files: ['app/Http/Controllers/MeterReadingController.php'] });
     assert.deepEqual(backend[0].args, ['-l', 'app/Http/Controllers/MeterReadingController.php']);
     assert.ok(backend[1].args.includes('tests/Feature/MeterReadings'));
@@ -50,11 +50,11 @@ test('report backend edits automatically run financial reporting regressions', (
     }
 });
 
-test('full checks include both applications but APK building is explicit', () => {
+test('full checks include both applications, and each scope only its own', () => {
     const steps = planChecks({ full: true });
-    assert.deepEqual(steps.map((step) => step.name), ['Composer configuration', 'Website PHP tests', 'Website JavaScript and loading regressions', 'Website production build', 'Mobile static analysis', 'Mobile workflow and widget tests']);
-    assert.equal(planChecks({ full: true, scope: 'web' }).some((step) => step.command === 'flutter'), false);
-    assert.ok(planChecks({ full: true, scope: 'mobile', apk: true }).some((step) => step.args.includes('apk')));
+    assert.deepEqual(steps.map((step) => step.name), ['Composer configuration', 'Website PHP tests', 'Website JavaScript and loading regressions', 'Website production build', 'Mobile app types', 'Mobile app lint', 'Mobile app tests']);
+    assert.equal(planChecks({ full: true, scope: 'web' }).some((step) => step.cwd === 'apps/mobile'), false);
+    assert.ok(planChecks({ full: true, scope: 'mobile' }).every((step) => step.cwd === 'apps/mobile'));
 });
 
 test('PHP test environment avoids live databases and cached local app configuration', () => {
@@ -70,7 +70,7 @@ test('PHP test environment avoids live databases and cached local app configurat
 
 test('dynamic PHP paths use native argument arrays and Windows shell commands reject injected arguments', () => {
     assert.deepEqual(commandFor({ command: 'php', args: ['-l', 'app/space & special.php'] }, 'win32'), ['php', ['-l', 'app/space & special.php']]);
-    assert.throws(() => commandFor({ command: 'flutter', args: ['test', 'x & echo bad'] }, 'win32'), /Unexpected shell argument/);
+    assert.throws(() => commandFor({ command: 'composer', args: ['test', 'x & echo bad'] }, 'win32'), /Unexpected shell argument/);
 });
 
 test('runner records failed steps, continues other checks and releases its lock', async () => {

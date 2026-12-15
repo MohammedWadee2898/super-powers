@@ -40,7 +40,7 @@ export default function MobileApp({ release }) {
                         <p className="gl-app-note">ملف APK موقّع. يُنزَّل مباشرة من GitHub، ولا يحتاج إلى حساب Google Play.</p>
                     </div>
                 ) : (
-                    <p role="status" className="gl-app-missing">نسخة التطبيق غير متاحة للتحميل حاليًا. يرجى المحاولة لاحقًا.</p>
+                    <p role="status" className="gl-app-missing">الإصدار الجديد من التطبيق قريبًا.</p>
                 )}
             </section>
 

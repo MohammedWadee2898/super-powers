@@ -124,7 +124,7 @@ const maColours = {
  * hooks and accessibility rules, with Prettier owning the formatting.
  */
 export default [
-    { ignores: ['public/**', 'vendor/**', 'node_modules/**', 'mobile/**', 'storage/**', 'bootstrap/ssr/**'] },
+    { ignores: ['public/**', 'vendor/**', 'node_modules/**', 'storage/**', 'bootstrap/ssr/**'] },
     {
         files: ['resources/js/**/*.{js,jsx}'],
         ...js.configs.recommended,

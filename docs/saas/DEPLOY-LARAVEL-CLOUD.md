@@ -47,7 +47,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
   2. `gradlew assembleRelease` with the injected signing properties;
   3. verify with `apksigner` (not the debug key, the given certificate) and `aapt2` (package `com.abuzayed.powercollect`, versionCode = `build` ≥ 10);
   4. publish `powercollect.apk` and `release.json`.
-- To offer the release on the site, commit its `release.json` as `resources/mobile/release.json`. `MobileAppDownloadController` accepts `mobile-v*` and `android-v*` tags.
+- To offer the release on the site, commit its `release.json` as `resources/mobile/release.json`. `MobileAppDownloadController` accepts `mobile-v*` tags only; until the first one is committed the site offers no download.
 - The workflow cannot run without the secrets, so it has not been run.
 
 ## Monitoring
