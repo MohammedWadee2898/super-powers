@@ -39,12 +39,14 @@ class ApiV2WebSessionTest extends TestCase
         $this->assertTrue($cookie->isSecure());
         $this->assertSame('strict', $cookie->getSameSite());
         $this->assertSame('/api/v2', $cookie->getPath());
-        $this->assertSame($remember, $cookie->getExpiresTime() > 0);
+        $token = MobileAccessToken::findByPlainText($cookie->getValue());
+        // Never a browser-session cookie: it lasts as long as its token, so a closed browser leaves no orphan token behind.
+        $this->assertSame($token->expires_at->getTimestamp(), $cookie->getExpiresTime());
         // Host-only: no Domain attribute, so one company's cookie never reaches another company's subdomain.
         $this->assertNull($cookie->getDomain());
         $this->assertStringNotContainsStringIgnoringCase('domain=', implode("\n", $response->headers->all('set-cookie')));
         // The APK's lifetime: 30 days remembered, else 12 hours.
-        $this->assertEqualsWithDelta(($remember ? now()->addDays(30) : now()->addHours(12))->getTimestamp(), MobileAccessToken::findByPlainText($cookie->getValue())->expires_at->getTimestamp(), 60);
+        $this->assertEqualsWithDelta(($remember ? now()->addDays(30) : now()->addHours(12))->getTimestamp(), $token->expires_at->getTimestamp(), 60);
 
         return $cookie->getValue();
     }
@@ -59,9 +61,68 @@ class ApiV2WebSessionTest extends TestCase
         $this->assertSame('web', MobileAccessToken::findByPlainText($token)->platform);
     }
 
-    public function test_without_remember_me_the_cookie_ends_with_the_browser(): void
+    public function test_without_remember_me_the_cookie_still_lasts_its_tokens_twelve_hours(): void
     {
         $this->signIn(remember: false);
+    }
+
+    public function test_behind_a_tls_proxy_that_is_not_trusted_the_page_is_still_its_own(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections], ['username' => 'proxied']);
+        $login = ['username' => $user->username, 'password' => 'password', 'client' => 'web'];
+
+        // The proxy hands the request on as plain http; the page itself is https on the same host.
+        $this->withHeaders($this->ownPage())->postJson('http://localhost/api/v2/auth/login', $login)->assertOk();
+        $this->flushHeaders();
+        $this->withHeaders([...$this->ownPage(), 'Origin' => 'https://localhost.evil.test'])->postJson('http://localhost/api/v2/auth/login', $login)->assertForbidden();
+        $this->flushHeaders();
+        $this->withHeaders([...$this->ownPage(), 'Origin' => 'https://localhost:8443'])->postJson('http://localhost/api/v2/auth/login', $login)->assertForbidden();
+        $this->flushHeaders();
+        $this->withHeaders([...$this->ownPage(), 'Origin' => 'null'])->postJson('http://localhost/api/v2/auth/login', $login)->assertForbidden();
+    }
+
+    public function test_in_production_the_page_must_be_https(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections], ['username' => 'plain']);
+        $this->app['env'] = 'production';
+
+        $this->withHeaders([...$this->ownPage(), 'Origin' => 'http://localhost'])
+            ->postJson('http://localhost/api/v2/auth/login', ['username' => $user->username, 'password' => 'password', 'client' => 'web'])->assertForbidden();
+    }
+
+    public function test_two_web_users_on_one_network_do_not_share_a_request_limit(): void
+    {
+        $first = $this->signIn();
+        $this->flushHeaders();
+        $second = $this->withHeaders($this->ownPage())->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => $this->userWith([PermissionKey::RecordCollections], ['username' => 'neighbour'])->username, 'password' => 'password', 'client' => 'web'])
+            ->getCookie(WebAppSession::COOKIE, false)->getValue();
+        $diagnostics = fn (string $token) => $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())
+            ->postJson(self::ORIGIN.'/api/v2/diagnostics', ['entries' => []]);
+
+        // Six a minute per device (v2-diagnostics), from the same address.
+        foreach (range(1, 6) as $attempt) {
+            $this->assertNotSame(429, $diagnostics($first)->getStatusCode());
+        }
+        $diagnostics($first)->assertStatus(429);
+        $this->assertNotSame(429, $diagnostics($second)->getStatusCode());
+    }
+
+    public function test_a_browser_that_lost_its_cookie_makes_room_from_its_own_web_tokens_not_the_apk(): void
+    {
+        $user = $this->userWith([PermissionKey::RecordCollections], ['username' => 'two-devices', 'max_devices' => 2]);
+        $apk = $this->asApp()->withHeaders(['X-App-Platform' => 'android'])->postJson('/api/v2/auth/login', ['username' => $user->username, 'password' => 'password'])->assertOk()->json('token');
+        $this->flushHeaders();
+        $this->travel(1)->minutes();
+        $lost = $this->withHeaders($this->ownPage())->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => $user->username, 'password' => 'password', 'client' => 'web'])
+            ->getCookie(WebAppSession::COOKIE, false)->getValue();
+        $this->flushHeaders();
+        $this->travel(1)->minutes();
+
+        // The browser forgot its cookie and signs in again: the APK keeps its place.
+        $this->withHeaders($this->ownPage())->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => $user->username, 'password' => 'password', 'client' => 'web'])->assertOk();
+
+        $this->assertNotNull(MobileAccessToken::findByPlainText($apk));
+        $this->assertNull(MobileAccessToken::findByPlainText($lost));
     }
 
     public function test_a_write_the_cookie_carries_from_another_site_is_refused(): void

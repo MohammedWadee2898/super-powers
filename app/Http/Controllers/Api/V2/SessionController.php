@@ -59,7 +59,7 @@ class SessionController extends Controller
             MobileAccessToken::findByPlainText($existingToken)?->delete();
             $existingToken = null;
         }
-        $plainTextToken = app(UserDeviceAccess::class)->issueMobile($user, $existingToken, $request->boolean('remember'));
+        $plainTextToken = app(UserDeviceAccess::class)->issueMobile($user, $existingToken, $request->boolean('remember'), $web);
         $token = MobileAccessToken::findByPlainText($plainTextToken);
         $build = (string) $request->header('X-App-Build', '');
         $token->update([
@@ -79,7 +79,7 @@ class SessionController extends Controller
             'me' => new MeResource($user),
         ]);
 
-        return $web ? $response->withCookie(WebAppSession::cookie($plainTextToken, $token->expires_at, $request->boolean('remember'), $request)) : $response;
+        return $web ? $response->withCookie(WebAppSession::cookie($plainTextToken, $token->expires_at, $request)) : $response;
     }
 
     /** Signs out: the token is revoked, and the web app's cookie removed. */

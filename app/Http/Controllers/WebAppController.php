@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Tenant;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -31,8 +32,16 @@ class WebAppController extends Controller
         'woff2' => 'font/woff2', 'ttf' => 'font/ttf', 'map' => 'application/json', 'txt' => 'text/plain',
     ];
 
-    public function show(Request $request, string $path = ''): Response|BinaryFileResponse
+    public function show(Request $request, string $path = ''): Response|BinaryFileResponse|RedirectResponse
     {
+        // No address of the app holds a NUL byte (realpath() would throw on one).
+        abort_if(str_contains($path, "\0"), 404);
+        // The app's own address ends in a slash: its service worker's scope is /app/.
+        if ($path === '' && ! str_ends_with($request->getPathInfo(), '/')) {
+            $query = $request->getQueryString();
+
+            return redirect('/app/'.($query !== null ? "?{$query}" : ''), 301);
+        }
         $root = realpath((string) config('powercollect.web_app.directory'));
         abort_if($root === false || ! is_file($root.'/index.html'), 404);
 

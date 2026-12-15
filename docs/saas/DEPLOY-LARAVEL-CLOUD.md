@@ -58,7 +58,8 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 - The page sets its own CSP and cross-origin isolation (COOP/COEP; the on-phone SQLite worker needs `SharedArrayBuffer`).
 - Sign-in uses an HttpOnly, Secure, SameSite=Strict cookie on `/api/v2` (`WebAppSession`), never a token in the page. It needs HTTPS in production (`APP_URL` https; the cookie is host-only, no `SESSION_DOMAIN` involved).
 - The build needs Node 20+ and adds a few minutes (the mobile app's `npm ci` and the Expo export). Without a build, `/app` answers 404 and the rest of the site works.
-- Before the first release, check `https://<company>/app` on an iPhone: sign in, add to the home screen, reopen offline.
+- The app's address is `/app/` (the service worker's scope); `/app` redirects there with a 301. The web server must not strip that slash: the repository's `public/.htaccess` exempts `/app/` from its trailing-slash rule, and a VPS nginx needs no rule for it.
+- Before the first release, check `https://<company>/app/` on an iPhone: sign in, add to the home screen, reopen offline.
 
 ## Monitoring
 

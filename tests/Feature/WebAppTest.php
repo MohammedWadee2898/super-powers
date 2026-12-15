@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -36,9 +39,20 @@ class WebAppTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * A GET of exactly this address: the test client drops a trailing slash
+     * (/app/ would arrive as /app), a real server keeps it.
+     */
+    private function visit(string $uri): TestResponse
+    {
+        $request = Request::create(str_starts_with($uri, 'http') ? $uri : 'http://localhost'.$uri);
+
+        return TestResponse::fromBaseResponse($this->app->make(HttpKernel::class)->handle($request), $request);
+    }
+
     public function test_the_page_on_a_company_address_knows_its_company_and_is_isolated(): void
     {
-        $page = $this->get('/app')->assertOk()
+        $page = $this->visit('/app/')->assertOk()
             ->assertHeader('Content-Type', 'text/html; charset=utf-8')
             ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin')
             ->assertHeader('Cross-Origin-Embedder-Policy', 'require-corp')
@@ -55,6 +69,21 @@ class WebAppTest extends TestCase
         $this->assertSame([], $page->headers->getCookies());
     }
 
+    public function test_the_apps_address_ends_in_a_slash_its_service_workers_scope(): void
+    {
+        $this->get('/app?from=site')->assertStatus(301)->assertRedirect('/app/?from=site');
+        $this->visit('/app/')->assertOk();
+    }
+
+    public function test_an_address_with_a_nul_byte_is_not_found(): void
+    {
+        File::put($this->build.'/login.html', '<!doctype html><html><head></head><body>تسجيل الدخول</body></html>');
+
+        $this->get('/app/%00')->assertNotFound();
+        $this->get('/app/login%00')->assertNotFound();
+        $this->get('/app/_expo/static/js/web/entry-abc123.js%00.png')->assertNotFound();
+    }
+
     public function test_every_path_of_the_app_is_its_page(): void
     {
         $this->get('/app/collections/5/pay')->assertOk()->assertSee('<div id="root">', false);
@@ -66,8 +95,12 @@ class WebAppTest extends TestCase
         File::put($this->build.'/login.html', '<!doctype html><html><head></head><body><div id="root">تسجيل الدخول</div></body></html>');
         File::put($this->build.'/home.html', '<!doctype html><html><head></head><body>not served</body></html>');
 
-        $this->get('/app/login')->assertOk()->assertSee('تسجيل الدخول')->assertSee('name="sp-company"', false)
-            ->assertHeader('Content-Security-Policy');
+        $login = $this->get('/app/login')->assertOk()->assertSee('تسجيل الدخول')->assertSee('name="sp-company"', false)
+            ->assertHeader('Cache-Control', 'no-cache, private')
+            ->assertHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+        // The same policy as the app's page: no inline script.
+        $this->assertSame($this->visit('/app/')->headers->get('Content-Security-Policy'), $login->headers->get('Content-Security-Policy'));
+        $this->visit('/app/login/')->assertOk()->assertSee('تسجيل الدخول');
         // Only the screens that render alike for everyone; any other address is the app's page.
         $this->get('/app/home')->assertOk()->assertDontSee('not served');
         $this->get('/app/company')->assertOk()->assertSee('<div id="root"></div>', false);
@@ -91,7 +124,7 @@ class WebAppTest extends TestCase
 
     public function test_on_the_platforms_address_the_page_asks_for_the_company(): void
     {
-        $page = $this->get('http://superpowers.test/app')->assertOk();
+        $page = $this->visit('http://superpowers.test/app/')->assertOk();
 
         $this->assertStringNotContainsString('sp-company', $page->getContent());
     }
@@ -100,6 +133,6 @@ class WebAppTest extends TestCase
     {
         config(['powercollect.web_app.directory' => $this->build.'/missing']);
 
-        $this->get('/app')->assertNotFound();
+        $this->visit('/app/')->assertNotFound();
     }
 }

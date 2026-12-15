@@ -51,9 +51,9 @@ class UserDeviceAccess
         });
     }
 
-    public function issueMobile(User $user, ?string $existingToken, bool $remember = false): string
+    public function issueMobile(User $user, ?string $existingToken, bool $remember = false, bool $fromBrowser = false): string
     {
-        return DB::transaction(function () use ($user, $existingToken, $remember): string {
+        return DB::transaction(function () use ($user, $existingToken, $remember, $fromBrowser): string {
             $user = User::query()->acrossBranches()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $token = $existingToken === null ? null : MobileAccessToken::query()->where('user_id', $user->id)
                 ->where('token_hash', hash('sha256', $existingToken))->where('expires_at', '>', now())->first();
@@ -62,7 +62,7 @@ class UserDeviceAccess
 
                 return $existingToken;
             }
-            $this->makeRoom($user);
+            $this->makeRoom($user, $fromBrowser);
 
             return MobileAccessToken::issue($user, $remember);
         });
@@ -104,11 +104,19 @@ class UserDeviceAccess
         }
     }
 
-    private function makeRoom(User $user): void
+    /**
+     * Frees a place for a new device, oldest first. A sign-in from the web
+     * app frees the user's older web-app tokens before any other device, so
+     * a browser that lost its cookie never pushes the APK out.
+     */
+    private function makeRoom(User $user, bool $fromBrowser = false): void
     {
         $devices = $this->activeDevices($user);
         $rotateRememberToken = ($user->max_devices ?? 1) === 1;
         usort($devices, fn (array $first, array $second): int => strcmp($first['issued_at'], $second['issued_at']) ?: strnatcmp($first['identity'], $second['identity']));
+        if ($fromBrowser) {
+            usort($devices, fn (array $first, array $second): int => (int) ($second['platform'] === 'web') <=> (int) ($first['platform'] === 'web'));
+        }
         $removeCount = max(0, count($devices) - ($user->max_devices ?? 1) + 1);
         foreach (array_slice($devices, 0, $removeCount) as $device) {
             [$type, $id] = explode(':', $device['identity'], 2);
@@ -139,9 +147,9 @@ class UserDeviceAccess
     private function activeDevices(User $user): array
     {
         $devices = DB::table('user_login_devices')->where('user_id', $user->id)->where('expires_at', '>', now())->get(['id', 'created_at'])
-            ->map(fn (\stdClass $device): array => ['identity' => 'web:'.$device->id, 'created_at' => (string) $device->created_at, 'issued_at' => (string) $device->created_at])->all();
-        foreach (MobileAccessToken::query()->where('user_id', $user->id)->where('expires_at', '>', now())->get(['id', 'created_at', 'last_used_at']) as $token) {
-            $devices[] = ['identity' => 'mobile:'.$token->id, 'created_at' => ($token->last_used_at ?? $token->created_at)->toDateTimeString(), 'issued_at' => $token->created_at->toDateTimeString()];
+            ->map(fn (\stdClass $device): array => ['identity' => 'web:'.$device->id, 'created_at' => (string) $device->created_at, 'issued_at' => (string) $device->created_at, 'platform' => null])->all();
+        foreach (MobileAccessToken::query()->where('user_id', $user->id)->where('expires_at', '>', now())->get(['id', 'created_at', 'last_used_at', 'platform']) as $token) {
+            $devices[] = ['identity' => 'mobile:'.$token->id, 'created_at' => ($token->last_used_at ?? $token->created_at)->toDateTimeString(), 'issued_at' => $token->created_at->toDateTimeString(), 'platform' => $token->platform];
         }
         usort($devices, fn (array $first, array $second): int => strcmp($second['created_at'], $first['created_at']) ?: strnatcmp($first['identity'], $second['identity']));
 

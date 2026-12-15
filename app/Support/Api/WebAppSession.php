@@ -56,16 +56,35 @@ class WebAppSession
         return ! self::fromOwnPage($request);
     }
 
-    /** Sent by this site's own page: its Origin, and the header a cross-site form cannot set. */
+    /**
+     * Sent by this site's own page: the header a cross-site form cannot set,
+     * and an Origin naming this host (and its port, when the Origin gives
+     * one). Only the host is compared, not the scheme the request arrived
+     * with: behind a TLS proxy that is not trusted, the request looks like
+     * http while the page is https. In production the page must be https.
+     */
     public static function fromOwnPage(Request $request): bool
     {
-        return $request->headers->get('Origin') === $request->getSchemeAndHttpHost() && $request->headers->has(self::HEADER);
+        $origin = parse_url((string) $request->headers->get('Origin'));
+        if (! $request->headers->has(self::HEADER) || ! is_array($origin) || ! isset($origin['scheme'], $origin['host']) || isset($origin['path']) || isset($origin['user'])) {
+            return false;
+        }
+        if (! in_array($origin['scheme'], app()->isProduction() ? ['https'] : ['https', 'http'], true)) {
+            return false;
+        }
+
+        return strcasecmp($origin['host'], $request->getHost()) === 0 && (! isset($origin['port']) || $origin['port'] === $request->getPort());
     }
 
-    /** The cookie holding the token, until the token's own expiry when remembered, else for the browser's session. */
-    public static function cookie(string $plainTextToken, CarbonInterface $expiresAt, bool $remember, Request $request): Cookie
+    /**
+     * The cookie holding the token, until the token's own expiry (30 days
+     * remembered, else 12 hours). Never a browser-session cookie: one lost
+     * when Safari closes the app would leave its token holding a device
+     * slot until it expires; kept, the next sign-in revokes it (rotation).
+     */
+    public static function cookie(string $plainTextToken, CarbonInterface $expiresAt, Request $request): Cookie
     {
-        return Cookie::create(self::COOKIE, $plainTextToken, $remember ? $expiresAt : 0, self::PATH, null, $request->isSecure() || app()->isProduction(), true, false, Cookie::SAMESITE_STRICT);
+        return Cookie::create(self::COOKIE, $plainTextToken, $expiresAt, self::PATH, null, $request->isSecure() || app()->isProduction(), true, false, Cookie::SAMESITE_STRICT);
     }
 
     /** The cookie removed (signing out). */
