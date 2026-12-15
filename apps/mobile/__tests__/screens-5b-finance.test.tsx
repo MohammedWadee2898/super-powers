@@ -93,7 +93,7 @@ describe('branch cash boxes (M07, M09)', () => {
 
     await renderScreen(<BranchCashBoxesScreen />);
 
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'المغلقة' }).props.accessibilityState.selected).toBe(true));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'المغلقة', checked: true })).toBeTruthy());
   });
 
   it('asks for a work branch first', async () => {

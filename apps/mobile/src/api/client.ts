@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 
 import { observeServerTime } from '@/clock/trustedClock';
-import { APP_BUILD, PLATFORM_API_URL } from '@/config/app';
+import { APP_BUILD } from '@/config/app';
+import { platformApiUrl } from '@/config/platformApi';
 
 import { ApiError, parseApiError } from './errors';
 import type { TenantResolution } from './types';
@@ -176,7 +177,7 @@ export function createApiClient({
 
 /** GET /tenants/resolve on the platform domain: a company code to its own API address. */
 export function resolveTenant(code: string, options: { fetchImpl?: FetchLike; signal?: AbortSignal } = {}): Promise<TenantResolution> {
-  return createApiClient({ baseUrl: PLATFORM_API_URL, fetchImpl: options.fetchImpl }).request<TenantResolution>('tenants/resolve', {
+  return createApiClient({ baseUrl: platformApiUrl(), fetchImpl: options.fetchImpl }).request<TenantResolution>('tenants/resolve', {
     query: { code },
     signal: options.signal,
   });

@@ -82,8 +82,9 @@
 
 - **Build command:**
   ```
-  composer install --no-dev --optimize-autoloader && npm ci && npm run build && php artisan optimize
+  composer install --no-dev --optimize-autoloader && npm ci && npm run build && (cd apps/mobile && npm ci && npm run build:web) && php artisan optimize
   ```
+  الجزء `(cd apps/mobile && npm ci && npm run build:web)` يبني نسخة المتصفح من تطبيق الهاتف في `resources/web-app` مع كل نشر، فتطابق دائماً الخادم. انظر «تطبيق المتصفح» في القسم 11.
 - **Deploy command** (يعمل قبل تفعيل النسخة الجديدة؛ مهلته 15 دقيقة):
   ```
   php artisan migrate --force && php artisan tenants:migrate-all
@@ -166,6 +167,15 @@ php artisan platform:admin owner@your-domain "اسمك" --role=owner
    - ينشر إصداراً على GitHub فيه `powercollect.apk` و`release.json`.
 4. ليظهر الإصدار في زر التحميل في الموقع: استبدل محتوى `resources/mobile/release.json` بملف `release.json` المرفق بالإصدار (أو المعروض في ملخص سير العمل)، وادمجه في `main`.
 
+### تطبيق المتصفح (`/app`)
+
+- التطبيق نفسه يعمل من متصفح الهاتف على `https://<عنوان الشركة>/app`. هو الطريق الأساسي لمستخدمي iPhone (من Safari: «مشاركة» ثم «إضافة إلى الشاشة الرئيسية»)، أما مستخدمو Android فيثبّتون ملف APK.
+- على عنوان المنصة الرئيسي يسأل `/app` عن رمز الشركة ثم ينقل الزائر إلى `/app` الخاص بشركته.
+- صفحة الهبوط وصفحة الدخول بالرمز تعرضان الأزرار حسب الجهاز: Android «تحميل التطبيق» أولاً ثم «افتح التطبيق من المتصفح»؛ iPhone/iPad «افتح التطبيق» فقط مع تلميح الإضافة للشاشة الرئيسية؛ الحاسوب الزرين.
+- يُبنى مع كل نشر بأمر البناء أعلاه (يحتاج Node 20 أو أحدث، ويضيف بضع دقائق). إن لم يُبنَ يعيد `/app` الخطأ 404 ويبقى باقي الموقع يعمل.
+- الدخول في المتصفح بكوكي HttpOnly و Secure و SameSite=Strict، ولا يرى التطبيق الرمز أبداً. لذلك يلزم https في الإنتاج.
+- قبل الإطلاق: افتح `https://<شركة تجريبية>/app` على iPhone، سجّل الدخول، أضفه للشاشة الرئيسية، وأعد فتحه دون اتصال.
+
 ## 12. المراقبة
 
 - **`/health`** (على أي عنوان): يعيد 200 إن كان كل شيء يعمل و503 إن توقف شيء. أضفه في خدمة مراقبة (UptimeRobot أو Better Stack أو غيرها) كل 5 دقائق.
@@ -238,6 +248,7 @@ gunzip -c powercollect-<الوقت>-database.sql.gz | mysql -h <الخادم> -u
 - [ ] `LANDING_WHATSAPP_NUMBER` صحيح، وطلب تجريبي من صفحة الهبوط وصل للوحة.
 - [ ] البريد يرسل (جرّب نسيان كلمة المرور في شركة تجريبية).
 - [ ] شركة تجريبية: دخول، مشترك، قراءة، دفعة، إيصال، ثم من تطبيق الهاتف برمز الشركة.
+- [ ] `https://<شركة تجريبية>/app` يعمل على iPhone (Safari) وعلى Android، والدخول ينجح.
 - [ ] أسرار التوقيع مضافة في GitHub، وإصدار `mobile-v…` نجح، و`release.json` في الموقع محدّث.
 - [ ] خدمة المراقبة تراقب `/health`.
 - [ ] تشغيل الإصدار من GitHub Actions ناجح (فحوص `Tests` خضراء على `main`).
