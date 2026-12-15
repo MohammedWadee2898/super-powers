@@ -19,19 +19,12 @@ import StatementModal from '@/Pages/Subscriptions/LazyStatementModal';
 import './Ledger.css';
 import PageHeader from '@/Components/PageHeader';
 import MoneyFlow from '@/Components/Finance/MoneyFlow';
+import { BankMark, PaymentKindIcon } from '@/Components/Finance/Banks';
 import InfoTip from '@/Components/UI/InfoTip';
 import DateInput from '@/Components/UI/DateInput';
 import { SearchableSelect } from '@/Components/UI';
 
 const PERIODS = [['today', 'اليوم'], ['yesterday', 'أمس'], ['7', '7 أيام'], ['30', '30 يوم'], ['month', 'هذا الشهر'], ['custom', 'مخصص']];
-const BANK_LOGOS = {
-    'بنك فلسطين': '/images/banks/bank-of-palestine.webp',
-    'جوال باي': '/images/banks/jawwal-pay.webp',
-    'محفظة بالباي': '/images/banks/palpay.webp',
-    'البنك الإسلامي الفلسطيني': '/images/banks/palestine-islamic-bank.webp',
-    'البنك الإسلامي العربي': '/images/banks/arab-islamic-bank.webp',
-    'بنك القدس': '/images/banks/quds-bank.webp',
-};
 
 /**
  * An amount, always shown positive (its side is in the line's type), or with
@@ -266,7 +259,7 @@ function TransactionRow({ entry, grouped, onOpen, rowClick, open, onToggle, runn
             <tr id={`ledger-details-${entry.id}`} className="row-detail">
                 <td>
                     <dl>
-                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth">{BANK_LOGOS[entry.bankName] ? <img src={BANK_LOGOS[entry.bankName]} alt="" /> : <span className="ci"><Icon name={entry.paymentMethod === 'cash' ? 'wallet' : 'bank'} /></span>}<span>{payment}</span></span> : '—'}</dd></div>
+                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth">{entry.paymentMethod === 'cash' ? <PaymentKindIcon kind="cash" className="ci" /> : <BankMark bank={entry.bankName} className="ci" />}<span>{payment}</span></span> : '—'}</dd></div>
                         <div><dt>المرجع</dt><dd><bdi dir="ltr">{entry.referenceNumber ?? '—'}</bdi>{entry.splitPayment && <div className="mt-1"><SplitPaymentBadge split={entry.splitPayment} compact /></div>}</dd></div>
                         <div><dt>التاريخ</dt><dd>{formatShortDay(entry.day)}، {formatClock(entry.time)}</dd></div>
                         <div><dt>الفرع</dt><dd>{entry.branchName}</dd></div>

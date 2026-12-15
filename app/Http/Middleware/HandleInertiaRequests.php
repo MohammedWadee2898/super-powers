@@ -85,7 +85,8 @@ class HandleInertiaRequests extends Middleware
             'paymentOptions' => fn () => $user ? [
                 'today' => now(config('app.business_timezone'))->toDateString(),
                 'currencies' => CurrencyRate::options(),
-                'banks' => Bank::query()->get(['name', 'logo_path'])->map(fn (Bank $bank): array => ['name' => $bank->name, 'logo' => $bank->logoUrl()])->all(),
+                // Each bank's kind by name, for its icon (Components/Finance/Banks.jsx); retired ones too, for past payments.
+                'banks' => Bank::query()->get(['name', 'kind'])->map(fn (Bank $bank): array => ['name' => $bank->name, 'kind' => $bank->kind->value])->all(),
             ] : null,
             'auth' => fn () => $user ? [
                 'user' => [

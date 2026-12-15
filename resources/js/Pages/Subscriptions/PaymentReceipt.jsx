@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import Icon from '@/Components/UI/Icon';
+import { BankMark } from '@/Components/Finance/Banks';
 import { useBrand } from '@/hooks/useBrand';
 import { formatMoney, formatDate } from '@/lib/format';
 import { balanceOnPaper } from '@/lib/balance';
@@ -166,7 +167,7 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
 
                 <dl className="mt-4">
                     <ReceiptLine label="طريقة الدفع">{receipt.paymentMethodLabel}</ReceiptLine>
-                    <ReceiptLine label="البنك المستلم">{receipt.bankName}</ReceiptLine>
+                    <ReceiptLine label="البنك المستلم">{receipt.bankName && <span className="inline-flex items-center gap-2"><BankMark bank={receipt.bankName} className="h-6 w-6 rounded-md" />{receipt.bankName}</span>}</ReceiptLine>
                     <ReceiptLine label="المحوّل منه">{transferredFrom}</ReceiptLine>
                     <ReceiptLine label="الرقم المرجعي" ltr>
                         {receipt.referenceNumber}

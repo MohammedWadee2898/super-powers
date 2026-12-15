@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\BankKind;
 use App\Models\Bank;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -19,9 +20,16 @@ class BankFactory extends Factory
     {
         return [
             'name' => fake()->unique()->company(),
+            'kind' => BankKind::Bank,
             'is_receiver' => true,
             'is_sender' => true,
             'is_active' => true,
         ];
+    }
+
+    /** An e-wallet rather than a bank. */
+    public function wallet(): static
+    {
+        return $this->state(['kind' => BankKind::Wallet]);
     }
 }

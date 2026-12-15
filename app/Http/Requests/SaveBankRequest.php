@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BankKind;
 use App\Models\Bank;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,10 +28,10 @@ class SaveBankRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('banks', 'name')->ignore($this->route('bank'))],
+            'kind' => ['sometimes', Rule::enum(BankKind::class)],
             'is_receiver' => ['required', 'boolean'],
             'is_sender' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
-            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
     }
 
@@ -47,6 +48,6 @@ class SaveBankRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['name' => 'اسم البنك', 'logo' => 'شعار البنك'];
+        return ['name' => 'اسم البنك', 'kind' => 'النوع'];
     }
 }
