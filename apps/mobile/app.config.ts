@@ -7,8 +7,8 @@ const config: ExpoConfig = {
   slug: 'super-powers',
   scheme: 'superpowers',
   version: build.version,
-  // The web build is only the screenshot preview (APP_PREVIEW_WEB=1); the app ships for phones.
-  platforms: process.env.APP_PREVIEW_WEB === '1' ? ['android', 'ios', 'web'] : ['android', 'ios'],
+  // The web app (served at /app on each company's domain) is built with EXPO_WEB_BUILD=1; the APK without it.
+  platforms: process.env.EXPO_WEB_BUILD === '1' ? ['android', 'ios', 'web'] : ['android', 'ios'],
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   // Same package id as the Flutter app (owner decision D1), so it installs over it as an update.
@@ -35,6 +35,8 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: true,
+    // The web app lives at /app on each company's domain (Laravel serves it, same origin as the API).
+    ...(process.env.EXPO_WEB_BUILD === '1' ? { baseUrl: '/app' } : {}),
   },
 };
 

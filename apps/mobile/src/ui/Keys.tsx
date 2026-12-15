@@ -1,4 +1,4 @@
-import { Button } from 'heroui-native';
+import { Button } from 'heroui-native/button';
 
 import { tokens } from './tokens';
 

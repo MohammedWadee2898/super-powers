@@ -1,4 +1,8 @@
-import { Description, FieldError, Input, Label, TextField } from 'heroui-native';
+import { Description } from 'heroui-native/description';
+import { FieldError } from 'heroui-native/field-error';
+import { Input } from 'heroui-native/input';
+import { Label } from 'heroui-native/label';
+import { TextField } from 'heroui-native/text-field';
 import type { TextInputProps } from 'react-native';
 
 export interface TextInputFieldProps {

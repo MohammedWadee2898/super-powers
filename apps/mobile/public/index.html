@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Super Powers</title>
+    <meta name="description" content="تطبيق Super Powers الميداني: القراءات والتحصيل والمشتركون." />
+    <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B1424" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Super Powers" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="preload" href="/app/fonts/ReadexPro_400Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <style id="sp-shell">
+      @font-face { font-family: 'ReadexPro_400Regular'; src: url('/app/fonts/ReadexPro_400Regular.woff2') format('woff2'); font-display: swap; }
+      @font-face { font-family: 'ReadexPro_500Medium'; src: url('/app/fonts/ReadexPro_500Medium.woff2') format('woff2'); font-display: swap; }
+      @font-face { font-family: 'ReadexPro_700Bold'; src: url('/app/fonts/ReadexPro_700Bold.woff2') format('woff2'); font-display: swap; }
+      /* The app fills the visible screen: 100dvh follows Safari's toolbars and the keyboard, 100% where dvh is unknown. */
+      html, body { height: 100%; height: 100dvh; margin: 0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+      body { overflow: hidden; background: #F5F6F8; }
+      @media (prefers-color-scheme: dark) { body { background: #0B1424; } }
+      #root { display: flex; height: 100%; flex: 1; }
+    </style>
+  </head>
+  <body>
+    <noscript>يحتاج التطبيق إلى تفعيل JavaScript في المتصفح.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

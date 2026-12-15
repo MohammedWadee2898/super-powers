@@ -1,4 +1,4 @@
-import { Checkbox } from 'heroui-native';
+import { Checkbox } from 'heroui-native/checkbox';
 import { Pressable, Text, View } from 'react-native';
 
 import { Phrase } from './Phrase';

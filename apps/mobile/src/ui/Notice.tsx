@@ -1,4 +1,4 @@
-import { Alert } from 'heroui-native';
+import { Alert } from 'heroui-native/alert';
 import { View } from 'react-native';
 
 import { SecondaryKey } from './Keys';

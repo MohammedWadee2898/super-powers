@@ -1,4 +1,4 @@
-import { Button } from 'heroui-native';
+import { Button } from 'heroui-native/button';
 import { View } from 'react-native';
 
 /** One choice among a few (method, currency, bank): the chosen key is raised. */
