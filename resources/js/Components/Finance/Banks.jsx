@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { Label, ListBox, Radio, RadioGroup, Select } from '@heroui/react';
 import Icon from '@/Components/UI/Icon';
 
@@ -5,7 +6,7 @@ import Icon from '@/Components/UI/Icon';
  * The three kinds of payment method, each drawn with an icon from the
  * bundled set (no images): cash in the collection green, a bank transfer
  * and an e-wallet in the brand colour. A bank's own name is shown as text
- * beside its kind's icon.
+ * beside its kind's icon; its kind is the company's choice (banks.kind).
  */
 export const PAYMENT_KINDS = {
     cash: { icon: 'banknotes', label: 'نقد' },
@@ -13,7 +14,11 @@ export const PAYMENT_KINDS = {
     wallet: { icon: 'wallet', label: 'محفظة إلكترونية' },
 };
 
-/** An e-wallet by its name (محفظة، «باي»، Pay or Wallet); any other bank is a bank transfer. */
+/**
+ * The kind a bank most likely is from its name (محفظة، «باي»، Pay or
+ * Wallet make an e-wallet): the default for a new one, and for a name no
+ * longer in the company's list.
+ */
 export function bankKind(name) {
     return /محفظ|باي|pay|wallet/i.test(name ?? '') ? 'wallet' : 'bank';
 }
@@ -29,9 +34,27 @@ export function PaymentKindIcon({ kind, className = 'h-10 w-10 rounded-xl' }) {
     );
 }
 
+/** Each bank's kind by name, as the company set it (shared `paymentOptions.banks`); empty outside an Inertia page. */
+function useSharedBanks() {
+    try {
+        return usePage().props.paymentOptions?.banks ?? [];
+    } catch {
+        return [];
+    }
+}
+
+function useBankKinds() {
+    return Object.fromEntries(useSharedBanks().map((option) => [option.name, option.kind]));
+}
+
+/** A bank's kind as the company set it, else guessed from its name. */
+export function useBankKind(bank) {
+    return useBankKinds()[bank] ?? bankKind(bank);
+}
+
 /** The icon of a bank or e-wallet, by its kind. */
 export function BankMark({ bank, className = 'h-10 w-10 rounded-xl' }) {
-    return <PaymentKindIcon kind={bankKind(bank)} className={className} />;
+    return <PaymentKindIcon kind={useBankKind(bank)} className={className} />;
 }
 
 /** The «غير محدد» choice's key: HeroUI's keys are never empty. */
@@ -65,6 +88,8 @@ export function BankChips({ banks, name, label, value, onChange, isRequired = fa
  * `name` keeps the choice in the form.
  */
 export function BankDropdown({ banks, id, name, onChange, value }) {
+    const kinds = useBankKinds();
+    const selectedKind = kinds[value] ?? bankKind(value);
 
     return (
         <Select
@@ -75,7 +100,7 @@ export function BankDropdown({ banks, id, name, onChange, value }) {
             onSelectionChange={(key) => onChange(key === EMPTY_BANK ? '' : String(key))}
         >
             <Label className="sr-only">البنك المرسل</Label>
-            <Select.Trigger id={id} title={value ? `${value}، ${PAYMENT_KINDS[bankKind(value)].label}` : undefined} className="flex h-(--control-h) w-full items-center gap-2 rounded-control border border-gray-200 bg-surface px-3 text-start transition hover:border-brand-500/45 data-[open=true]:border-brand-500 data-[open=true]:ring-4 data-[open=true]:ring-brand-500/15">
+            <Select.Trigger id={id} title={value ? `${value}، ${PAYMENT_KINDS[selectedKind].label}` : undefined} className="flex h-(--control-h) w-full items-center gap-2 rounded-control border border-gray-200 bg-surface px-3 text-start transition hover:border-brand-500/45 data-[open=true]:border-brand-500 data-[open=true]:ring-4 data-[open=true]:ring-brand-500/15">
                 {value ? (
                     <>
                         <BankMark bank={value} className="h-7 w-7 rounded-lg" />
@@ -100,7 +125,7 @@ export function BankDropdown({ banks, id, name, onChange, value }) {
                             <BankMark bank={bank} />
                             <span className="min-w-0">
                                 <b className="block text-[14.5px] text-gray-900">{bank}</b>
-                                <small className="block text-xs font-medium text-gray-500">{PAYMENT_KINDS[bankKind(bank)].label}</small>
+                                <small className="block text-xs font-medium text-gray-500">{PAYMENT_KINDS[kinds[bank] ?? bankKind(bank)].label}</small>
                             </span>
                             <ListBox.ItemIndicator />
                         </ListBox.Item>

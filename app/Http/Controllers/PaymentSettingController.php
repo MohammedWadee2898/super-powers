@@ -42,7 +42,7 @@ class PaymentSettingController extends Controller
                 'updateUrl' => route('settings.currencies.update', $currencyRate),
             ])->all() : [],
             'banks' => $manageCatalog ? Bank::query()->orderBy('name')->get()->map(fn (Bank $bank): array => [
-                'id' => $bank->id, 'name' => $bank->name,
+                'id' => $bank->id, 'name' => $bank->name, 'kind' => $bank->kind->value,
                 'is_receiver' => $bank->is_receiver, 'is_sender' => $bank->is_sender, 'is_active' => $bank->is_active,
                 'updateUrl' => route('settings.banks.update', $bank),
             ])->all() : [],

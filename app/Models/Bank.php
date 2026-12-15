@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\BankKind;
 use Database\Factories\BankFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'is_receiver', 'is_sender', 'is_active'])]
+#[Fillable(['name', 'kind', 'is_receiver', 'is_sender', 'is_active'])]
 class Bank extends Model
 {
     /** @use HasFactory<BankFactory> */
@@ -15,7 +16,7 @@ class Bank extends Model
 
     protected function casts(): array
     {
-        return ['is_receiver' => 'boolean', 'is_sender' => 'boolean', 'is_active' => 'boolean'];
+        return ['kind' => BankKind::class, 'is_receiver' => 'boolean', 'is_sender' => 'boolean', 'is_active' => 'boolean'];
     }
 
     /** @return list<string> */

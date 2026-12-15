@@ -106,7 +106,8 @@ class ApiV2SessionTest extends TestCase
 
         $banks = $this->asApp($collector)->getJson('/api/v2/me')->assertOk()->json('payment.transfer_banks');
 
-        $this->assertContains(['name' => 'بنك فلسطين', 'logo' => null], $banks);
+        $this->assertContains(['name' => 'بنك فلسطين', 'kind' => 'bank', 'logo' => null], $banks);
+        $this->assertContains(['name' => 'جوال باي', 'kind' => 'wallet', 'logo' => null], $banks);
         $this->assertSame([null], array_values(array_unique(array_column($banks, 'logo'))));
     }
 

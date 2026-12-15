@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { BankMark, PaymentKindIcon, bankKind } from '@/Components/Finance/Banks';
+import { setPage } from './inertia.jsx';
 
 describe('payment method icons', () => {
     it.each([
@@ -27,10 +28,14 @@ describe('payment method icons', () => {
         expect(new Set(drawn).size).toBe(3);
     });
 
-    it("marks a bank by its kind and names it in the tile's title", () => {
-        const { container } = render(<BankMark bank="جوال باي" />);
+    it("marks a bank by the kind the company set, over its name's guess, and names it in the tile's title", () => {
+        setPage({ props: { paymentOptions: { banks: [{ name: 'وطني موبايل', kind: 'wallet' }, { name: 'جوال باي', kind: 'bank' }] } } });
 
-        expect(container.firstChild.dataset.kind).toBe('wallet');
-        expect(container.firstChild.getAttribute('title')).toBe('محفظة إلكترونية');
+        const wallet = render(<BankMark bank="وطني موبايل" />).container.firstChild;
+        const bank = render(<BankMark bank="جوال باي" />).container.firstChild;
+        const unknown = render(<BankMark bank="محفظة قديمة" />).container.firstChild;
+
+        expect([wallet.dataset.kind, bank.dataset.kind, unknown.dataset.kind]).toEqual(['wallet', 'bank', 'wallet']);
+        expect(wallet.getAttribute('title')).toBe('محفظة إلكترونية');
     });
 });

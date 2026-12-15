@@ -3430,6 +3430,10 @@ components:
       type: object
       properties:
         name: { type: string }
+        kind:
+          type: string
+          enum: [bank, wallet]
+          description: A bank or an e-wallet, which picks its icon.
         logo:
           type: 'null'
           description: Always null. Banks are drawn with an icon by kind (bank transfer or e-wallet), not an image; the key stays for older apps.

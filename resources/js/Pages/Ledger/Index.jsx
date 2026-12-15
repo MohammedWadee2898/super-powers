@@ -19,7 +19,7 @@ import StatementModal from '@/Pages/Subscriptions/LazyStatementModal';
 import './Ledger.css';
 import PageHeader from '@/Components/PageHeader';
 import MoneyFlow from '@/Components/Finance/MoneyFlow';
-import { PaymentKindIcon, bankKind } from '@/Components/Finance/Banks';
+import { BankMark, PaymentKindIcon } from '@/Components/Finance/Banks';
 import InfoTip from '@/Components/UI/InfoTip';
 import DateInput from '@/Components/UI/DateInput';
 import { SearchableSelect } from '@/Components/UI';
@@ -259,7 +259,7 @@ function TransactionRow({ entry, grouped, onOpen, rowClick, open, onToggle, runn
             <tr id={`ledger-details-${entry.id}`} className="row-detail">
                 <td>
                     <dl>
-                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth"><PaymentKindIcon kind={entry.paymentMethod === 'cash' ? 'cash' : bankKind(entry.bankName)} className="ci" /><span>{payment}</span></span> : '—'}</dd></div>
+                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth">{entry.paymentMethod === 'cash' ? <PaymentKindIcon kind="cash" className="ci" /> : <BankMark bank={entry.bankName} className="ci" />}<span>{payment}</span></span> : '—'}</dd></div>
                         <div><dt>المرجع</dt><dd><bdi dir="ltr">{entry.referenceNumber ?? '—'}</bdi>{entry.splitPayment && <div className="mt-1"><SplitPaymentBadge split={entry.splitPayment} compact /></div>}</dd></div>
                         <div><dt>التاريخ</dt><dd>{formatShortDay(entry.day)}، {formatClock(entry.time)}</dd></div>
                         <div><dt>الفرع</dt><dd>{entry.branchName}</dd></div>

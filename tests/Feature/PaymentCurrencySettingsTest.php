@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BankKind;
 use App\Enums\Currency;
 use App\Models\Bank;
 use App\Models\CurrencyRate;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Support\Ledger\RecordPayment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -160,7 +162,7 @@ class PaymentCurrencySettingsTest extends TestCase
             ->missing('banks.0.logoUrl'));
         $this->get(route('payments.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('transferBanks', fn ($banks): bool => collect($banks)->contains($bank->name))
-            ->missing('paymentOptions.banks'));
+            ->where('paymentOptions.banks', fn ($banks): bool => collect($banks)->every(fn (array $option): bool => array_keys($option) === ['name', 'kind'])));
 
         $this->put(route('settings.banks.update', $bank), [...$data, 'is_receiver' => false, 'is_sender' => true])->assertSessionHasNoErrors();
         $this->assertNotContains($bank->name, Bank::receiverNames());
@@ -238,5 +240,46 @@ class PaymentCurrencySettingsTest extends TestCase
         $this->assertFalse(Schema::hasColumn('banks', 'logo_path'));
         $this->assertSame(['brand/logo-1.png'], Storage::disk('public')->allFiles());
         $this->assertSame(6, Bank::query()->whereIn('name', ['بنك فلسطين', 'محفظة بالباي', 'جوال باي', 'البنك الإسلامي الفلسطيني', 'البنك الإسلامي العربي', 'بنك القدس'])->count());
+    }
+
+    public function test_each_bank_keeps_the_kind_the_company_chooses(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $data = ['name' => 'وطني موبايل', 'is_receiver' => true, 'is_sender' => true, 'is_active' => true];
+
+        $this->actingAs($admin)->post(route('settings.banks.store'), [...$data, 'kind' => 'wallet'])->assertSessionHasNoErrors();
+        $wallet = Bank::query()->where('name', 'وطني موبايل')->sole();
+        $this->assertSame(BankKind::Wallet, $wallet->kind);
+
+        $this->put(route('settings.banks.update', $wallet), $data)->assertSessionHasNoErrors();
+        $this->assertSame(BankKind::Wallet, $wallet->fresh()->kind);
+        $this->put(route('settings.banks.update', $wallet), [...$data, 'kind' => 'cash'])->assertSessionHasErrors('kind');
+        $this->post(route('settings.banks.store'), [...$data, 'name' => 'بنك بلا نوع'])->assertSessionHasNoErrors();
+        $this->assertSame(BankKind::Bank, Bank::query()->where('name', 'بنك بلا نوع')->sole()->kind);
+
+        $this->get(route('settings.payments.index'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('banks', fn ($banks): bool => collect($banks)->firstWhere('name', 'وطني موبايل')['kind'] === 'wallet')
+            ->where('paymentOptions.banks', fn ($banks): bool => collect($banks)->contains(['name' => 'وطني موبايل', 'kind' => 'wallet'])));
+    }
+
+    public function test_the_kind_migration_sorts_the_banks_already_there_by_name(): void
+    {
+        $migration = require database_path('migrations/tenant/2026_12_17_000002_add_kind_to_banks_table.php');
+        $migration->down();
+        foreach (['Cash Wallet', 'Bank of Gaza', 'محفظة الشمال'] as $name) {
+            DB::table('banks')->insert(['name' => $name, 'is_receiver' => true, 'is_sender' => true, 'is_active' => true]);
+        }
+
+        $migration->up();
+
+        $kinds = DB::table('banks')->pluck('kind', 'name')->all();
+        ksort($kinds);
+        $expected = [
+            'Bank of Gaza' => 'bank', 'Cash Wallet' => 'wallet', 'محفظة الشمال' => 'wallet',
+            'البنك الإسلامي العربي' => 'bank', 'البنك الإسلامي الفلسطيني' => 'bank', 'بنك القدس' => 'bank', 'بنك فلسطين' => 'bank',
+            'جوال باي' => 'wallet', 'محفظة بالباي' => 'wallet',
+        ];
+        ksort($expected);
+        $this->assertSame($expected, $kinds);
     }
 }
