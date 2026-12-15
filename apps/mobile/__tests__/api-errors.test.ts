@@ -108,6 +108,21 @@ describe('the client around the session', () => {
     resetClock();
   });
 
+  it('on the web, where the cookie carries the token, reports a 401 with the session the request belonged to', async () => {
+    const onUnauthorized = jest.fn();
+    let session = 'cookie-session:first';
+    const fetchImpl = jest.fn<FetchLike>(async () => {
+      // The user signs out and in again while the request is on its way.
+      session = 'cookie-session:second';
+      return new Response(JSON.stringify({ message: 'انتهت الجلسة.', code: 'unauthenticated' }), { status: 401 });
+    });
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', getToken: () => null, getSession: () => session, onUnauthorized, fetchImpl });
+
+    await expect(client.request('me')).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(fetchImpl.mock.calls[0][1]?.headers).not.toHaveProperty('Authorization');
+    expect(onUnauthorized).toHaveBeenCalledWith('cookie-session:first', expect.any(ApiError));
+  });
+
   it('treats a success it cannot read as uncertain', async () => {
     const fetchImpl = jest.fn<FetchLike>(async () => new Response('<html>', { status: 201 }));
     const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', fetchImpl });

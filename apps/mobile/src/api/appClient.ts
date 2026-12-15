@@ -1,5 +1,5 @@
 import { deleteStoredSession } from '@/auth/secureStorage';
-import { bearerFor, COOKIE_SESSION } from '@/auth/webSession';
+import { bearerFor } from '@/auth/webSession';
 import { clearCaches } from '@/db/cache';
 import { openDatabase } from '@/db/database';
 import { useSessionStore } from '@/store/session';
@@ -23,15 +23,16 @@ export async function endSession(message: string | null): Promise<void> {
 /** The client for the chosen company's api_base_url, with this phone's session. */
 export function appApi(options: { token?: string | null } = {}): ApiClient {
   const tenant = useTenantStore.getState().tenant;
+  const session = () => (options.token !== undefined ? options.token : useSessionStore.getState().token);
   return createApiClient({
     baseUrl: tenant?.apiBaseUrl ?? '',
     // On the web the cookie carries the session: no bearer token (webSession.web.ts).
-    getToken: () => bearerFor(options.token !== undefined ? options.token : useSessionStore.getState().token),
+    getToken: () => bearerFor(session()),
     getDeviceId: () => useSessionStore.getState().deviceId,
-    onUnauthorized: (token, error) => {
-      // A late 401 for an older token is not this session's end; on the web the cookie is the session.
-      const current = useSessionStore.getState().token;
-      if (COOKIE_SESSION ? current !== null : token && token === current) {
+    getSession: session,
+    onUnauthorized: (requestSession, error) => {
+      // Only the session in use ends, once: a late 401 for an earlier one (or after it ended) is ignored.
+      if (requestSession && requestSession === useSessionStore.getState().token) {
         void endSession(error.message);
       }
     },

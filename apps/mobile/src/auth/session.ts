@@ -17,7 +17,7 @@ import { pendingMoneyCount } from '@/sync/moneySubmitter';
 import { pendingWriteCount } from '@/sync/pendingWrites';
 
 import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
-import { COOKIE_SESSION_MARKER, loginClient } from './webSession';
+import { loginClient } from './webSession';
 
 /**
  * The users whose readings still wait on the phone. Unconfirmed money does not
@@ -68,7 +68,7 @@ export async function signIn({ username, password, remember }: { username: strin
   const stored = await readStoredSession();
   const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
   // The web app's token stays in its HttpOnly cookie: the session holds only a marker.
-  const token = response.token ?? COOKIE_SESSION_MARKER;
+  const token = response.token ?? newCookieSessionMarker();
 
   const owners = await ownersOfQueuedReadings(db);
   if (owners.some((owner) => owner !== response.me.user.id)) {
@@ -139,4 +139,13 @@ export async function switchWorkBranch(branchId: number | null): Promise<Me> {
   queryClient.clear();
   useSessionStore.getState().setMe(me);
   return me;
+}
+
+/**
+ * What the session store holds when the web app's cookie carries the session
+ * (the page never sees the token): a new one per sign-in, so a late 401 for an
+ * earlier session is told apart, as a phone tells its tokens apart. Never sent.
+ */
+function newCookieSessionMarker(): string {
+  return `cookie-session:${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 }

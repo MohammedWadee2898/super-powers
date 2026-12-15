@@ -30,6 +30,11 @@ export interface ApiClientOptions {
   /** The install's random id (X-Device-Id), sent with every request. */
   getDeviceId?: () => string | null;
   /**
+   * The session a request belongs to, handed to onUnauthorized: the bearer
+   * token unless given (the web app sends none; its cookie carries the token).
+   */
+  getSession?: () => string | null;
+  /**
    * A 401 answered a request sent with `token`. The session compares it with
    * the token it holds now, so a late 401 for an old token is ignored
    * (Flutter api_client.dart:269-273).
@@ -93,6 +98,7 @@ export function createApiClient({
   baseUrl,
   getToken,
   getDeviceId,
+  getSession,
   onUnauthorized,
   onUpgradeRequired,
   onReachability,
@@ -102,6 +108,7 @@ export function createApiClient({
     async request<T>(path: string, { method = 'GET', query, body, signal }: RequestOptions = {}): Promise<T> {
       const headers = baseHeaders();
       const token = getToken?.();
+      const session = getSession ? getSession() : token;
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
@@ -153,7 +160,7 @@ export function createApiClient({
       if (!response.ok) {
         const error = parseApiError(response.status, payload, response.headers);
         if (response.status === 401 && !redirected) {
-          onUnauthorized?.(token ?? null, error);
+          onUnauthorized?.(session ?? null, error);
         } else if (response.status === 426) {
           onUpgradeRequired?.(error);
         }

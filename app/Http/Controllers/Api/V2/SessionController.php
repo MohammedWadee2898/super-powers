@@ -25,7 +25,8 @@ class SessionController extends Controller
      * (UserDeviceAccess::issueMobile: an allowed token sent back is
      * extended, else room is made within the account's device limit), with
      * the device's details kept on the token. The web app (`client: web`) gets
-     * it in an HttpOnly cookie instead of the body (WebAppSession).
+     * it in an HttpOnly cookie instead of the body (WebAppSession), a new one
+     * on every sign-in, with the APK's lifetime (12 hours, 30 days remembered).
      */
     public function store(LoginRequest $request): JsonResponse
     {
@@ -52,7 +53,13 @@ class SessionController extends Controller
         }
 
         $web = WebAppSession::wanted($request);
-        $plainTextToken = app(UserDeviceAccess::class)->issueMobile($user, WebAppSession::token($request), $request->boolean('remember'));
+        $existingToken = WebAppSession::token($request);
+        // The web app's token is rotated on every sign-in: the one its cookie held is revoked, never extended.
+        if ($web && $existingToken !== null) {
+            MobileAccessToken::findByPlainText($existingToken)?->delete();
+            $existingToken = null;
+        }
+        $plainTextToken = app(UserDeviceAccess::class)->issueMobile($user, $existingToken, $request->boolean('remember'));
         $token = MobileAccessToken::findByPlainText($plainTextToken);
         $build = (string) $request->header('X-App-Build', '');
         $token->update([

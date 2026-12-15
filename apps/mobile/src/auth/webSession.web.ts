@@ -3,10 +3,6 @@
  * an HttpOnly, SameSite=Strict cookie (WebAppSession), so the page sends no
  * Authorization header and holds only a marker that it is signed in.
  */
-export const COOKIE_SESSION = true;
-
-export const COOKIE_SESSION_MARKER = 'cookie-session';
-
 export function bearerFor(_token: string | null): string | null {
   return null;
 }

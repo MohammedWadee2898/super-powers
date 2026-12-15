@@ -40,6 +40,11 @@ class ApiV2WebSessionTest extends TestCase
         $this->assertSame('strict', $cookie->getSameSite());
         $this->assertSame('/api/v2', $cookie->getPath());
         $this->assertSame($remember, $cookie->getExpiresTime() > 0);
+        // Host-only: no Domain attribute, so one company's cookie never reaches another company's subdomain.
+        $this->assertNull($cookie->getDomain());
+        $this->assertStringNotContainsStringIgnoringCase('domain=', implode("\n", $response->headers->all('set-cookie')));
+        // The APK's lifetime: 30 days remembered, else 12 hours.
+        $this->assertEqualsWithDelta(($remember ? now()->addDays(30) : now()->addHours(12))->getTimestamp(), MobileAccessToken::findByPlainText($cookie->getValue())->expires_at->getTimestamp(), 60);
 
         return $cookie->getValue();
     }
@@ -72,6 +77,22 @@ class ApiV2WebSessionTest extends TestCase
         $this->flushHeaders();
         $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $token)->withHeaders($this->ownPage())
             ->postJson(self::ORIGIN.'/api/v2/notifications/read', $read)->assertNoContent();
+    }
+
+    public function test_signing_in_again_rotates_the_token(): void
+    {
+        $first = $this->signIn();
+        $this->flushHeaders();
+        $response = $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $first)->withHeaders($this->ownPage())
+            ->postJson(self::ORIGIN.'/api/v2/auth/login', ['username' => 'web-user', 'password' => 'password', 'client' => 'web', 'remember' => true])
+            ->assertOk()->assertJsonPath('token', null);
+        $second = $response->getCookie(WebAppSession::COOKIE, false)->getValue();
+
+        $this->assertNotSame($first, $second);
+        $this->assertNull(MobileAccessToken::findByPlainText($first));
+        $this->assertNotNull(MobileAccessToken::findByPlainText($second));
+        $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $first)->withHeaders($this->ownPage())
+            ->getJson(self::ORIGIN.'/api/v2/me')->assertUnauthorized();
     }
 
     public function test_another_site_cannot_sign_a_visitor_in(): void
