@@ -77,6 +77,8 @@ class TenancyServiceProvider extends ServiceProvider
 
         // Loaded before the company routes, so on a central domain its routes are matched first.
         $this->loadRoutesFrom(base_path('routes/central.php'));
+        // The web app, on both the platform's and the companies' addresses.
+        $this->loadRoutesFrom(base_path('routes/app.php'));
     }
 
     /**
