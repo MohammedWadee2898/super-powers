@@ -69,6 +69,11 @@ export const ar = {
     resume: 'متابعة',
     noScreens: 'لا توجد شاشات متاحة لحسابك. تواصل مع المسؤول.',
     refreshFailed: 'تعذّر تحديث الصلاحيات. تُعرض آخر صلاحيات معروفة.',
+    subscriptionEnding: (onTrial: boolean, days: number) =>
+      `${onTrial ? 'تنتهي الفترة التجريبية' : 'ينتهي اشتراك الشركة'} ${days <= 0 ? 'اليوم' : days === 1 ? 'غدًا' : days === 2 ? 'بعد يومين' : days <= 10 ? `بعد ${days} أيام` : `بعد ${days} يومًا`}`,
+    subscriptionEndsOn: (date: string) => `آخر يوم ${date}. جدّده بالتواصل مع إدارة Super Powers.`,
+    subscriptionGrace: 'انتهى الاشتراك — فترة سماح',
+    subscriptionGraceUntil: (date: string) => `تعمل الشركة حتى ${date} ثم يُوقَف الحساب وتبقى البيانات محفوظة. جدّده بالتواصل مع إدارة Super Powers.`,
   },
   readings: {
     title: 'إدخال القراءات',

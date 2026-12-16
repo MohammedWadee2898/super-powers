@@ -27,11 +27,11 @@ class CompanyWhatsApp
     public static function welcome(string $companyName, string $loginUrl, string $username, ?string $password, ?string $phone): string
     {
         $lines = [
-            "مرحباً، تم تجهيز حساب {$companyName} في Super Powers.",
-            "رابط الدخول: {$loginUrl}",
-            "اسم المستخدم: {$username}",
-            ...($password === null ? [] : ["كلمة المرور المؤقتة: {$password}"]),
-            'غيّر كلمة المرور عند أول دخول.',
+            __("Hello, :company's Super Powers account is ready.", ['company' => $companyName]),
+            __('Sign-in address: :url', ['url' => $loginUrl]),
+            __('Username: :username', ['username' => $username]),
+            ...($password === null ? [] : [__('Temporary password: :password', ['password' => $password])]),
+            __('Change the password at the first sign-in.'),
         ];
 
         return self::link($phone, implode("\n", $lines));
@@ -44,16 +44,16 @@ class CompanyWhatsApp
      */
     public static function reminder(Tenant $tenant, array $subscription): string
     {
-        $what = $subscription['on_trial'] ? 'الفترة التجريبية' : 'اشتراك';
+        $what = __($subscription['on_trial'] ? 'your trial' : 'your subscription');
         $lines = $subscription['days_left'] < 0
             ? [
-                "مرحباً {$tenant->name}، انتهى {$what} شركتكم في Super Powers يوم {$subscription['ends_on']}.",
-                "الشركة تعمل الآن في فترة سماح حتى {$subscription['grace_ends_on']}، ثم يُوقَف الحساب وتبقى بياناته محفوظة.",
+                __('Hello :company, :what of your company on Super Powers ended on :date.', ['company' => $tenant->name, 'what' => $what, 'date' => $subscription['ends_on']]),
+                __('The company works in its grace until :date, then the account is suspended and its data kept.', ['date' => $subscription['grace_ends_on']]),
             ]
             : [
-                "مرحباً {$tenant->name}، ينتهي {$what} شركتكم في Super Powers يوم {$subscription['ends_on']} (".CompanyLifecycle::inDays($subscription['days_left']).').',
+                __('Hello :company, :what of your company on Super Powers ends on :date (:when).', ['company' => $tenant->name, 'what' => $what, 'date' => $subscription['ends_on'], 'when' => CompanyLifecycle::inDays($subscription['days_left'])]),
             ];
 
-        return self::link($tenant->contactPhone(), implode("\n", [...$lines, 'للتجديد أرسلوا إثبات الدفع (تحويل بنكي أو محفظة) ويُمدَّد الاشتراك فور تسجيله.']));
+        return self::link($tenant->contactPhone(), implode("\n", [...$lines, __('To renew, send the proof of payment (bank transfer or wallet); the subscription is extended as soon as it is recorded.')]));
     }
 }

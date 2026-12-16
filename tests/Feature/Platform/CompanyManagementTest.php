@@ -86,6 +86,105 @@ class CompanyManagementTest extends TestCase
         $this->assertTrue(password_verify($password, $admin->getAuthPassword()));
     }
 
+    public function test_a_request_becomes_a_working_company_in_one_press_with_a_whatsapp_welcome(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test', 'platform.trial_days' => 10]);
+        $this->companyDatabasesGoToAScratchPlace();
+        Plan::factory()->create(['sort_order' => 1]);
+        $asked = Plan::factory()->create(['sort_order' => 2]);
+        $request = SignupRequest::query()->create(['company_name' => 'Nour Power', 'contact_name' => 'سامي', 'phone' => '0599 111 222', 'plan_id' => $asked->id]);
+        $this->signInToThePanel();
+
+        // Everything filled in from the request: a free code from its name, the plan it asked for, the configured trial, its phone.
+        $form = null;
+        $this->get($this->panel("/companies/create?request={$request->id}"))->assertInertia(function (AssertableInertia $page) use (&$form): void {
+            $page->where('defaults', ['code' => 'nour-power', 'planId' => $page->toArray()['props']['defaults']['planId'], 'trialDays' => 10])->where('fromRequest.phone', '0599 111 222');
+            $form = $page->toArray()['props'];
+        });
+        $this->assertSame($asked->id, $form['defaults']['planId']);
+
+        $this->post($this->panel('/companies'), [
+            'name' => 'Nour Power', 'code' => $form['defaults']['code'], 'admin_username' => 'admin', 'admin_name' => 'سامي', 'plan_id' => $asked->id,
+            'status' => 'trial', 'trial_days' => 10, 'contact_phone' => $form['fromRequest']['phone'], 'signup_request_id' => $request->id,
+        ])->assertSessionHasNoErrors();
+
+        $tenant = $this->dropAfterwards(Tenant::query()->findOrFail('nour-power'));
+        $this->assertSame(['0599 111 222', today()->addDays(10)->toDateString()], [$tenant->contactPhone(), $tenant->tenantPlan->trial_ends_at->toDateString()]);
+        $this->assertTrue($tenant->run(fn (): bool => User::query()->where('username', 'admin')->sole()->must_change_password));
+
+        $provisioning = CompanyProvisioning::query()->sole();
+        $this->actingAs($this->admin(), 'platform');
+        $this->get($this->panel("/provisionings/{$provisioning->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('provisioning.whatsapp', function (string $link) use ($page): bool {
+            $text = rawurldecode(substr($link, strpos($link, '?text=') + 6));
+
+            return str_starts_with($link, 'https://wa.me/970599111222?text=')
+                && str_contains($text, 'رابط الدخول: http://nour-power.superpowers.test/login')
+                && str_contains($text, 'اسم المستخدم: admin')
+                && str_contains($text, 'كلمة المرور المؤقتة: '.$page->toArray()['props']['credentials']['password'])
+                && str_contains($text, 'غيّر كلمة المرور عند أول دخول');
+        }));
+        $this->post($this->panel("/provisionings/{$provisioning->id}/copied"));
+        $this->get($this->panel("/provisionings/{$provisioning->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('provisioning.whatsapp', fn (string $link): bool => ! str_contains(rawurldecode($link), 'كلمة المرور المؤقتة')));
+
+        // Pressed again (another tab): the request is a company already, no second one is made.
+        $this->post($this->panel('/companies'), [
+            'name' => 'Nour Power', 'code' => 'nour-power-2', 'admin_username' => 'admin', 'admin_name' => 'سامي', 'plan_id' => $asked->id, 'status' => 'trial', 'trial_days' => 10, 'signup_request_id' => $request->id,
+        ])->assertSessionHasErrors('signup_request_id');
+        $this->assertSame(['nour-power', self::TENANT], Tenant::query()->orderBy('id')->pluck('id')->all());
+    }
+
+    public function test_a_request_being_prepared_is_not_made_twice_and_a_suggested_code_skips_taken_ones(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        Queue::fake();
+        $request = SignupRequest::query()->create(['company_name' => 'كهرباء', 'contact_name' => 'سامي', 'phone' => '0599000000']);
+        $this->signInToThePanel();
+        $valid = ['name' => 'كهرباء', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'status' => 'active', 'signup_request_id' => $request->id];
+
+        $this->post($this->panel('/companies'), [...$valid, 'code' => 'first'])->assertSessionHasNoErrors();
+        $this->post($this->panel('/companies'), [...$valid, 'code' => 'second'])->assertSessionHasErrors(['signup_request_id' => 'هذا الطلب أصبح شركة أو قيد التجهيز.']);
+        $this->assertSame(1, CompanyProvisioning::query()->count());
+
+        // A trial needs a plan, or it would never end.
+        $this->post($this->panel('/companies'), [...$valid, 'signup_request_id' => null, 'code' => 'third', 'status' => 'trial', 'trial_days' => 14])->assertSessionHasErrors('plan_id');
+
+        Tenant::query()->create(['id' => 'khrbaaa', 'name' => 'أخرى', 'status' => TenantStatus::Active]);
+        $this->get($this->panel("/companies/create?request={$request->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('defaults.code', 'khrbaaa-2'));
+    }
+
+    public function test_a_run_stopped_half_way_undoes_the_company_it_made_and_never_another(): void
+    {
+        $stopped = $this->provisioning('north');
+        $stopped->forceFill(['status' => ProvisioningStatus::Running])->save();
+        // Left half made by the run (its record and address; no database is needed here).
+        Tenant::query()->create(['id' => 'north', 'name' => 'شركة north', 'status' => TenantStatus::Active, 'provisioning_id' => $stopped->id])->createDomain('north.superpowers.test');
+        // A company of the same code that this provisioning did not make (tenants:adopt between).
+        $other = $this->provisioning('south');
+        $other->forceFill(['status' => ProvisioningStatus::Running])->save();
+        Tenant::query()->create(['id' => 'south', 'name' => 'شركة south', 'status' => TenantStatus::Active, 'tenancy_create_database' => false]);
+
+        (new ProvisionCompany($stopped))->failed(new RuntimeException('worker died'));
+        (new ProvisionCompany($other))->failed(new RuntimeException('worker died'));
+
+        $this->assertNull(Tenant::query()->find('north'));
+        $this->assertDatabaseMissing('domains', ['domain' => 'north.superpowers.test'], config('tenancy.database.central_connection'));
+        $this->assertNotNull(Tenant::query()->find('south'));
+        $this->assertSame([ProvisioningStatus::Failed, ProvisioningStatus::Failed], [$stopped->fresh()->status, $other->fresh()->status]);
+    }
+
+    public function test_the_owner_keeps_a_company_s_phone_and_email(): void
+    {
+        Tenant::query()->create(['id' => 'north', 'name' => 'شركة north', 'status' => TenantStatus::Active]);
+        $this->signInToThePanel();
+
+        $this->put($this->panel('/companies/north/contact'), ['contact_phone' => 'not a phone', 'contact_email' => 'nope'])->assertSessionHasErrors(['contact_phone', 'contact_email']);
+        $this->put($this->panel('/companies/north/contact'), ['contact_phone' => '+970 599 000 111', 'contact_email' => 'billing@north.test'])->assertSessionHasNoErrors();
+
+        $this->assertSame(['+970 599 000 111', 'billing@north.test'], [Tenant::query()->find('north')->contactPhone(), Tenant::query()->find('north')->contactEmail()]);
+        $this->assertDatabaseHas('platform_audit_log', ['action' => 'company.contact', 'tenant_id' => 'north']);
+        $this->get($this->panel('/companies/north'))->assertInertia(fn (AssertableInertia $page) => $page->where('company.contactEmail', 'billing@north.test'));
+    }
+
     public function test_a_company_that_cannot_be_prepared_is_shown_as_failed_and_leaves_nothing_behind(): void
     {
         config(['tenancy.subdomain_base' => 'superpowers.test']);

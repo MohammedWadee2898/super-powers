@@ -1,11 +1,14 @@
 name: Mobile release
 
 # Builds the Expo app (apps/mobile) into a signed Android APK and attaches it to a GitHub Release
-# tagged mobile-v<version>, with no EAS: expo prebuild, then Gradle's assembleRelease, signed with
-# the owner's key from the repository secrets (the same key as the Flutter app, so it installs over
-# it). Start it by pushing a tag mobile-v<version> that matches apps/mobile/src/config/build.json,
-# or from the Actions tab (it then tags the commit itself). The steps are in
-# docs/saas/DEPLOY-LARAVEL-CLOUD.ar.md (§ إصدار تطبيق الهاتف).
+# tagged mobile-v<version>, with release notes made from the merged pull requests, and no EAS: expo
+# prebuild, then Gradle's assembleRelease, signed with the owner's key from the repository secrets
+# (the same key as the Flutter app, so it installs over it). It starts by itself when a push to main
+# raises the version in apps/mobile/src/config/build.json (the app's version and versionCode): the
+# release job tags that commit. It also starts on a pushed tag mobile-v<version> that matches
+# build.json, or from the Actions tab (it then tags the commit itself). Without the four signing
+# secrets, or when the version on main is already released, the run on main is skipped with a
+# notice and never fails. The steps are in docs/saas/DEPLOY-LARAVEL-CLOUD.ar.md (§ إصدار تطبيق الهاتف).
 #
 # Secrets: ANDROID_KEYSTORE_BASE64 (the .jks/.keystore file, base64), ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Optional repository variables:
@@ -14,8 +17,14 @@ name: Mobile release
 
 on:
   push:
+    # A push to main counts only when it changes the app's version file; a tag push always counts
+    # (GitHub does not filter tags by path).
+    branches:
+      - main
     tags:
       - 'mobile-v*'
+    paths:
+      - 'apps/mobile/src/config/build.json'
   workflow_dispatch:
 
 # Read-only by default: only the publish job may write (the release and its tag).
@@ -27,8 +36,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Whether to release at all. On main: only a version not released yet, and only with the signing
+  # secrets set; otherwise a notice and a green run. A tag or a run by hand goes on to the build,
+  # whose checks then fail loudly.
+  plan:
+    name: Decide whether to release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/mobile/src/config
+
+      - name: Decide
+        id: decide
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$EVENT" != "push" ] || [ "$REF_TYPE" = "tag" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          version=$(node -p "require('./apps/mobile/src/config/build.json').version")
+          tag="mobile-v${version}"
+          if gh api "repos/$REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "::notice::$tag is already released: nothing to build. Raise version and build in build.json to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$HAS_KEYSTORE" != "true" ] || [ "$HAS_STORE_PASSWORD" != "true" ] || [ "$HAS_ALIAS" != "true" ] || [ "$HAS_KEY_PASSWORD" != "true" ]; then
+            echo "::notice::The Android signing secrets are not all set, so $tag is not built. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, then run this workflow by hand."
+            echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "::notice::Releasing $tag."
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
   build:
     name: Signed Android APK
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -65,7 +120,7 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::build.json's version must be like 2.0.0."; exit 1; fi
           if [ "$build" -lt 10 ]; then echo "::error::build.json's build (the versionCode) must be 10 or more."; exit 1; fi
           if [ "$package" != "com.abuzayed.powercollect" ]; then echo "::error::The package id must stay com.abuzayed.powercollect."; exit 1; fi
-          # Run by hand, the version must be a new one: its tag is made on this commit, never moved.
+          # Run by hand or from main, the version must be a new one: its tag is made on this commit, never moved.
           if [ "$REF_TYPE" != "tag" ] && gh api "repos/$REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
             echo "::error::$tag already exists. Raise version and build in build.json first."; exit 1
           fi
@@ -160,7 +215,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The only job that may write: it makes the tag (when run by hand) and the release.
+  # The only job that may write: it makes the tag (when run by hand or from main) and the release.
   publish:
     name: Publish the GitHub Release
     needs: build
@@ -190,8 +245,9 @@ jobs:
           server="${EXPO_PUBLIC_PLATFORM_API_URL%/api/v2}"
           node -e 'const [build, version, size, sha256, server, url] = process.argv.slice(1); console.log(JSON.stringify({ build: Number(build), type: "release", server, size: Number(size), version, download_url: url, sha256 }, null, 2));' \
             "$BUILD" "$VERSION" "$size" "$sha" "$server" "https://github.com/$REPOSITORY/releases/download/$TAG/powercollect.apk" > release.json
+          # The notes: the APK's facts, then GitHub's own list of the pull requests merged since the last release.
           gh release create "$TAG" powercollect.apk release.json --repo "$REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Super Powers $VERSION (Android)" \
+            --title "Super Powers $VERSION (Android)" --generate-notes \
             --notes "Android APK, version $VERSION (build $BUILD). SHA-256: $sha. The site's download button offers it once resources/mobile/release.json is this release's release.json."
           {
             echo "### Released $TAG"

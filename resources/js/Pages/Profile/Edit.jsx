@@ -117,6 +117,11 @@ export default function Edit({ user, permissionGroups, devices, businessTimezone
                     </div>
                     <div className="pp-facts"><div><small>عضو منذ</small><b><bdi dir="ltr">{user.memberSince}</bdi></b></div><div><small>آخر نشاط</small><b><bdi dir="ltr">{dateLabel(user.lastActiveAt)}</bdi></b></div><div><small>عملياتك هذا الأسبوع</small><b><bdi dir="ltr">{user.weeklyActions.toLocaleString('en')}</bdi></b></div></div>
                 </section>
+                {user.mustChangePassword && (
+                    <Notice tone="warn" title="غيّر كلمة المرور أولاً" role="alert">
+                        كلمة مرورك الحالية مؤقتة، أرسلتها إدارة المنصة. اختر كلمة مرور جديدة من «كلمة المرور» أدناه لتفتح بقية النظام.
+                    </Notice>
+                )}
                 <div className="pp-grid">
                     <div>
                         <UpdateProfileInformationForm user={user} />

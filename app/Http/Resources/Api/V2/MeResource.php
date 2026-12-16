@@ -11,6 +11,7 @@ use App\Models\CurrencyRate;
 use App\Models\User;
 use App\Support\Branches\BranchViewContext;
 use App\Support\Navigation\ScreenCatalog;
+use App\Support\Platform\CompanyLifecycle;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\DailySeries;
 use Illuminate\Http\Request;
@@ -59,6 +60,8 @@ class MeResource extends JsonResource
                 fn (PermissionKey $key): bool => ! $key->isRetired() && $user->hasPermission($key),
             ))),
             'plan' => app(PlanFeatures::class)->plan(),
+            // The company's subscription to the platform, for its Super Admins (the app's banner); null for others or without an end.
+            'subscription' => $user->isSuperAdmin() && tenancy()->initialized ? app(CompanyLifecycle::class)->subscription(tenant()) : null,
             'screens' => app(ScreenCatalog::class)->for($user),
             'payment' => [
                 'methods' => array_map(fn (PaymentMethod $method): string => $method->value, $user->allowedPaymentMethods()),

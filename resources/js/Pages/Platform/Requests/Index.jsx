@@ -54,7 +54,7 @@ export default function RequestsIndex({ filter, statuses, counts, requests }) {
                                 </ListCell>
                                 {admin.can.companies && (
                                     <ListCell className="is-end">
-                                        {request.tenant_id ? <bdi dir="ltr">{request.tenant_id}</bdi> : <AddKey href={`/panel/companies/create?request=${request.id}`}>إنشاء شركة</AddKey>}
+                                        {request.tenant_id ? <bdi dir="ltr">{request.tenant_id}</bdi> : <AddKey href={`/panel/companies/create?request=${request.id}`}>إنشاء الشركة</AddKey>}
                                     </ListCell>
                                 )}
                             </ListRow>

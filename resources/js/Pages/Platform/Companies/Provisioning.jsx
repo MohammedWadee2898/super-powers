@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, router, usePoll } from '@inertiajs/react';
 import { Spinner } from '@heroui/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
-import { Notice, PrimaryKey } from '@/Components/UI';
+import { Notice, PrimaryKey, WhatsAppKey } from '@/Components/UI';
 import { notify } from '@/lib/notify';
 
 /**
@@ -44,11 +44,14 @@ export default function Provisioning({ provisioning, credentials }) {
 
                 {provisioning.status === 'ready' && credentials && (
                     <div className="sp-stack">
-                        <Notice tone="success" title="الشركة جاهزة">انسخ بيانات الدخول وأرسلها للشركة، ثم اضغط «تم النسخ»: بعدها لا تظهر كلمة المرور مرة أخرى.</Notice>
+                        <Notice tone="success" title="الشركة جاهزة">أرسل بيانات الدخول للشركة بواتساب أو انسخها، ثم اضغط «تم النسخ»: بعدها لا تظهر كلمة المرور مرة أخرى. يُطلب من المدير تغييرها عند أول دخول.</Notice>
                         <Secret label="رابط الدخول" value={provisioning.loginUrl} onCopy={copy} />
                         <Secret label="اسم المستخدم" value={credentials.username} onCopy={copy} />
                         <Secret label="كلمة المرور" value={credentials.password} onCopy={copy} />
-                        <PrimaryKey type="button" onClick={() => router.post(`/panel/provisionings/${provisioning.id}/copied`)}>تم النسخ</PrimaryKey>
+                        <div className="sp-actions">
+                            {provisioning.whatsapp && <WhatsAppKey href={provisioning.whatsapp}>إرسال بواتساب</WhatsAppKey>}
+                            <PrimaryKey type="button" onClick={() => router.post(`/panel/provisionings/${provisioning.id}/copied`)}>تم النسخ</PrimaryKey>
+                        </div>
                     </div>
                 )}
 
@@ -56,6 +59,7 @@ export default function Provisioning({ provisioning, credentials }) {
                     <div className="sp-stack">
                         <Notice tone="info" title="الشركة جاهزة">عُرضت كلمة مرور المدير مرة واحدة من قبل. يغيّرها المدير من داخل الشركة.</Notice>
                         <Secret label="رابط الدخول" value={provisioning.loginUrl} onCopy={copy} />
+                        {provisioning.whatsapp && <div className="sp-actions"><WhatsAppKey href={provisioning.whatsapp}>إرسال الرابط بواتساب</WhatsAppKey></div>}
                     </div>
                 )}
 

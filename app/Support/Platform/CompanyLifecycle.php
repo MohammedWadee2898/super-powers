@@ -87,11 +87,11 @@ class CompanyLifecycle
     public static function inDays(int $days): string
     {
         return match (true) {
-            $days <= 0 => 'اليوم',
-            $days === 1 => 'غداً',
-            $days === 2 => 'بعد يومين',
-            $days <= 10 => "بعد {$days} أيام",
-            default => "بعد {$days} يوماً",
+            $days <= 0 => __('Ends today'),
+            $days === 1 => __('Ends tomorrow'),
+            $days === 2 => __('Ends in two days'),
+            $days <= 10 => __('Ends in :count days (3 to 10)', ['count' => $days]),
+            default => __('Ends in :count days', ['count' => $days]),
         };
     }
 

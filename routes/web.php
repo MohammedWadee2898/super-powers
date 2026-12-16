@@ -3,6 +3,7 @@
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\BankTransferAuditController;
+use App\Http\Controllers\BillingSettingController;
 use App\Http\Controllers\BranchAccessController;
 use App\Http\Controllers\BranchClosingController;
 use App\Http\Controllers\BranchController;
@@ -205,6 +206,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/banks', [BankController::class, 'store'])->name('settings.banks.store');
     Route::put('/settings/banks/{bank}', [BankController::class, 'update'])->name('settings.banks.update');
     Route::get('/settings/appearance', [BrandSettingController::class, 'edit'])->name('settings.appearance.edit');
+    Route::get('/settings/billing', [BillingSettingController::class, 'index'])->name('settings.billing.index');
     Route::post('/settings/appearance', [BrandSettingController::class, 'update'])->name('settings.appearance.update');
     Route::get('/settings/sms', [SmsSettingController::class, 'edit'])->name('settings.sms.edit');
     Route::put('/settings/sms', [SmsSettingController::class, 'update'])->name('settings.sms.update');

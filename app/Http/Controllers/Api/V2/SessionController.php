@@ -52,6 +52,11 @@ class SessionController extends Controller
             throw new ApiError(403, 'audit_only', __('Audit-only accounts work on the website, not in the app.'));
         }
 
+        // A temporary password (the platform's, for a new company's first Super Admin) is changed on the website first.
+        if ($user->must_change_password) {
+            throw new ApiError(403, 'password_change_required', __('Change your temporary password on the website first, then sign in to the app.'));
+        }
+
         $web = WebAppSession::wanted($request);
         $existingToken = WebAppSession::token($request);
         // The web app's token is rotated on every sign-in: the one its cookie held is revoked, never extended.

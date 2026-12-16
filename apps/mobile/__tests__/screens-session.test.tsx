@@ -114,6 +114,38 @@ describe('home (F04)', () => {
   });
 });
 
+describe('home: the company subscription banner', () => {
+  it('warns the Super Admin while the subscription ends soon', async () => {
+    signedIn(me({ subscription: { ends_on: '2026-12-19', days_left: 3, state: 'ending_soon', on_trial: true, grace_ends_on: '2026-12-26' } }));
+    mockServer({});
+
+    await renderScreen(<HomeScreen />);
+
+    expect(await screen.findByText('تنتهي الفترة التجريبية بعد 3 أيام')).toBeOnTheScreen();
+    expect(screen.getByText(/آخر يوم 2026-12-19/)).toBeOnTheScreen();
+  });
+
+  it('says the subscription ended and the company works through its grace', async () => {
+    signedIn(me({ subscription: { ends_on: '2026-12-14', days_left: -2, state: 'grace', on_trial: false, grace_ends_on: '2026-12-21' } }));
+    mockServer({});
+
+    await renderScreen(<HomeScreen />);
+
+    expect(await screen.findByText('انتهى الاشتراك — فترة سماح')).toBeOnTheScreen();
+    expect(screen.getByText(/تعمل الشركة حتى 2026-12-21/)).toBeOnTheScreen();
+  });
+
+  it('stays quiet without a subscription to warn about', async () => {
+    signedIn(me({ subscription: null }));
+    mockServer({});
+
+    await renderScreen(<HomeScreen />);
+
+    expect(await screen.findByRole('button', { name: 'إدخال القراءات' })).toBeOnTheScreen();
+    expect(screen.queryByText(/فترة سماح|تنتهي الفترة/)).toBeNull();
+  });
+});
+
 describe('account (F20)', () => {
   it('refuses to sign out while readings wait on the phone', async () => {
     signedIn();

@@ -12,7 +12,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 
 ## Steps
 
-1. **Application** from the GitHub repo, branch `main`, PHP 8.3+, environment `production`.
+1. **Application** from the GitHub repo, branch `main`, PHP 8.3+, environment `production`, with **Push to deploy** on: every merge to `main` builds and runs the deploy command. That is the owner's setting in Laravel Cloud, not a GitHub workflow.
 2. **Laravel MySQL**: the central database. **(verify)** Can the app's user `CREATE DATABASE`?
    - If not, pre-create each company's database and give its name in the panel's "database name" field (or `tenants:create --existing-database`).
 3. **Object storage.** The environment filesystem is ephemeral, so attach buckets:
@@ -27,20 +27,23 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
    - queue, cache and sessions: `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database` (or `redis`: it must support atomic locks, which `onOneServer` uses across servers; `file` and `array` do not work there), `SESSION_DRIVER=database`, `SESSION_DOMAIN` empty, `SESSION_SECURE_COOKIE=true`;
    - landing and mail: `LANDING_WHATSAPP_NUMBER`, `MAIL_*`;
    - backups and health: `BACKUP_DISK`, `BACKUP_KEEP_DAYS=14`, `HEALTH_TOKEN`;
+   - the companies' lifecycle (`config/platform.php`): `PLATFORM_TRIAL_DAYS=14`, `PLATFORM_REMINDER_DAYS=7,3,1`, `PLATFORM_GRACE_DAYS=7`, `PLATFORM_ARCHIVE_AFTER_DAYS=60`, `PLATFORM_PAYMENT_UNDO_HOURS=24`;
    - `LOG_LEVEL=warning`.
 
    Never commit secrets: the repository is public.
    In production with an https `APP_URL` every generated URL is https (`URL::forceScheme`). Laravel Cloud's proxy is trusted by the framework; elsewhere set `TRUSTED_PROXIES`.
-5. **Build command:** `composer install --no-dev --optimize-autoloader && npm ci && npm run build && (cd apps/mobile && npm ci && npm run build:web) && php artisan optimize`. **Deploy command:** `php artisan migrate --force && php artisan tenants:migrate-all`.
+5. **Build command:** `composer install --no-dev --optimize-autoloader && npm ci && npm run build && (cd apps/mobile && npm ci && npm run build:web) && php artisan optimize`. **Deploy command:** `php artisan migrate --force && php artisan tenants:migrate-all` (still all that is needed: phase 7 adds central tables and one company-database column, and scheduled commands only).
    - `npm run build:web` exports the field app for phone browsers into `resources/web-app` (git-ignored), built fresh on every deploy so it always matches the API. See "Web app" below.
-6. **Scheduler** on. **Queue:** a managed queue or a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Every scheduled duty runs `onOneServer`.
+6. **Scheduler** on. Besides the closings, readings and backups it runs the lifecycle (`LIFECYCLE.ar.md`): `platform:expire-companies` 00:20 (after the grace), `platform:archive-companies` 03:00 (final backup first), `platform:daily-digest` 07:40, `platform:send-reminders` 09:10, each `withoutOverlapping` and safe to run twice. **Queue:** a managed queue or a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Every scheduled duty runs `onOneServer`.
 7. **Domains:** the central domain, plus `*.<central>` **(verify wildcard support and certificates)**, or each company's subdomain. Add a company's own domain in Cloud and in the company's record. Check `/up`.
 8. **First owner:** `php artisan platform:admin owner@example.com "Name" --role=owner`. The password is shown once.
 9. **First company** from `/panel` → Companies → New. Provisioning runs on the queue.
 
 ## Mobile release
 
-- Workflow: `.github/workflows/mobile-release.yml`. Trigger: a `mobile-v<version>` tag matching `apps/mobile/src/config/build.json`, or `workflow_dispatch`.
+- Workflow: `.github/workflows/mobile-release.yml`. Triggers: a push to `main` that changes `apps/mobile/src/config/build.json` (the release job then creates the `mobile-v<version>` tag), a `mobile-v<version>` tag matching it, or `workflow_dispatch`.
+- On `main` a `plan` job releases only a version not tagged yet and only when all four signing secrets are set; otherwise it ends green with a `::notice::`, so `main` never fails for it.
+- The GitHub release carries the APK, `release.json`, and notes generated from the merged pull requests (`--generate-notes`).
 - Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Use the Flutter app's key, so the new app installs as an update.
 - Optional variables: `EXPO_PUBLIC_PLATFORM_API_URL` (default `https://superpowers.laravel.cloud/api/v2`) and `ANDROID_CERT_SHA256`.
 - Steps:

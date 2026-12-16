@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Platform;
 
 use App\Enums\PlatformPaymentMethod;
 use App\Enums\ProvisioningStatus;
-use App\Enums\SignupRequestStatus;
 use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\DeleteCompanyRequest;
@@ -20,15 +19,13 @@ use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Models\TenantPayment;
 use App\Models\TenantPlan;
+use App\Support\Platform\CompaniesPage;
 use App\Support\Platform\CompanyArchive;
 use App\Support\Platform\CompanyLifecycle;
 use App\Support\Platform\CompanyWhatsApp;
-use App\Support\Platform\PlatformBilling;
-use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -41,62 +38,16 @@ use Throwable;
  */
 class CompanyController extends Controller
 {
-    /** The lists the companies page filters by, beside «all». */
-    public const FILTERS = ['trial', 'active', 'ending_soon', 'grace', 'suspended', 'archived', 'cancelled'];
-
     /**
-     * The panel's home: the platform at a glance (companies by state, this
-     * month's revenue, new requests, the latest daily digest), those ending
-     * soon with their WhatsApp reminder, and the companies, filtered.
+     * The panel's home: the platform at a glance, the companies ending soon
+     * with their WhatsApp reminder, and the companies, filtered (CompaniesPage).
      */
-    public function index(Request $request, CompanyLifecycle $lifecycle, PlatformBilling $billing): Response
+    public function index(Request $request, CompaniesPage $page): Response
     {
-        $companies = Tenant::query()->with(['domains', 'tenantPlan.plan'])->orderBy('name')->get();
-        $states = $companies->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $lifecycle->subscription($tenant)['state'] ?? null]);
-        $filter = in_array($request->query('filter'), self::FILTERS, true) ? $request->query('filter') : 'all';
-        $inFilter = fn (Tenant $tenant): bool => match ($filter) {
-            'all' => true,
-            'ending_soon', 'grace' => $states[$tenant->id] === $filter,
-            default => $tenant->status->value === $filter,
-        };
-        $digest = DB::connection(config('tenancy.database.central_connection'))->table('platform_digests')->latest('day')->first();
-
-        return Inertia::render('Platform/Companies/Index', [
-            'filter' => $filter,
-            'companies' => $companies->filter($inFilter)->values()->map(fn (Tenant $tenant): array => [...$this->summary($tenant), 'state' => $states[$tenant->id]]),
-            'overview' => [
-                'counts' => [
-                    'trial' => $companies->where('status', TenantStatus::Trial)->count(),
-                    'active' => $companies->where('status', TenantStatus::Active)->count(),
-                    'ending_soon' => $states->filter(fn (?string $state): bool => $state === CompanyLifecycle::ENDING_SOON)->count(),
-                    'grace' => $states->filter(fn (?string $state): bool => $state === CompanyLifecycle::GRACE)->count(),
-                    'suspended' => $companies->where('status', TenantStatus::Suspended)->count(),
-                    'archived' => $companies->where('status', TenantStatus::Archived)->count(),
-                    'cancelled' => $companies->where('status', TenantStatus::Cancelled)->count(),
-                ],
-                'revenue' => $request->user('platform')->may('billing') ? $billing->monthlyRevenue(today()) : null,
-                'newRequests' => SignupRequest::query()->where('status', SignupRequestStatus::New)->count(),
-                'digest' => $digest === null ? null : ['day' => $digest->day, 'summary' => json_decode($digest->summary, true)],
-            ],
-            'endingSoon' => $lifecycle->endingSoon($companies)->map(function (Tenant $tenant) use ($lifecycle): array {
-                $subscription = $lifecycle->subscription($tenant);
-
-                return [
-                    'id' => $tenant->id,
-                    'name' => $tenant->name,
-                    'endsOn' => $subscription['ends_on'],
-                    'daysLeft' => $subscription['days_left'],
-                    'state' => $subscription['state'],
-                    'onTrial' => $subscription['on_trial'],
-                    'whatsapp' => CompanyWhatsApp::reminder($tenant, $subscription),
-                ];
-            }),
-            'provisionings' => CompanyProvisioning::query()->where('status', '!=', ProvisioningStatus::Ready)->latest()->get()
-                ->map(fn (CompanyProvisioning $provisioning): array => [...$provisioning->only(['id', 'tenant_id', 'name', 'domain', 'error']), 'status' => $provisioning->status->value]),
-        ]);
+        return Inertia::render('Platform/Companies/Index', $page->index((string) $request->query('filter'), $request->user('platform')->may('billing')));
     }
 
-    public function show(Request $request, Tenant $tenant, CompanyLifecycle $lifecycle): Response
+    public function show(Request $request, Tenant $tenant, CompanyLifecycle $lifecycle, CompaniesPage $page): Response
     {
         $tenant->load(['domains', 'tenantPlan.plan']);
         $subscription = $lifecycle->subscription($tenant);
@@ -104,7 +55,7 @@ class CompanyController extends Controller
 
         return Inertia::render('Platform/Companies/Show', [
             'company' => [
-                ...$this->summary($tenant),
+                ...$page->summary($tenant),
                 'domains' => $tenant->domains->sortBy('id')->pluck('domain')->values(),
                 'installDefaults' => $tenant->usesInstallDefaults(),
                 'createdAt' => $tenant->created_at?->toDateString(),
@@ -127,7 +78,7 @@ class CompanyController extends Controller
         ]);
     }
 
-    public function create(Request $request): Response
+    public function create(Request $request, CompaniesPage $page): Response
     {
         $signupRequest = $request->integer('request') ? SignupRequest::query()->find($request->integer('request')) : null;
 
@@ -139,7 +90,7 @@ class CompanyController extends Controller
             'fromRequest' => $signupRequest?->only(['id', 'company_name', 'contact_name', 'phone', 'plan_id', 'tenant_id']),
             // Everything filled in, so a request becomes a company in one press: a free code made from its name, the plan it asked for (else the first) on the configured trial.
             'defaults' => [
-                'code' => $signupRequest === null ? '' : $this->freeCode($signupRequest),
+                'code' => $signupRequest === null ? '' : $page->suggestCode($signupRequest),
                 'planId' => $signupRequest?->plan_id ?? $plans->first()?->id,
                 'trialDays' => (int) config('platform.trial_days'),
             ],
@@ -288,42 +239,5 @@ class CompanyController extends Controller
         });
 
         return back()->with('status', 'تم حفظ خطة الشركة.');
-    }
-
-    /**
-     * A free company code from a request's company name ("كهرباء الشمال" →
-     * "khrbaa-alshmal"), numbered when taken; "company-<request>" when the
-     * name gives none.
-     */
-    private function freeCode(SignupRequest $signupRequest): string
-    {
-        $base = Str::limit(trim(Str::slug(Str::ascii($signupRequest->company_name)), '-'), 24, '');
-        $base = preg_match(TenantProvisioner::ID_PATTERN, $base) ? rtrim($base, '-') : "company-{$signupRequest->id}";
-        $taken = fn (string $code): bool => Tenant::query()->whereKey($code)->exists() || CompanyProvisioning::query()->where('tenant_id', $code)->whereIn('status', ProvisioningStatus::inProgress())->exists();
-
-        for ($code = $base, $number = 2; $taken($code); $number++) {
-            $code = "{$base}-{$number}";
-        }
-
-        return $code;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function summary(Tenant $tenant): array
-    {
-        $plan = $tenant->tenantPlan;
-
-        return [
-            'id' => $tenant->id,
-            'name' => $tenant->name,
-            'status' => $tenant->status->value,
-            'statusLabel' => __($tenant->status->label()),
-            'domain' => $tenant->domains->sortBy('id')->first()?->domain,
-            'plan' => $plan === null ? null : ['id' => $plan->plan_id, 'name' => $plan->plan->name],
-            'endsAt' => $plan?->ends_at?->toDateString(),
-            'trialEndsAt' => $plan?->trial_ends_at?->toDateString(),
-        ];
     }
 }

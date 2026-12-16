@@ -88,12 +88,24 @@ export interface BranchRef {
   name: string;
 }
 
+/** components.schemas.Subscription: ending soon (within the first reminder) or in its grace after the end. */
+export interface Subscription {
+  ends_on: string;
+  /** Negative in the grace. */
+  days_left: number;
+  state: 'active' | 'ending_soon' | 'grace';
+  on_trial: boolean;
+  grace_ends_on: string;
+}
+
 /** components.schemas.Me */
 export interface Me {
   user: { id: number; name: string; username: string; role: string; role_label?: string; is_super_admin?: boolean; audit_only?: boolean };
   work_branch: { current?: BranchRef | null; can_switch?: boolean; options?: BranchRef[] };
   permissions: string[];
   plan: { name?: string; features?: string[]; status?: string; ends_at?: string | null };
+  /** The company's subscription to the platform, for Super Admins only; null for others or without an end. */
+  subscription?: Subscription | null;
   screens: Screen[];
   payment: {
     methods?: PaymentMethod[];
