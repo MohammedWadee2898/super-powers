@@ -12,6 +12,7 @@ export { default as SecondaryKey, secondaryButtonClass } from '@/Components/UI/S
 export { default as DangerKey } from '@/Components/UI/DangerButton';
 export { default as AddKey, addButtonClass } from '@/Components/UI/AddButton';
 export { default as PayKey } from './PayKey';
+export { default as WhatsAppKey } from './WhatsAppKey';
 export { SaveButton as SaveKey } from '@/Components/Settings/SettingsKit';
 export { ViewKey, EditKey, DeleteKey, PrintKey, ExcelKey, MenuKey, RowActionKey } from './ActionKeys';
 

@@ -40,11 +40,12 @@ class TenantProvisioner
      * step fails (a database made beforehand is kept, empty or not).
      *
      * @param  array{name?: ?string, host?: ?string, port?: ?string, username?: ?string, password?: ?string}  $database
+     * @param  array<string, mixed>  $internal  kept on the company's record (the provisioning that made it)
      * @return string the first Super Admin's password, shown once
      */
-    public function create(string $id, string $name, string $domain, array $database, bool $createDatabase, string $adminUsername, string $adminName): string
+    public function create(string $id, string $name, string $domain, array $database, bool $createDatabase, string $adminUsername, string $adminName, array $internal = []): string
     {
-        $tenant = $this->register($id, $name, [$domain], $database);
+        $tenant = $this->register($id, $name, [$domain], $database, $internal);
         $created = false;
 
         try {
@@ -67,7 +68,9 @@ class TenantProvisioner
                 }
 
                 app(PermissionSeeder::class)->run();
-                User::query()->create(['name' => $adminName, 'username' => $adminUsername, 'password' => $password, 'role' => UserRole::SuperAdmin, 'is_active' => true]);
+                // The password was made here and sent to the company: it is changed at the first sign-in.
+                User::query()->create(['name' => $adminName, 'username' => $adminUsername, 'password' => $password, 'role' => UserRole::SuperAdmin, 'is_active' => true])
+                    ->forceFill(['must_change_password' => true])->save();
             });
 
             return $password;

@@ -121,6 +121,9 @@ class ApiV2TenancyTest extends TestCase
             'api_base_url' => 'http://alpha.test/api/v2', 'web_url' => 'http://alpha.test', 'brand_url' => 'http://alpha.test/api/v2/brand',
         ]);
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=beta')->assertOk()->assertExactJson(['code' => 'beta', 'status' => 'suspended']);
+        // Any closed company says the same, an archived one too: the app then says "contact your company".
+        $this->beta->update(['status' => 'archived']);
+        $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=beta')->assertOk()->assertExactJson(['code' => 'beta', 'status' => 'suspended']);
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=nobody')->assertNotFound()->assertJsonPath('code', 'not_found');
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=Bad%20Code')->assertUnprocessable()->assertJsonPath('errors.code.0', 'رمز الشركة غير صحيح.');
         $this->getJson('http://alpha.test/api/v2/tenants/resolve?code=beta')->assertNotFound();

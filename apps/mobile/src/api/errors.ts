@@ -66,6 +66,8 @@ export class ApiError extends Error {
   readonly retryAfter: number | null;
   readonly update: AppVersion | null;
   readonly requestId: string | null;
+  /** With `password_change_required` from sign-in: the ticket for POST /password (PasswordChangeTicket). */
+  readonly changeTicket: string | null;
 
   constructor(options: {
     status: number;
@@ -75,6 +77,7 @@ export class ApiError extends Error {
     retryAfter?: number | null;
     update?: AppVersion | null;
     requestId?: string | null;
+    changeTicket?: string | null;
   }) {
     super(options.message);
     this.name = 'ApiError';
@@ -84,6 +87,7 @@ export class ApiError extends Error {
     this.retryAfter = options.retryAfter ?? null;
     this.update = options.update ?? null;
     this.requestId = options.requestId ?? null;
+    this.changeTicket = options.changeTicket ?? null;
   }
 
   /**
@@ -143,6 +147,7 @@ export function parseApiError(status: number, body: unknown, headers?: { get(nam
     retryAfter: readRetryAfter(body.retry_after, headers),
     update: isRecord(body.update) ? (body.update as unknown as AppVersion) : null,
     requestId: typeof body.request_id === 'string' ? body.request_id : (headers?.get('X-Request-Id') ?? null),
+    changeTicket: typeof body.change_ticket === 'string' ? body.change_ticket : null,
   });
 }
 

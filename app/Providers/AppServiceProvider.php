@@ -133,6 +133,7 @@ class AppServiceProvider extends ServiceProvider
 
         // The company's name and logo: every plan has them, set by the Super Admin.
         Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin());
+        Gate::define('view-billing', fn (User $user): bool => $user->isSuperAdmin());
 
         $this->defineApiV2RateLimits();
         $this->useHttpsUrls();

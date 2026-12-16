@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBranchDomainAccess;
 use App\Http\Middleware\EnsureFinancialAuditorAccess;
 use App\Http\Middleware\EnsureIdempotentOperation;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformArea;
 use App\Http\Middleware\EnsureSupportedApiV2App;
@@ -67,6 +68,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureBranchDomainAccess::class,
             ResolveBranchView::class,
             EnsureAccountIsActive::class,
+            EnsurePasswordChanged::class,
             EnsureUserDeviceAccess::class,
             EnsureFinancialAuditorAccess::class,
             HandleInertiaRequests::class,

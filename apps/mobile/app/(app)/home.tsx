@@ -46,6 +46,13 @@ export default function HomeScreen() {
           progressLabel={roundTotal > 0 ? ar.home.readingsProgress(roundDone, roundTotal) : null}
         />
       ) : null}
+      {me?.subscription && me.subscription.state !== 'active' ? (
+        me.subscription.state === 'grace' ? (
+          <Notice tone="bad" title={ar.home.subscriptionGrace} description={ar.home.subscriptionGraceUntil(me.subscription.grace_ends_on)} />
+        ) : (
+          <Notice tone="warn" title={ar.home.subscriptionEnding(me.subscription.on_trial, me.subscription.days_left)} description={ar.home.subscriptionEndsOn(me.subscription.ends_on)} />
+        )
+      ) : null}
       {clockIsOff() ? <Notice tone="warn" title={ar.home.clockOffTitle} description={ar.home.clockOff(describeClockOffset())} /> : null}
       <ListRow
         title={ar.notifications.title}

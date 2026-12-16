@@ -35,7 +35,8 @@ class MobileSessionController extends Controller
 
         SignInThrottle::succeeded($validated['username'], $request->ip());
 
-        abort_if($user->isAuditOnly(), 403);
+        $refusal = $user->appSignInRefusal();
+        abort_if($refusal !== null, 403, $refusal['message'] ?? '');
 
         return response()->json([
             'user' => new SessionUserResource($user),

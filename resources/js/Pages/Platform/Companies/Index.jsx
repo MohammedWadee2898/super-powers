@@ -1,17 +1,42 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { daysPhrase, formatMoney } from '@/lib/format';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
-import { AddKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, StatusPill, ViewKey } from '@/Components/UI';
+import { AddKey, Figure, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, SegmentedChoice, StatusPill, ViewKey, WhatsAppKey } from '@/Components/UI';
 
-export const STATUS_TONES = { trial: 'blue', active: 'green', suspended: 'amber', cancelled: 'red' };
+export const STATUS_TONES = { trial: 'blue', active: 'green', suspended: 'amber', cancelled: 'red', archived: 'gray' };
 
-/** The companies on the platform, with those still being prepared (or that failed) above them. */
-export default function CompaniesIndex({ companies, provisionings, endingSoon = [] }) {
+/** The subscription states the lifecycle adds to a company's status (CompanyLifecycle), as a pill; none for the others. */
+export function StatePill({ state }) {
+    const pills = { ending_soon: ['amber', 'تنتهي قريبًا'], grace: ['red', 'فترة سماح'] };
+
+    return pills[state] ? <StatusPill tone={pills[state][0]} label={pills[state][1]} /> : null;
+}
+
+const FILTERS = [
+    { value: 'all', label: 'الكل' },
+    { value: 'trial', label: 'تجربة' },
+    { value: 'active', label: 'نشطة' },
+    { value: 'ending_soon', label: 'تنتهي قريبًا' },
+    { value: 'grace', label: 'فترة سماح' },
+    { value: 'suspended', label: 'موقوفة' },
+    { value: 'archived', label: 'مؤرشفة' },
+    { value: 'cancelled', label: 'ملغاة' },
+];
+
+/**
+ * The panel's home: the platform at a glance (companies by state, this
+ * month's revenue, new requests, the latest daily digest), the companies
+ * ending soon or in their grace with a WhatsApp reminder each, and the
+ * companies by status, with those still being prepared (or that failed) above.
+ */
+export default function CompaniesIndex({ companies, provisionings, endingSoon = [], overview, filter = 'all' }) {
     const { admin } = usePage().props;
+    const counts = overview?.counts ?? {};
 
     return (
         <PlatformLayout
             title="الشركات"
-            description="كل شركة مشتركة بقاعدتها الخاصة، وحالتها وخطتها."
+            description="حال الشركات واشتراكاتها، وما يحتاج تدخّلك اليوم."
             actions={admin.can.companies && <AddKey href="/panel/companies/create">شركة جديدة</AddKey>}
         >
             {provisionings.length > 0 && (
@@ -24,20 +49,61 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                     ))}
                 </div>
             )}
-            {endingSoon.length > 0 && (
-                <Notice tone="warn" title="تنتهي خلال 7 أيام" className="mb-4">
-                    <ul className="sp-stack">
-                        {endingSoon.map((company) => (
-                            <li key={company.id}>
-                                <Link href={`/panel/companies/${company.id}`} className="font-bold underline">{company.name}</Link>
-                                {` — ${company.onTrial ? 'نهاية التجربة' : 'نهاية الخطة'} `}
-                                <bdi dir="ltr">{company.endsOn}</bdi>
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="mt-2">تُوقَف الشركة تلقائياً في اليوم التالي لانتهائها ما لم تُمدَّد خطتها.</p>
-                </Notice>
+
+            {overview && (
+                <section className="sp-overview mb-4" aria-label="نظرة عامة">
+                    <Figure tone="clr" label="تجربة">{counts.trial}</Figure>
+                    <Figure tone="pay" label="نشطة">{counts.active}</Figure>
+                    <Figure tone="warn" label="تنتهي قريبًا">{counts.ending_soon}</Figure>
+                    <Figure tone="late" label="فترة سماح">{counts.grace}</Figure>
+                    <Figure tone="owe" label="موقوفة">{counts.suspended}</Figure>
+                    <Figure label="مؤرشفة">{counts.archived}</Figure>
+                    {overview.revenue && (
+                        <Figure tone="pay" label="إيراد هذا الشهر" hint="من الدفعات المسجّلة">
+                            {Object.keys(overview.revenue).length === 0 ? <bdi dir="ltr">0</bdi> : Object.entries(overview.revenue).map(([currency, total]) => <bdi key={currency} dir="ltr" className="block">{formatMoney(total)} {currency}</bdi>)}
+                        </Figure>
+                    )}
+                    <Figure tone="brand" label="طلبات جديدة" hint={admin.can.requests ? <Link href="/panel/requests" className="underline">صندوق الطلبات</Link> : null}>{overview.newRequests}</Figure>
+                </section>
             )}
+
+            {endingSoon.length > 0 && (
+                <section className="sp-card sp-table-wrap mb-4" aria-labelledby="ending-soon">
+                    <h2 id="ending-soon">تنتهي قريبًا</h2>
+                    <p className="sp-muted mb-3">تعمل الشركة بعد انتهائها فترة السماح، ثم تُوقَف تلقائياً ما لم تُسجَّل دفعتها. أرسل لها تذكيراً بواتساب.</p>
+                    <ListTable aria-label="تنتهي قريبًا">
+                        <ListHeader>
+                            <ListColumn id="name" isRowHeader>الشركة</ListColumn>
+                            <ListColumn id="ends">تنتهي</ListColumn>
+                            <ListColumn id="state">الحال</ListColumn>
+                            <ListColumn actions />
+                        </ListHeader>
+                        <ListBody>
+                            {endingSoon.map((company) => (
+                                <ListRow key={company.id} id={company.id}>
+                                    <ListCell>
+                                        <Link href={`/panel/companies/${company.id}`} className="font-bold">{company.name}</Link>
+                                        <div className="sp-muted">{company.onTrial ? 'نهاية التجربة' : 'نهاية الخطة'}</div>
+                                    </ListCell>
+                                    <ListCell><bdi dir="ltr">{company.endsOn}</bdi> <span className="sp-muted">({daysPhrase(company.daysLeft)})</span></ListCell>
+                                    <ListCell><StatePill state={company.state} /></ListCell>
+                                    <ListCell className="is-end"><WhatsAppKey href={company.whatsapp} aria-label={`تذكير ${company.name} بواتساب`}>تذكير</WhatsAppKey></ListCell>
+                                </ListRow>
+                            ))}
+                        </ListBody>
+                    </ListTable>
+                </section>
+            )}
+
+            {overview?.digest && <Digest digest={overview.digest} />}
+
+            <SegmentedChoice
+                label="عرض الشركات"
+                value={filter}
+                onChange={(value) => router.get('/panel', value === 'all' ? {} : { filter: value }, { preserveScroll: true, preserveState: true, only: ['companies', 'filter'] })}
+                options={FILTERS.map((option) => ({ ...option, label: option.value === 'all' ? option.label : `${option.label} (${counts[option.value] ?? 0})` }))}
+                className="sp-seg-scroll mb-4"
+            />
             <div className="sp-card sp-table-wrap">
                 <ListTable aria-label="الشركات">
                     <ListHeader>
@@ -48,7 +114,7 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                         <ListColumn id="ends">تنتهي</ListColumn>
                         <ListColumn actions />
                     </ListHeader>
-                    <ListBody empty="لا توجد شركات بعد.">
+                    <ListBody empty={filter === 'all' ? 'لا توجد شركات بعد.' : 'لا توجد شركات بهذه الحال.'}>
                         {companies.map((company) => (
                             <ListRow key={company.id} id={company.id} onOpen={() => router.visit(`/panel/companies/${company.id}`)}>
                                 <ListCell>
@@ -57,8 +123,13 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                                 </ListCell>
                                 <ListCell><bdi dir="ltr">{company.domain ?? '—'}</bdi></ListCell>
                                 <ListCell>{company.plan?.name ?? <span className="sp-muted">دون خطة</span>}</ListCell>
-                                <ListCell><StatusPill tone={STATUS_TONES[company.status]} label={company.statusLabel} /></ListCell>
-                                <ListCell><bdi dir="ltr">{company.endsAt ?? '—'}</bdi></ListCell>
+                                <ListCell>
+                                    <span className="sp-pills">
+                                        <StatusPill tone={STATUS_TONES[company.status]} label={company.statusLabel} />
+                                        <StatePill state={company.state} />
+                                    </span>
+                                </ListCell>
+                                <ListCell><bdi dir="ltr">{company.endsOn ?? '—'}</bdi></ListCell>
                                 <ListCell className="is-end">
                                     <ViewKey onPress={() => router.visit(`/panel/companies/${company.id}`)} />
                                 </ListCell>
@@ -68,6 +139,26 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                 </ListTable>
             </div>
         </PlatformLayout>
+    );
+}
+
+/** The latest daily digest (platform:daily-digest), as it was emailed to the owners. */
+function Digest({ digest }) {
+    const { summary } = digest;
+    const backup = summary.backup?.at ? <>{summary.backup.ok ? 'نجحت' : 'فشلت'} — <bdi dir="ltr">{summary.backup.at.slice(0, 16).replace('T', ' ')}</bdi></> : 'لم تُسجَّل بعد';
+
+    return (
+        <section className="sp-card mb-4" aria-labelledby="digest">
+            <h2 id="digest">ملخص يوم <bdi dir="ltr">{digest.day}</bdi></h2>
+            <dl className="sp-facts">
+                <div><dt>طلبات جديدة</dt><dd>{summary.new_requests.length === 0 ? 'لا شيء' : summary.new_requests.map((request) => request.company).join('، ')}</dd></div>
+                <div><dt>تنتهي هذا الأسبوع</dt><dd>{summary.ending.length === 0 ? 'لا شيء' : summary.ending.map((company) => `${company.name} (${company.ends_on})`).join('، ')}</dd></div>
+                <div><dt>أُوقفت</dt><dd>{summary.suspended.length === 0 ? 'لا شيء' : <bdi dir="ltr">{summary.suspended.join(', ')}</bdi>}</dd></div>
+                <div><dt>أُرشفت</dt><dd>{summary.archived.length === 0 ? 'لا شيء' : <bdi dir="ltr">{summary.archived.join(', ')}</bdi>}</dd></div>
+                <div><dt>مهام فشلت (24 ساعة)</dt><dd><bdi dir="ltr">{summary.failed_jobs}</bdi></dd></div>
+                <div><dt>آخر نسخة احتياطية</dt><dd>{backup}</dd></div>
+            </dl>
+        </section>
     );
 }
 

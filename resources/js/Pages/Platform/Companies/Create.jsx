@@ -7,18 +7,20 @@ import { ChoiceSelect, Notice, PrimaryKey, SecondaryKey, SegmentedChoice, TextIn
  * its plan, status and duration. It is prepared in the background; the
  * next page shows how it goes and, once ready, the sign-in to send it.
  */
-export default function CompanyCreate({ plans, subdomainBase, fromRequest }) {
+export default function CompanyCreate({ plans, subdomainBase, fromRequest, defaults }) {
     const form = useForm({
         name: fromRequest?.company_name ?? '',
-        code: '',
+        code: defaults?.code ?? '',
         domain: '',
         database_name: '',
         admin_username: 'admin',
         admin_name: fromRequest?.contact_name ?? '',
-        plan_id: fromRequest?.plan_id ? String(fromRequest.plan_id) : '',
+        plan_id: defaults?.planId ? String(defaults.planId) : '',
         status: 'trial',
-        trial_days: '14',
+        trial_days: String(defaults?.trialDays ?? 14),
         months: '',
+        contact_phone: fromRequest?.phone ?? '',
+        contact_email: '',
         signup_request_id: fromRequest?.id ?? '',
     });
 
@@ -38,7 +40,8 @@ export default function CompanyCreate({ plans, subdomainBase, fromRequest }) {
 
     return (
         <PlatformLayout title="شركة جديدة" description="تُجهَّز الشركة في الخلفية، ثم تظهر بيانات دخول مديرها مرة واحدة.">
-            {fromRequest && <Notice tone="info" className="mb-4">من طلب الاشتراك رقم <bdi dir="ltr">{fromRequest.id}</bdi>: يُعلَّم الطلب «أصبح شركة» حين تجهز.</Notice>}
+            {fromRequest && <Notice tone="info" className="mb-4">من طلب الاشتراك رقم <bdi dir="ltr">{fromRequest.id}</bdi>: كل الحقول معبّأة، راجعها واضغط «إنشاء الشركة». يُعلَّم الطلب «أصبح شركة» حين تجهز.</Notice>}
+            {form.errors.signup_request_id && <Notice tone="danger" className="mb-4" role="alert">{form.errors.signup_request_id}</Notice>}
             <form onSubmit={submit} className="sp-stack">
                 <section className="sp-card" aria-labelledby="company-data">
                     <h2 id="company-data">الشركة وعنوانها</h2>
@@ -58,20 +61,28 @@ export default function CompanyCreate({ plans, subdomainBase, fromRequest }) {
                     </div>
                 </section>
 
+                <section className="sp-card" aria-labelledby="company-contact">
+                    <h2 id="company-contact">التواصل مع الشركة</h2>
+                    <div className="sp-grid">
+                        {field('contact_phone', 'الهاتف (واتساب)', { type: 'tel', dir: 'ltr' }, 'تُرسَل إليه رسالة الترحيب وتذكيرات التجديد بواتساب.')}
+                        {field('contact_email', 'البريد (اختياري)', { type: 'email', dir: 'ltr' }, 'تُرسَل إليه تذكيرات التجديد قبل الانتهاء.')}
+                    </div>
+                </section>
+
                 <section className="sp-card" aria-labelledby="company-plan">
                     <h2 id="company-plan">الخطة والمدة</h2>
                     <div className="sp-grid">
                         <div className="sp-field">
                             <label htmlFor="plan_id">الخطة</label>
                             <ChoiceSelect id="plan_id" name="plan_id" value={form.data.plan_id} onChange={(event) => form.setData('plan_id', event.target.value)}>
-                                <option value="">دون خطة (دون حدود)</option>
+                                {form.data.status !== 'trial' && <option value="">دون خطة (دون حدود)</option>}
                                 {plans.map((plan) => <option key={plan.id} value={String(plan.id)}>{plan.name}</option>)}
                             </ChoiceSelect>
                             {form.errors.plan_id && <p className="sp-error" role="alert">{form.errors.plan_id}</p>}
                         </div>
                         <div className="sp-field">
                             <span>الحالة</span>
-                            <SegmentedChoice label="الحالة" value={form.data.status} onChange={(value) => form.setData('status', value)} options={[{ value: 'trial', label: 'تجربة' }, { value: 'active', label: 'نشطة' }]} />
+                            <SegmentedChoice label="الحالة" value={form.data.status} onChange={(value) => form.setData((data) => ({ ...data, status: value, plan_id: data.plan_id || (value === 'trial' && plans[0] ? String(plans[0].id) : '') }))} options={[{ value: 'trial', label: 'تجربة' }, { value: 'active', label: 'نشطة' }]} />
                         </div>
                         {form.data.status === 'trial' && field('trial_days', 'أيام التجربة', { type: 'number', min: 1, max: 365, dir: 'ltr' })}
                         {field('months', 'المدة بالأشهر (اختياري)', { type: 'number', min: 1, max: 120, dir: 'ltr' }, 'اتركها فارغة لاشتراك مفتوح.')}

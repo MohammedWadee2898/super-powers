@@ -68,6 +68,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
             'max_devices' => 'integer',
         ];
     }
@@ -188,6 +189,22 @@ class User extends Authenticatable
     }
 
     /** Whether financial audit is the account's only assigned work. */
+    /**
+     * Why the user may not sign in to the app (API v1 and v2), or null: an
+     * audit-only account, and a temporary password (a new company's first
+     * Super Admin's, the platform's), work on the website only.
+     *
+     * @return array{code: string, message: string}|null
+     */
+    public function appSignInRefusal(): ?array
+    {
+        return match (true) {
+            $this->isAuditOnly() => ['code' => 'audit_only', 'message' => __('Audit-only accounts work on the website, not in the app.')],
+            $this->must_change_password === true => ['code' => 'password_change_required', 'message' => __('Change your temporary password on the website first, then sign in to the app.')],
+            default => null,
+        };
+    }
+
     public function isAuditOnly(): bool
     {
         return ! $this->isSuperAdmin() && $this->hasFinancialAuditAccess()

@@ -12,6 +12,7 @@ import { HOME_LINK, MAIN_LINKS, allowedNavigationGroups, navigationGroups, pageT
 import { currentPrintSettings } from '@/lib/print';
 import { QUICK_MESSAGE_EVENT, openQuickMessage } from '@/lib/quickMessage';
 import { watchSessionStatus } from '@/lib/sessionStatus';
+import SubscriptionBanner from '@/Components/Layout/SubscriptionBanner';
 
 const CommandPalette = lazy(() => import('@/Components/Layout/CommandPalette'));
 const TableExcelActions = lazy(() => import('@/Components/Excel/TableExcelActions'));
@@ -232,6 +233,7 @@ export function Shell({ children }) {
 
                 <div className="tn-content">
                     <main id="main-content" tabIndex={-1} className="mx-auto max-w-(--ui-content-width) px-(--tn-gutter) pb-8 pt-6 outline-hidden">
+                        <SubscriptionBanner />
                         {children}
                     </main>
                     <AppFooter />
