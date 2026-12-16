@@ -6,6 +6,7 @@ use App\Enums\PlatformRole;
 use App\Mail\PlatformDigest as PlatformDigestMail;
 use App\Models\DailyDigest;
 use App\Models\PlatformAdmin;
+use App\Support\Platform\CompanyLifecycle;
 use App\Support\Platform\PlatformDigest;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -19,7 +20,7 @@ class SendPlatformDigest extends Command
 
     public function handle(PlatformDigest $digest): int
     {
-        $day = today()->toDateString();
+        $day = CompanyLifecycle::today()->toDateString();
         $summary = $digest->summary(now());
 
         // Claimed by its day: a second run (another server, a retry) sends nothing.

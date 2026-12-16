@@ -23,6 +23,7 @@ use App\Support\Platform\CompaniesPage;
 use App\Support\Platform\CompanyArchive;
 use App\Support\Platform\CompanyLifecycle;
 use App\Support\Platform\CompanyWhatsApp;
+use App\Support\Platform\NewCompany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,8 @@ class CompanyController extends Controller
             // Undone from its receipt only (TenantPaymentController::show).
             'payments' => $billing ? $tenant->payments()->latest('id')->limit(50)->get()->map(fn (TenantPayment $payment): array => $payment->summary()) : null,
             'undoHours' => (int) config('platform.payment_undo_hours'),
+            // The companies' business day: the payment's default date and its latest.
+            'today' => CompanyLifecycle::today()->toDateString(),
             // Its audit lines (with addresses) only for the roles that read the audit log.
             'audit' => $request->user('platform')->may('audit')
                 ? PlatformAuditLog::query()->with('admin:id,name')->where('tenant_id', $tenant->id)->latest('id')->limit(20)->get()->map(fn (PlatformAuditLog $line): array => AuditLogController::line($line))
@@ -99,31 +102,9 @@ class CompanyController extends Controller
         ]);
     }
 
-    public function store(StoreCompanyRequest $request): RedirectResponse
+    public function store(StoreCompanyRequest $request, NewCompany $company): RedirectResponse
     {
-        $data = $request->validated();
-
-        $provisioning = DB::connection((new CompanyProvisioning)->getConnectionName())->transaction(function () use ($request, $data): CompanyProvisioning {
-            // An earlier try at the same code gives way to this one: one that failed, or one whose company is gone (the code is free).
-            CompanyProvisioning::query()->where('tenant_id', $data['code'])->whereNotIn('status', ProvisioningStatus::inProgress())->delete();
-
-            return CompanyProvisioning::query()->create([
-                'tenant_id' => $data['code'],
-                'name' => $data['name'],
-                'domain' => $request->companyDomain(),
-                'database_name' => $data['database_name'] ?? null,
-                'admin_username' => $data['admin_username'],
-                'admin_name' => $data['admin_name'],
-                'contact_phone' => $data['contact_phone'] ?? null,
-                'contact_email' => $data['contact_email'] ?? null,
-                'plan_id' => $data['plan_id'] ?? null,
-                'company_status' => $data['status'],
-                'ends_at' => isset($data['months']) ? today()->addMonths((int) $data['months']) : null,
-                'trial_ends_at' => $data['status'] === TenantStatus::Trial->value ? today()->addDays((int) $data['trial_days']) : null,
-                'signup_request_id' => $data['signup_request_id'] ?? null,
-                'platform_admin_id' => $request->user('platform')->id,
-            ]);
-        });
+        $provisioning = $company->prepare($request->validated(), $request->companyDomain(), $request->user('platform'));
 
         ProvisionCompany::dispatch($provisioning);
 
@@ -201,6 +182,27 @@ class CompanyController extends Controller
         }
 
         return to_route('platform.companies.index', ['filter' => 'archived'])->with('status', "حُذفت الشركة {$tenant->id} نهائياً، وبقيت نسخها الاحتياطية.");
+    }
+
+    /**
+     * «أرشفة الآن»: a closed company (suspended or cancelled) archived by the
+     * owner before its time, after a final backup, as the scheduler would.
+     */
+    public function archive(Request $request, Tenant $tenant, CompanyArchive $archive): RedirectResponse
+    {
+        if (! in_array($tenant->status, TenantStatus::closed(), true)) {
+            return back()->withErrors(['status' => 'لا تُؤرشف إلا شركة موقوفة أو ملغاة.']);
+        }
+
+        try {
+            $archived = $archive->archive($tenant, $request->user('platform'));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()->withErrors(['status' => 'لم تُؤرشف الشركة: تعذّرت النسخة الاحتياطية. '.$exception->getMessage()]);
+        }
+
+        return $archived ? back()->with('status', 'أُرشفت الشركة بعد نسخة احتياطية أخيرة.') : back()->withErrors(['status' => 'لم تُؤرشف الشركة: تغيّرت حالتها أثناء النسخ.']);
     }
 
     public function updateStatus(UpdateCompanyStatusRequest $request, Tenant $tenant): RedirectResponse

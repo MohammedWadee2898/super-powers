@@ -62,7 +62,7 @@ class TemporaryPasswordTest extends TestCase
         $this->withToken($response->json('token'))->getJson('/api/v2/me')->assertOk();
 
         // Good once: the password it was made for is gone.
-        $this->asApp()->postJson('/api/v2/password', $this->change($ticket, current: self::NEW_PASSWORD))->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+        $this->asApp()->postJson('/api/v2/password', $this->change($ticket, current: self::NEW_PASSWORD, new: 'another-password-2026'))->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
     }
 
     public function test_the_ticket_opens_no_other_route(): void
@@ -88,6 +88,18 @@ class TemporaryPasswordTest extends TestCase
 
         $this->assertTrue($user->refresh()->must_change_password);
         $this->assertSame(0, MobileAccessToken::query()->count());
+    }
+
+    public function test_the_temporary_password_cannot_be_kept_as_the_new_one(): void
+    {
+        $user = $this->temporary();
+        $this->actingAs($user)->from('/profile')->put('/password', ['current_password' => 'password', 'password' => 'password', 'password_confirmation' => 'password'])
+            ->assertSessionHasErrorsIn('updatePassword', ['password' => 'اختر كلمة مرور جديدة غير الحالية.']);
+
+        $this->asApp()->postJson('/api/v2/password', $this->change($this->ticket(), new: 'password'))
+            ->assertUnprocessable()->assertJsonPath('errors.password.0', 'اختر كلمة مرور جديدة غير المؤقتة.');
+
+        $this->assertTrue($user->refresh()->must_change_password);
     }
 
     public function test_an_expired_or_forged_ticket_is_refused(): void

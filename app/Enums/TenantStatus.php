@@ -47,4 +47,16 @@ enum TenantStatus: string
     {
         return [self::Trial, self::Active];
     }
+
+    /**
+     * Closed by the platform or its end, before the archive: archived after
+     * platform.archive_after_days (platform:archive-companies), or at once
+     * from the panel.
+     *
+     * @return list<self>
+     */
+    public static function closed(): array
+    {
+        return [self::Suspended, self::Cancelled];
+    }
 }

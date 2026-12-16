@@ -58,6 +58,8 @@ foreach (config('tenancy.central_domains') as $index => $domain) {
                     Route::post('/provisionings/{provisioning}/copied', [CompanyController::class, 'credentialsCopied'])->name('provisionings.copied');
                     Route::put('/companies/{tenant}/status', [CompanyController::class, 'updateStatus'])->name('companies.status');
                     Route::put('/companies/{tenant}/contact', [CompanyController::class, 'updateContact'])->name('companies.contact');
+                    // «أرشفة الآن»: a suspended or cancelled company, after a final backup (CompanyArchive).
+                    Route::post('/companies/{tenant}/archive', [CompanyController::class, 'archive'])->middleware('throttle:6,1')->name('companies.archive');
                     // An archived company only, its code typed, after a fresh backup (DeleteCompanyRequest, CompanyArchive).
                     Route::delete('/companies/{tenant}', [CompanyController::class, 'destroy'])->middleware('throttle:6,1')->name('companies.destroy');
                 });

@@ -22,8 +22,9 @@ class PasswordController extends Controller
 
         $validated = $request->validateWithBag('updatePassword', [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
-        ]);
+            // A new password, not the old one again (a temporary password kept is no change).
+            'password' => ['required', Password::defaults(), 'confirmed', 'different:current_password'],
+        ], ['password.different' => 'اختر كلمة مرور جديدة غير الحالية.']);
 
         $request->user()->forceFill([
             'password' => Hash::make($validated['password']),

@@ -47,7 +47,7 @@ class CompaniesPage
                 ->map(fn (Tenant $tenant): array => [...$this->summary($tenant), 'state' => $subscriptions[$tenant->id]['state'] ?? null]),
             'overview' => [
                 'counts' => collect(self::FILTERS)->mapWithKeys(fn (string $list): array => [$list => $companies->filter(fn (Tenant $tenant): bool => $inList($tenant, $list))->count()]),
-                'revenue' => $withRevenue ? $this->billing->monthlyRevenue(today()) : null,
+                'revenue' => $withRevenue ? $this->billing->monthlyRevenue(CompanyLifecycle::today()) : null,
                 'newRequests' => SignupRequest::query()->where('status', SignupRequestStatus::New)->count(),
                 'digest' => $digest === null ? null : ['day' => $digest->day->toDateString(), 'summary' => $digest->summary],
             ],

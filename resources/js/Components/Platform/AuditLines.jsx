@@ -9,6 +9,7 @@ export const ACTIONS = {
     'company.expired': 'إيقاف شركة بعد فترة السماح',
     'company.archived': 'أرشفة شركة (بعد نسخة أخيرة)',
     'company.deleted': 'حذف شركة نهائياً',
+    'company.delete_failed': 'تعذّر حذف شركة',
     'company.contact': 'تعديل تواصل شركة',
     'payment.recorded': 'تسجيل دفعة وتمديد الاشتراك',
     'payment.voided': 'التراجع عن دفعة',

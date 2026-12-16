@@ -7,6 +7,7 @@ use App\Http\Requests\Platform\StoreTenantPaymentRequest;
 use App\Models\Tenant;
 use App\Models\TenantPayment;
 use App\Support\Platform\PlatformBilling;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,9 +22,16 @@ class TenantPaymentController extends Controller
 {
     public function store(StoreTenantPaymentRequest $request, Tenant $tenant, PlatformBilling $billing): RedirectResponse
     {
-        $payment = $billing->record($tenant, $request->validated(), $request->user('platform'));
+        try {
+            $payment = $billing->record($tenant, $request->validated(), $request->user('platform'));
+        } catch (UniqueConstraintViolationException) {
+            // The same form sent twice at once: the other press recorded it.
+            $payment = TenantPayment::query()->where('operation_id', $request->validated('operation_id'))->firstOrFail();
+        }
 
-        return to_route('platform.payments.show', $payment)->with('status', "سُجّلت الدفعة {$payment->number()} ومُدّد الاشتراك حتى {$payment->period_ends_on->toDateString()}.");
+        return to_route('platform.payments.show', $payment)->with('status', $payment->period_ends_on === null
+            ? "سُجّلت الدفعة {$payment->number()}. الخطة مفتوحة دون تاريخ انتهاء."
+            : "سُجّلت الدفعة {$payment->number()} ومُدّد الاشتراك حتى {$payment->period_ends_on->toDateString()}.");
     }
 
     public function show(TenantPayment $payment): Response

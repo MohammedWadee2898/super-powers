@@ -42,7 +42,7 @@ export default function Billing({ plan, subscription, payments }) {
                                     <ListCell><bdi dir="ltr">{payment.paidOn}</bdi></ListCell>
                                     <ListCell><bdi dir="ltr">{formatMoney(payment.amount, { cents: true })} {payment.currency}</bdi></ListCell>
                                     <ListCell>{payment.methodLabel}</ListCell>
-                                    <ListCell>{payment.plan} · <bdi dir="ltr">{payment.periodStartsOn} → {payment.periodEndsOn}</bdi></ListCell>
+                                    <ListCell>{payment.plan} · {payment.periodEndsOn ? <bdi dir="ltr">{payment.periodStartsOn} → {payment.periodEndsOn}</bdi> : 'مفتوحة'}</ListCell>
                                 </ListRow>
                             ))}
                         </ListBody>

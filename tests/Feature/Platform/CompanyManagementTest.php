@@ -152,6 +152,45 @@ class CompanyManagementTest extends TestCase
         $this->get($this->panel("/companies/create?request={$request->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('defaults.code', 'khrbaaa-2'));
     }
 
+    public function test_a_press_that_loses_the_race_for_a_code_or_a_request_is_told_so_not_given_an_error_page(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        Queue::fake();
+        $request = SignupRequest::query()->create(['company_name' => 'كهرباء', 'contact_name' => 'سامي', 'phone' => '0599000000']);
+        $this->signInToThePanel();
+        $valid = ['name' => 'كهرباء', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'status' => 'active'];
+        // The other press gets there between this one's checks and its save.
+        $raceWith = fn (array $other) => CompanyProvisioning::creating(function () use ($other): void {
+            CompanyProvisioning::flushEventListeners();
+            CompanyProvisioning::query()->create(['name' => 'كهرباء', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'company_status' => TenantStatus::Active, ...$other]);
+        });
+
+        $raceWith(['tenant_id' => 'same', 'domain' => 'same.superpowers.test']);
+        $this->post($this->panel('/companies'), [...$valid, 'code' => 'same'])->assertSessionHasErrors(['code' => 'هذه الشركة قيد التجهيز بالفعل. افتح قائمة الشركات لمتابعتها.']);
+
+        $raceWith(['tenant_id' => 'other', 'domain' => 'other.superpowers.test', 'signup_request_id' => $request->id]);
+        $this->post($this->panel('/companies'), [...$valid, 'code' => 'mine', 'signup_request_id' => $request->id])->assertSessionHasErrors('code');
+
+        // The losing press saved nothing and queued nothing (here the other press ran inside its transaction, so it went too).
+        $this->assertSame(0, CompanyProvisioning::query()->count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_request_whose_company_failed_can_be_made_again_under_another_code(): void
+    {
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        Queue::fake();
+        $request = SignupRequest::query()->create(['company_name' => 'كهرباء', 'contact_name' => 'سامي', 'phone' => '0599000000']);
+        CompanyProvisioning::query()->create(['tenant_id' => 'first', 'name' => 'كهرباء', 'domain' => 'first.superpowers.test', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'company_status' => TenantStatus::Active, 'signup_request_id' => $request->id])
+            ->forceFill(['status' => ProvisioningStatus::Failed])->save();
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies'), ['name' => 'كهرباء', 'code' => 'second', 'admin_username' => 'admin', 'admin_name' => 'مدير', 'status' => 'active', 'signup_request_id' => $request->id])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['second'], CompanyProvisioning::query()->pluck('tenant_id')->all());
+    }
+
     public function test_a_run_stopped_half_way_undoes_the_company_it_made_and_never_another(): void
     {
         $stopped = $this->provisioning('north');

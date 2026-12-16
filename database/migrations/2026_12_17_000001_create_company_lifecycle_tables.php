@@ -1,7 +1,6 @@
 <?php
 
-use App\Enums\TenantStatus;
-use App\Models\Tenant;
+use App\Support\Platform\CompanyLifecycle;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -20,6 +19,8 @@ return new class extends Migration
         Schema::table('company_provisionings', function (Blueprint $table) {
             $table->string('contact_phone', 20)->nullable()->after('admin_name');
             $table->string('contact_email')->nullable()->after('contact_phone');
+            // A request becomes one company: two presses at once cannot both prepare one.
+            $table->unique('signup_request_id');
         });
 
         // A payment outlives its company (permanent delete): its name and plan are kept on it.
@@ -36,9 +37,12 @@ return new class extends Migration
             $table->string('reference', 120)->nullable();
             $table->unsignedSmallInteger('months');
             $table->date('period_starts_on');
-            $table->date('period_ends_on');
+            // None on an open-ended plan: the payment keeps it open-ended.
+            $table->date('period_ends_on')->nullable();
             // The company's plan and status before the payment, put back if it is undone.
             $table->json('previous');
+            // The form's own token: the same form sent twice records one payment.
+            $table->uuid('operation_id')->nullable()->unique();
             $table->foreignId('platform_admin_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('voided_at')->nullable();
             $table->foreignId('voided_by')->nullable()->constrained('platform_admins')->nullOnDelete();
@@ -65,12 +69,8 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // A company suspended before this kept when: from its record's last change, so its archive clock starts.
-        Tenant::query()->where('status', TenantStatus::Suspended)->each(function (Tenant $tenant): void {
-            if ($tenant->getAttribute('suspended_at') === null) {
-                $tenant->forceFill(['suspended_at' => $tenant->updated_at?->toIso8601String() ?? now()->toIso8601String()])->save();
-            }
-        });
+        // A company closed before this did not keep since when: its archive clock starts at the deploy.
+        CompanyLifecycle::startArchiveClocks();
     }
 
     public function down(): void
@@ -80,6 +80,7 @@ return new class extends Migration
         Schema::dropIfExists('tenant_payments');
 
         Schema::table('company_provisionings', function (Blueprint $table) {
+            $table->dropUnique(['signup_request_id']);
             $table->dropColumn(['contact_phone', 'contact_email']);
         });
     }

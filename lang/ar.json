@@ -1088,5 +1088,8 @@
     "Hello :company, :what of your company on Super Powers ends on :date (:when).": "مرحباً :company، ينتهي :what شركتكم في Super Powers يوم :date (:when).",
     "To renew, send the proof of payment (bank transfer or wallet); the subscription is extended as soon as it is recorded.": "للتجديد أرسلوا إثبات الدفع (تحويل بنكي أو محفظة) ويُمدَّد الاشتراك فور تسجيله.",
     "Choose a new password in place of the temporary one.": "اختر كلمة مرور جديدة بدل المؤقتة لتكمل الدخول.",
-    "The time to change the password ran out. Sign in again.": "انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد."
+    "The time to change the password ran out. Sign in again.": "انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.",
+    "The company is being deleted for good: no payment can be recorded.": "الشركة قيد الحذف النهائي: لا تُسجَّل لها دفعة.",
+    "This request became a company, or one is being prepared from it.": "هذا الطلب أصبح شركة أو قيد التجهيز.",
+    "This company is being prepared already. Open the companies to follow it.": "هذه الشركة قيد التجهيز بالفعل. افتح قائمة الشركات لمتابعتها."
 }

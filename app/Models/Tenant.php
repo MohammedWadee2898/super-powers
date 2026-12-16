@@ -71,9 +71,13 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         ];
     }
 
+    /** How long a permanent delete holds the company (its backup, then the drop) before a stopped one is let go. */
+    public const DELETING_MINUTES = 60;
+
     /**
-     * A company being suspended keeps when it happened; leaving suspension
-     * forgets it. A save that sets it itself (a payment undone) is kept.
+     * A company being closed (suspended or cancelled) keeps when it happened;
+     * opening it again forgets it, and archiving keeps it. A save that sets it
+     * itself (a payment undone) is kept.
      */
     protected static function booted(): void
     {
@@ -82,7 +86,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
                 return;
             }
 
-            if ($tenant->status === TenantStatus::Suspended) {
+            if (in_array($tenant->status, TenantStatus::closed(), true)) {
                 $tenant->setAttribute('suspended_at', now()->toIso8601String());
             } elseif ($tenant->status !== TenantStatus::Archived) {
                 $tenant->setAttribute('suspended_at', null);
@@ -90,7 +94,15 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         });
     }
 
-    /** When the company was last suspended, while it is suspended or archived. */
+    /** Whether a permanent delete of the company is under way (CompanyArchive::delete), so nothing may reopen it. */
+    public function isBeingDeleted(): bool
+    {
+        $since = $this->getAttribute('deleting_at');
+
+        return $since !== null && Carbon::parse($since)->gt(now()->subMinutes(self::DELETING_MINUTES));
+    }
+
+    /** When the company was last closed (suspended or cancelled), while it is closed or archived. */
     public function suspendedAt(): ?CarbonInterface
     {
         $at = $this->getAttribute('suspended_at');

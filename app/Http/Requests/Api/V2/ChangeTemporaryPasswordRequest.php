@@ -27,7 +27,7 @@ class ChangeTemporaryPasswordRequest extends FormRequest
         return [
             'change_ticket' => ['required', 'string', 'max:2000'],
             'current_password' => ['required', 'string'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
+            'password' => ['required', Password::defaults(), 'confirmed', 'different:current_password'],
             'remember' => ['nullable', 'boolean'],
             'device_name' => ['nullable', 'string', 'max:100'],
             'client' => ['nullable', 'in:web'],
@@ -40,6 +40,7 @@ class ChangeTemporaryPasswordRequest extends FormRequest
         return [
             'current_password.required' => 'اكتب كلمة المرور المؤقتة.',
             'password.required' => 'اكتب كلمة المرور الجديدة.',
+            'password.different' => 'اختر كلمة مرور جديدة غير المؤقتة.',
         ];
     }
 

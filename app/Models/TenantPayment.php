@@ -13,7 +13,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 /**
  * A payment a company made to the platform, recorded by hand in the panel:
  * it extended the company's plan by `months` (period_starts_on to
- * period_ends_on) and is its receipt (number()). `previous` holds the plan
+ * period_ends_on; none on an open-ended plan) and is its receipt (number()). `previous` holds the plan
  * and status it replaced, put back if it is undone (voided) within the
  * allowed hours. A voided payment is kept, never counted.
  *
@@ -22,7 +22,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  */
 #[Fillable([
     'tenant_id', 'company_name', 'plan_id', 'plan_name', 'amount', 'currency', 'method', 'paid_on', 'reference',
-    'months', 'period_starts_on', 'period_ends_on', 'previous', 'platform_admin_id',
+    'months', 'period_starts_on', 'period_ends_on', 'previous', 'operation_id', 'platform_admin_id',
 ])]
 class TenantPayment extends Model
 {
@@ -65,8 +65,8 @@ class TenantPayment extends Model
             && $this->created_at->gt(now()->subHours((int) config('platform.payment_undo_hours')))
             && ! self::query()->counted()->where('tenant_id', $this->tenant_id)->where('id', '>', $this->id)->exists()
             && Tenant::query()->whereKey($this->tenant_id)->where('status', TenantStatus::Active)->exists()
-            && TenantPlan::query()->where('tenant_id', $this->tenant_id)->where('plan_id', $this->plan_id)
-                ->whereDate('ends_at', $this->period_ends_on)->whereNull('trial_ends_at')->exists();
+            && TenantPlan::query()->where('tenant_id', $this->tenant_id)->where('plan_id', $this->plan_id)->whereNull('trial_ends_at')
+                ->when($this->period_ends_on, fn ($query) => $query->whereDate('ends_at', $this->period_ends_on), fn ($query) => $query->whereNull('ends_at'))->exists();
     }
 
     /**
@@ -100,7 +100,8 @@ class TenantPayment extends Model
             'reference' => $this->reference,
             'months' => $this->months,
             'periodStartsOn' => $this->period_starts_on->toDateString(),
-            'periodEndsOn' => $this->period_ends_on->toDateString(),
+            // None on an open-ended plan (it stays open-ended).
+            'periodEndsOn' => $this->period_ends_on?->toDateString(),
             'voided' => $this->isVoided(),
             'recordedAt' => $this->created_at->toDateTimeString(),
         ];

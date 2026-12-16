@@ -18,29 +18,47 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * A company's payments to the platform, recorded by hand in the panel. A
- * payment extends the company's plan by its months from the later of today
- * and the plan's current end, ends a trial, opens a closed company at once,
- * and is audited; undone (within the allowed hours, the latest one only), it
- * puts the plan and status back as they were.
+ * payment for the company's plan extends it by its months from the later of
+ * the business day and the plan's current end; one for another plan starts
+ * from the business day (the old plan's time is not carried over); one on an
+ * open-ended plan keeps it open-ended. It ends a trial, opens a closed company
+ * at once, and is audited; undone (within the allowed hours, the latest one
+ * only), it puts the plan and status back as they were. Recorded once per
+ * form (`operation_id`), never while the company is being deleted.
  */
 class PlatformBilling
 {
     /**
-     * @param  array{plan_id: int, months: int, amount: string|float, currency: string, method: string, paid_on: string, reference?: ?string}  $data
+     * @param  array{plan_id: int, months: int, amount: string|float, currency: string, method: string, paid_on: string, reference?: ?string, operation_id?: ?string}  $data
+     *
+     * @throws ValidationException while the company is being deleted
      */
     public function record(Tenant $tenant, array $data, PlatformAdmin $admin): TenantPayment
     {
-        return DB::connection($tenant->getConnectionName())->transaction(function () use ($tenant, $data, $admin): TenantPayment {
+        // The same form sent twice (a double press) records it once.
+        $operation = $data['operation_id'] ?? null;
+        if ($operation !== null && ($recorded = TenantPayment::query()->where('operation_id', $operation)->first()) !== null) {
+            return $recorded;
+        }
+
+        return DB::connection($tenant->getConnectionName())->transaction(function () use ($tenant, $data, $admin, $operation): TenantPayment {
             // One payment at a time per company: the second waits and extends from the first's end.
             $tenant = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+            if ($tenant->isBeingDeleted()) {
+                throw ValidationException::withMessages(['payment' => __('The company is being deleted for good: no payment can be recorded.')]);
+            }
+
             $current = TenantPlan::query()->where('tenant_id', $tenant->id)->first();
             $plan = Plan::query()->findOrFail($data['plan_id']);
             $months = (int) $data['months'];
+            $today = CompanyLifecycle::today();
+            $openEnded = $current !== null && $current->ends_at === null;
 
-            // Paid up to the later of the plan's end and the trial's: a trial with a paid end already set loses none of it.
-            $paidUntil = collect([$current?->ends_at, $current?->trial_ends_at])->filter()->max();
-            $startsOn = $paidUntil !== null && $paidUntil->gt(today()) ? Carbon::parse($paidUntil) : today();
-            $newEnd = $startsOn->copy()->addMonthsNoOverflow($months);
+            // The same plan: from the later of the plan's end and the trial's (a trial with a paid end already set loses none of it).
+            // Another plan: from the business day. An open-ended plan: no end at all.
+            $paidUntil = $current?->plan_id === $plan->id ? collect([$current->ends_at, $current->trial_ends_at])->filter()->max() : null;
+            $startsOn = $paidUntil !== null && $paidUntil->gt($today) ? Carbon::parse($paidUntil) : $today;
+            $newEnd = $openEnded ? null : $startsOn->copy()->addMonthsNoOverflow($months);
 
             $payment = TenantPayment::query()->create([
                 'tenant_id' => $tenant->id,
@@ -55,13 +73,14 @@ class PlatformBilling
                 'months' => $months,
                 'period_starts_on' => $startsOn,
                 'period_ends_on' => $newEnd,
-                'previous' => ['status' => $tenant->status->value, 'suspended_at' => $tenant->suspendedAt()?->toIso8601String(), 'plan' => $current === null ? null : self::planDates($current)],
+                'previous' => ['status' => $tenant->status->value, 'suspended_at' => $tenant->getAttribute('suspended_at'), 'plan' => $current === null ? null : self::planDates($current)],
+                'operation_id' => $operation,
                 'platform_admin_id' => $admin->id,
             ]);
 
             TenantPlan::query()->updateOrCreate(['tenant_id' => $tenant->id], [
                 'plan_id' => $plan->id,
-                'starts_at' => $current?->starts_at ?? today(),
+                'starts_at' => $current?->starts_at ?? $today,
                 'ends_at' => $newEnd,
                 // Paid: the trial is over.
                 'trial_ends_at' => null,
@@ -77,7 +96,7 @@ class PlatformBilling
                 'amount' => $payment->amount.' '.$payment->currency,
                 'plan' => $plan->name,
                 'months' => $months,
-                'ends_at' => $newEnd->toDateString(),
+                'ends_at' => $newEnd?->toDateString(),
                 'from' => $from->value,
                 'to' => TenantStatus::Active->value,
             ], $admin);

@@ -5,7 +5,9 @@ namespace App\Support\Platform;
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Reports\DailySeries;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 
 /**
  * Where a company stands in its subscription to the platform, from the end
@@ -77,10 +79,20 @@ class CompanyLifecycle
         ];
     }
 
-    /** Days from today to the last open day: 0 on it, negative after it. */
+    /**
+     * The business day (config app.business_timezone, Gaza), as a date like
+     * the stored ones: every lifecycle date is counted from it, so the day
+     * turns at the companies' midnight, not the server's.
+     */
+    public static function today(): Carbon
+    {
+        return Carbon::parse(DailySeries::today()->toDateString());
+    }
+
+    /** Days from the business day to the last open day: 0 on it, negative after it. */
     public static function daysLeft(CarbonInterface $endsOn): int
     {
-        return (int) today()->diffInDays($endsOn->copy()->startOfDay(), false);
+        return (int) self::today()->diffInDays(Carbon::parse($endsOn->toDateString()), false);
     }
 
     /** The days left in Arabic words: «اليوم», «غداً», «بعد 3 أيام». */
@@ -93,6 +105,27 @@ class CompanyLifecycle
             $days <= 10 => __('Ends in :count days (3 to 10)', ['count' => $days]),
             default => __('Ends in :count days', ['count' => $days]),
         };
+    }
+
+    /**
+     * Companies closed (suspended or cancelled) before the lifecycle kept
+     * since when: their archive clock starts now, at the deploy, never from
+     * an older date, which would archive them all on the first night.
+     *
+     * @return int how many clocks were started
+     */
+    public static function startArchiveClocks(): int
+    {
+        $started = 0;
+
+        Tenant::query()->whereIn('status', TenantStatus::closed())->each(function (Tenant $tenant) use (&$started): void {
+            if ($tenant->getAttribute('suspended_at') === null) {
+                $tenant->forceFill(['suspended_at' => now()->toIso8601String()])->save();
+                $started++;
+            }
+        });
+
+        return $started;
     }
 
     /** Whether an open company's end and grace are both behind it: it is to be suspended. */

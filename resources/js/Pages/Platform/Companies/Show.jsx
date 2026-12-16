@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
 import AuditLines from '@/Components/Platform/AuditLines';
-import { ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
-import { daysPhrase, formatMoney, localDay } from '@/lib/format';
+import { ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, SecondaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
+import { daysPhrase, formatMoney } from '@/lib/format';
+import { operationId } from '@/lib/disconnections';
 import { StatePill, STATUS_TONES } from './Index';
 
 /**
@@ -12,18 +13,20 @@ import { StatePill, STATUS_TONES } from './Index';
  * archived one is brought back or deleted for good), its payments (each
  * extending its plan) and its plan, and what the panel did to it lately.
  */
-export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, undoHours, audit }) {
+export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, undoHours, today, audit }) {
     const { admin } = usePage().props;
     const archived = company.status === 'archived';
     const statusForm = useForm({ status: archived ? 'active' : company.status });
     const planForm = useForm({
         plan_id: company.plan?.id ? String(company.plan.id) : '',
-        starts_at: company.startsAt ?? localDay(),
+        starts_at: company.startsAt ?? today,
         ends_at: company.endsAt ?? '',
         trial_ends_at: company.trialEndsAt ?? '',
     });
     const [confirming, setConfirming] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [archiveAsked, setArchiveAsked] = useState(false);
+    const [archiving, setArchiving] = useState(false);
     const deleteForm = useForm({ code: '' });
     const closes = ['suspended', 'cancelled'].includes(statusForm.data.status) && statusForm.data.status !== company.status;
     const subscription = company.subscription;
@@ -93,10 +96,14 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
                             <PrimaryKey type="button" disabled={statusForm.processing || statusForm.data.status === company.status} onClick={() => (closes ? setConfirming(true) : saveStatus())}>
                                 {archived ? 'إعادة تفعيل' : 'حفظ الحالة'}
                             </PrimaryKey>
+                            {['suspended', 'cancelled'].includes(company.status) && !company.installDefaults && (
+                                <SecondaryKey disabled={archiving} onClick={() => setArchiveAsked(true)}>أرشفة الآن</SecondaryKey>
+                            )}
                             {archived && !company.installDefaults && (
                                 <DangerKey type="button" onClick={() => setDeleting(true)}>حذف نهائي</DangerKey>
                             )}
                         </div>
+                        {statusForm.errors.status && <p className="sp-error" role="alert">{statusForm.errors.status}</p>}
                         {deleteForm.errors.code && !deleting && <p className="sp-error" role="alert">{deleteForm.errors.code}</p>}
                     </section>
                 )}
@@ -132,7 +139,7 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
                     </section>
                 )}
 
-                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} undoHours={undoHours} />}
+                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} undoHours={undoHours} today={today} />}
 
                 {audit && (
                     <section className="sp-card sp-table-wrap sp-wide" aria-labelledby="company-audit">
@@ -151,6 +158,21 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
                 confirmLabel="نعم، أغلق الشركة"
                 onConfirm={saveStatus}
                 onCancel={() => setConfirming(false)}
+            />
+
+            <ConfirmDialog
+                show={archiveAsked}
+                tone="warning"
+                icon="folder"
+                title={`أرشفة ${company.name} الآن؟`}
+                message="تُؤخذ نسخة احتياطية أخيرة تُحفظ بعيداً عن الحذف الدوري، ثم تصبح الشركة مؤرشفة: الدخول موقوف وبياناتها محفوظة. تسجيل دفعة يعيدها."
+                confirmLabel={archiving ? 'جارٍ النسخ…' : 'نعم، أرشف الآن'}
+                confirmDisabled={archiving}
+                onConfirm={() => {
+                    setArchiving(true);
+                    router.post(`/panel/companies/${company.id}/archive`, {}, { preserveScroll: true, onFinish: () => { setArchiving(false); setArchiveAsked(false); } });
+                }}
+                onCancel={() => setArchiveAsked(false)}
             />
 
             <ConfirmDialog
@@ -212,17 +234,23 @@ function ContactCard({ company }) {
  * later of today and the plan's end and opens a closed company at once.
  * Then the company's payments, each with its receipt.
  */
-function PaymentCard({ company, plans, paymentMethods, payments, undoHours }) {
+function PaymentCard({ company, plans, paymentMethods, payments, undoHours, today }) {
     const first = plans.find((plan) => plan.id === company.plan?.id) ?? plans[0];
+    // The form's own token: sent twice (a double press), it records one payment.
+    const [operation] = useState(operationId);
+    const openEnded = Boolean(company.plan) && !company.endsAt;
     const form = useForm({
         plan_id: first ? String(first.id) : '',
         months: String(first?.months ?? 1),
         amount: first?.price ?? '',
         currency: first?.currency ?? 'USD',
         method: paymentMethods[0]?.value ?? 'bank_transfer',
-        paid_on: localDay(),
+        paid_on: today,
         reference: '',
+        operation_id: operation,
     });
+    const changesPlan = Boolean(company.plan) && form.data.plan_id !== String(company.plan.id);
+    const daysLeft = company.subscription?.days_left ?? 0;
 
     function choosePlan(id) {
         const plan = plans.find((item) => String(item.id) === id);
@@ -264,11 +292,18 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours }) {
                     </div>
                     {field('amount', 'المبلغ', { type: 'number', min: 0, step: '0.01', dir: 'ltr', required: true })}
                     {field('currency', 'العملة', { dir: 'ltr', required: true, maxLength: 8 })}
-                    {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: localDay() })}
+                    {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: today })}
                     {field('reference', 'المرجع (اختياري)', { dir: 'ltr', maxLength: 120 })}
                 </div>
+                {openEnded && <Notice tone="info">خطة الشركة مفتوحة دون تاريخ انتهاء: تُسجَّل الدفعة ويصدر إيصالها، ويبقى الاشتراك مفتوحاً.</Notice>}
+                {!openEnded && changesPlan && (
+                    <Notice tone="warn" title="تغيير الخطة">
+                        تبدأ الفترة الجديدة من اليوم <bdi dir="ltr">{today}</bdi>، ولا يُنقل ما تبقى من الخطة الحالية{daysLeft > 0 ? <> (<bdi dir="ltr">{daysLeft}</bdi> يوماً)</> : null}. اضبط المبلغ يدوياً إن لزم.
+                    </Notice>
+                )}
+                {form.errors.payment && <p className="sp-error" role="alert">{form.errors.payment}</p>}
                 <div className="sp-actions">
-                    <PayKey type="submit" isDisabled={form.processing || plans.length === 0}>تسجيل الدفعة وتمديد الاشتراك</PayKey>
+                    <PayKey type="submit" isDisabled={form.processing || plans.length === 0}>{openEnded ? 'تسجيل الدفعة' : 'تسجيل الدفعة وتمديد الاشتراك'}</PayKey>
                 </div>
             </form>
 
@@ -289,7 +324,7 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours }) {
                             </ListCell>
                             <ListCell><bdi dir="ltr">{payment.paidOn}</bdi> <span className="sp-muted">{payment.methodLabel}</span></ListCell>
                             <ListCell><bdi dir="ltr">{formatMoney(payment.amount, { cents: true })} {payment.currency}</bdi></ListCell>
-                            <ListCell>{payment.plan} · <bdi dir="ltr">{payment.periodEndsOn}</bdi></ListCell>
+                            <ListCell>{payment.plan} · {payment.periodEndsOn ? <bdi dir="ltr">{payment.periodEndsOn}</bdi> : 'مفتوحة'}</ListCell>
                             <ListCell className="is-end">
                                 <ViewKey onPress={() => router.visit(`/panel/payments/${payment.id}`)} aria-label={`إيصال ${payment.number}`} />
                             </ListCell>

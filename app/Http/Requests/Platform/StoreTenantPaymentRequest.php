@@ -4,6 +4,7 @@ namespace App\Http\Requests\Platform;
 
 use App\Enums\PlatformPaymentMethod;
 use App\Models\Plan;
+use App\Support\Platform\CompanyLifecycle;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -30,8 +31,10 @@ class StoreTenantPaymentRequest extends FormRequest
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
             'currency' => ['required', 'string', 'max:8'],
             'method' => ['required', Rule::enum(PlatformPaymentMethod::class)],
-            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            // Not after the companies' business day (Gaza), whatever the server's clock says.
+            'paid_on' => ['required', 'date', 'before_or_equal:'.CompanyLifecycle::today()->toDateString()],
             'reference' => ['nullable', 'string', 'max:120'],
+            'operation_id' => ['nullable', 'uuid'],
         ];
     }
 

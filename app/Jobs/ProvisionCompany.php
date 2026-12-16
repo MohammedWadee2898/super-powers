@@ -10,6 +10,7 @@ use App\Models\PlatformAuditLog;
 use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
+use App\Support\Platform\CompanyLifecycle;
 use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -115,7 +116,7 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
                 TenantPlan::query()->create([
                     'tenant_id' => $provisioning->tenant_id,
                     'plan_id' => $provisioning->plan_id,
-                    'starts_at' => today(),
+                    'starts_at' => CompanyLifecycle::today(),
                     'ends_at' => $provisioning->ends_at,
                     'trial_ends_at' => $provisioning->trial_ends_at,
                 ]);

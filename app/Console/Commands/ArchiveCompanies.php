@@ -12,12 +12,12 @@ class ArchiveCompanies extends Command
 {
     protected $signature = 'platform:archive-companies';
 
-    protected $description = 'Archive every company suspended for PLATFORM_ARCHIVE_AFTER_DAYS days (60), each after a final backup of it, audited; its data is kept';
+    protected $description = 'Archive every company suspended or cancelled for PLATFORM_ARCHIVE_AFTER_DAYS days (60), each after a final backup of it kept apart from the nightly ones, audited; its data is kept';
 
     public function handle(CompanyArchive $archive): int
     {
         $days = max(1, (int) config('platform.archive_after_days'));
-        $due = Tenant::query()->where('status', TenantStatus::Suspended)->orderBy('id')->get()
+        $due = Tenant::query()->whereIn('status', TenantStatus::closed())->orderBy('id')->get()
             ->filter(fn (Tenant $tenant): bool => ! $tenant->isRestoring() && $tenant->suspendedAt()?->lte(now()->subDays($days)) === true);
         $failed = 0;
         $archived = 0;
@@ -30,7 +30,7 @@ class ArchiveCompanies extends Command
                     $this->components->twoColumnDetail($tenant->id, 'archived');
                 }
             } catch (Throwable $exception) {
-                // Its backup failed: it stays suspended, and is tried again tomorrow.
+                // Its backup failed: it stays closed, and is tried again tomorrow.
                 report($exception);
                 $failed++;
                 $this->components->error("{$tenant->id}: {$exception->getMessage()}");

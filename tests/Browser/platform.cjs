@@ -91,6 +91,7 @@ async function check(page, label) {
         await expect(page.getByLabel('رمز الشركة')).not.toHaveValue('');
         await expect(page.getByLabel('الهاتف (واتساب)')).toHaveValue('0599123456');
         await page.getByLabel('رمز الشركة').fill('north');
+        await page.getByLabel('المدة بالأشهر (اختياري)').fill('12');
         await page.getByRole('button', { name: 'إنشاء الشركة' }).click();
         await expect(page.getByText('الشركة جاهزة')).toBeVisible();
         await expect(page.getByText('http://north.localhost')).toBeVisible();

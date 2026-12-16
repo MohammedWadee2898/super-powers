@@ -44,7 +44,7 @@ export default function PaymentShow({ payment, undoHours }) {
                     <div><dt>تاريخ الدفع</dt><dd><bdi dir="ltr">{payment.paidOn}</bdi></dd></div>
                     {payment.reference && <div><dt>المرجع</dt><dd><bdi dir="ltr">{payment.reference}</bdi></dd></div>}
                     <div><dt>الخطة</dt><dd>{payment.plan} — {payment.months} شهر</dd></div>
-                    <div><dt>الفترة</dt><dd><bdi dir="ltr">{payment.periodStartsOn} → {payment.periodEndsOn}</bdi></dd></div>
+                    <div><dt>الفترة</dt><dd>{payment.periodEndsOn ? <bdi dir="ltr">{payment.periodStartsOn} → {payment.periodEndsOn}</bdi> : 'الخطة مفتوحة دون تاريخ انتهاء'}</dd></div>
                     <div><dt>سُجّلت</dt><dd><bdi dir="ltr">{payment.recordedAt}</bdi>{payment.recordedBy && ` — ${payment.recordedBy}`}</dd></div>
                 </dl>
             </section>

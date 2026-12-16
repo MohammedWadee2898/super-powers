@@ -37,7 +37,7 @@ class TenantPaymentTest extends TestCase
 
     public function test_a_payment_extends_the_plan_from_its_end_and_ends_the_trial(): void
     {
-        $this->company('north', TenantStatus::Trial, ['trial_ends_at' => today()->addDays(5), 'ends_at' => null]);
+        $this->company('north', TenantStatus::Trial, ['trial_ends_at' => today()->addDays(5), 'ends_at' => today()->addDays(5)]);
         $owner = $this->signInToThePanel();
 
         $response = $this->post($this->panel('/companies/north/payments'), $this->payment(['months' => 3]))->assertSessionHasNoErrors();
@@ -74,6 +74,77 @@ class TenantPaymentTest extends TestCase
 
         $this->assertSame(today()->addYear()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
         $this->assertNull($payment->fresh()->voided_at);
+    }
+
+    public function test_a_payment_for_another_plan_starts_today_and_carries_nothing_over(): void
+    {
+        $this->company('north', TenantStatus::Active, ['ends_at' => today()->addDays(40)]);
+        $other = Plan::factory()->create(['name' => 'الماسية']);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/north/payments'), $this->payment(['plan_id' => $other->id, 'months' => 1]))->assertSessionHasNoErrors();
+
+        $plan = TenantPlan::query()->where('tenant_id', 'north')->sole();
+        $this->assertSame([$other->id, today()->addMonth()->toDateString()], [$plan->plan_id, $plan->ends_at->toDateString()]);
+        $this->assertSame(today()->toDateString(), TenantPayment::query()->sole()->period_starts_on->toDateString());
+    }
+
+    public function test_a_payment_on_an_open_ended_plan_keeps_it_open_ended(): void
+    {
+        $this->company('open', TenantStatus::Active, ['ends_at' => null]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12]))->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'الخطة مفتوحة دون تاريخ انتهاء'));
+
+        $payment = TenantPayment::query()->sole();
+        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+        $this->assertNull(Tenant::query()->find('open')->endsOn());
+        $this->assertNull($payment->period_ends_on);
+        $this->get($this->panel("/payments/{$payment->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('payment.periodEndsOn', null)->where('payment.canUndo', true));
+        $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasNoErrors();
+        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+    }
+
+    public function test_the_same_form_sent_twice_records_one_payment(): void
+    {
+        $this->company('north', TenantStatus::Active, ['ends_at' => today()]);
+        $this->signInToThePanel();
+        $form = $this->payment(['operation_id' => '0f1c2d3e-4b5a-4c6d-8e9f-0a1b2c3d4e5f']);
+
+        $first = $this->post($this->panel('/companies/north/payments'), $form);
+        $second = $this->post($this->panel('/companies/north/payments'), $form);
+
+        $payment = TenantPayment::query()->sole();
+        $first->assertRedirect($this->panel("/payments/{$payment->id}"));
+        $second->assertRedirect($this->panel("/payments/{$payment->id}"));
+        $this->assertSame(today()->addMonth()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
+    }
+
+    public function test_no_payment_is_recorded_while_the_company_is_being_deleted(): void
+    {
+        $this->company('gone', TenantStatus::Archived, ['ends_at' => today()->subYear()]);
+        Tenant::query()->find('gone')->forceFill(['deleting_at' => now()->toIso8601String()])->save();
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/gone/payments'), $this->payment())->assertSessionHasErrors(['payment' => 'الشركة قيد الحذف النهائي: لا تُسجَّل لها دفعة.']);
+        $this->put($this->panel('/companies/gone/status'), ['status' => 'active'])->assertSessionHasErrors(['status' => 'الشركة قيد الحذف النهائي.']);
+
+        $this->assertSame(0, TenantPayment::query()->count());
+        $this->assertSame(TenantStatus::Archived, Tenant::query()->find('gone')->status);
+    }
+
+    public function test_the_payment_date_follows_the_companies_day_not_the_server_s(): void
+    {
+        // 22:30 on the server (UTC) is already the next day in Gaza.
+        $this->travelTo(today()->setTime(22, 30));
+        $gaza = today()->addDay()->toDateString();
+        $this->company('north', TenantStatus::Active, ['ends_at' => $gaza]);
+        $this->signInToThePanel();
+
+        $this->get($this->panel('/companies/north'))->assertInertia(fn (AssertableInertia $page) => $page->where('today', $gaza)->where('company.subscription.days_left', 0));
+        $this->post($this->panel('/companies/north/payments'), $this->payment(['paid_on' => $gaza]))->assertSessionHasNoErrors();
+        $this->post($this->panel('/companies/north/payments'), $this->payment(['paid_on' => today()->addDays(2)->toDateString()]))->assertSessionHasErrors('paid_on');
     }
 
     public function test_a_payment_reopens_a_suspended_company_at_once_counting_from_today(): void

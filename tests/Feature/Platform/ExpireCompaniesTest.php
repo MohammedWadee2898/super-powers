@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\PlatformAuditLog;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
+use App\Support\Platform\CompanyLifecycle;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +54,26 @@ class ExpireCompaniesTest extends TestCase
         // Run again the same day: nothing more.
         $this->artisan('platform:expire-companies')->expectsOutputToContain('0 companies suspended.')->assertSuccessful();
         $this->assertSame(2, PlatformAuditLog::query()->where('action', 'company.expired')->count());
+    }
+
+    public function test_a_company_paid_for_after_the_list_was_read_is_not_suspended_nor_its_record_overwritten(): void
+    {
+        config(['platform.grace_days' => 0]);
+        $this->company('late', TenantStatus::Active, ['ends_at' => today()->subDays(3)]);
+        // The command lists it as past its grace; a payment and a contact edit land before it is saved.
+        $lifecycle = $this->partialMock(CompanyLifecycle::class);
+        $lifecycle->shouldReceive('isPastGrace')->once()->andReturnUsing(function (): bool {
+            TenantPlan::query()->where('tenant_id', 'late')->update(['ends_at' => today()->addMonth()]);
+            Tenant::query()->find('late')->forceFill(['contact_email' => 'billing@late.test'])->save();
+
+            return true;
+        });
+        $lifecycle->shouldReceive('isPastGrace')->passthru();
+
+        $this->artisan('platform:expire-companies')->expectsOutputToContain('0 companies suspended.')->assertSuccessful();
+
+        $tenant = Tenant::query()->find('late');
+        $this->assertSame([TenantStatus::Active, 'billing@late.test'], [$tenant->status, $tenant->contactEmail()]);
     }
 
     public function test_a_company_in_its_grace_is_suspended_the_day_after_it_ends(): void
