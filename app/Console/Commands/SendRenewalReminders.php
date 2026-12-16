@@ -15,7 +15,7 @@ class SendRenewalReminders extends Command
 {
     protected $signature = 'platform:send-reminders';
 
-    protected $description = 'Remind every open company whose trial or plan ends within a threshold (PLATFORM_REMINDER_DAYS: 7, 3, 1 days), once per threshold, by email when one is kept for it';
+    protected $description = 'Remind every open company whose trial or plan ends within a threshold (PLATFORM_REMINDER_DAYS: 7, 3, 1 days), once per threshold, by email to the one kept for it';
 
     public function handle(CompanyLifecycle $lifecycle): int
     {
@@ -26,7 +26,8 @@ class SendRenewalReminders extends Command
             $subscription = $lifecycle->subscription($tenant);
             $threshold = $subscription === null || $subscription['days_left'] < 0 ? null : $this->threshold($subscription['days_left']);
 
-            if ($threshold === null) {
+            // Without an email nothing is claimed: an email kept later still gets the reminder due then.
+            if ($threshold === null || $tenant->contactEmail() === null) {
                 continue;
             }
 
@@ -40,7 +41,7 @@ class SendRenewalReminders extends Command
                 'updated_at' => now(),
             ]);
 
-            if ($claimed === 0 || $tenant->contactEmail() === null) {
+            if ($claimed === 0) {
                 continue;
             }
 

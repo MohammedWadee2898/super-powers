@@ -1069,7 +1069,7 @@
     "The last backup failed: see the server log.": "فشلت آخر نسخة احتياطية: راجع سجل الخادم.",
     "The last successful backup was :hours hours ago.": "آخر نسخة احتياطية ناجحة قبل :hours ساعة.",
     "The last backup succeeded.": "آخر نسخة احتياطية نجحت.",
-    "This payment can no longer be undone: only a company's latest payment, within :hours hours of recording it.": "لا يمكن التراجع عن هذه الدفعة: آخر دفعة للشركة فقط، وخلال :hours ساعة من تسجيلها.",
+    "This payment can no longer be undone: only a company's latest payment, within :hours hours of recording it, while its plan is as the payment left it.": "لا يمكن التراجع عن هذه الدفعة: آخر دفعة للشركة فقط، خلال :hours ساعة من تسجيلها، وما دامت خطتها كما تركتها الدفعة.",
     "Change your temporary password on the website first, then sign in to the app.": "غيّر كلمة المرور المؤقتة من موقع الشركة أولاً، ثم ادخل من التطبيق.",
     "Ends today": "اليوم",
     "Ends tomorrow": "غداً",

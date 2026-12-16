@@ -52,6 +52,30 @@ class TenantPaymentTest extends TestCase
         $this->assertDatabaseHas('platform_audit_log', ['action' => 'payment.recorded', 'tenant_id' => 'north', 'platform_admin_id' => $owner->id]);
     }
 
+    public function test_a_trial_with_a_paid_end_already_set_is_extended_from_that_end(): void
+    {
+        $this->company('north', TenantStatus::Trial, ['trial_ends_at' => today()->addDays(14), 'ends_at' => today()->addYear()]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/north/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame(today()->addYear()->addMonth()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
+    }
+
+    public function test_a_payment_is_not_undone_over_a_correction_made_in_the_panel_since(): void
+    {
+        $this->company('north', TenantStatus::Active, ['ends_at' => today()->addDays(2)]);
+        $this->signInToThePanel();
+        $this->post($this->panel('/companies/north/payments'), $this->payment());
+        $payment = TenantPayment::query()->sole();
+        $this->put($this->panel('/companies/north/plan'), ['plan_id' => $this->plan->id, 'starts_at' => today()->subYear()->toDateString(), 'ends_at' => today()->addYear()->toDateString()]);
+
+        $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasErrors('payment');
+
+        $this->assertSame(today()->addYear()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
+        $this->assertNull($payment->fresh()->voided_at);
+    }
+
     public function test_a_payment_reopens_a_suspended_company_at_once_counting_from_today(): void
     {
         $this->company('late', TenantStatus::Suspended, ['ends_at' => today()->subMonth()]);
@@ -97,7 +121,7 @@ class TenantPaymentTest extends TestCase
         $this->post($this->panel('/companies/north/payments'), $this->payment());
 
         // A later payment was built on it.
-        $this->post($this->panel("/payments/{$first->id}/undo"))->assertSessionHasErrors(['payment' => 'لا يمكن التراجع عن هذه الدفعة: آخر دفعة للشركة فقط، وخلال 24 ساعة من تسجيلها.']);
+        $this->post($this->panel("/payments/{$first->id}/undo"))->assertSessionHasErrors(['payment' => 'لا يمكن التراجع عن هذه الدفعة: آخر دفعة للشركة فقط، خلال 24 ساعة من تسجيلها، وما دامت خطتها كما تركتها الدفعة.']);
 
         $extendedTo = today()->addDays(2)->addMonths(2)->toDateString();
         $this->travel(25)->hours();

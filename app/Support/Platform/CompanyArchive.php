@@ -7,6 +7,7 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformAuditLog;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -39,15 +40,29 @@ class CompanyArchive
     }
 
     /**
-     * A suspended company, after its final backup, becomes archived and audited.
+     * A suspended company, after its final backup, becomes archived and
+     * audited; one opened meanwhile (a payment recorded during its backup)
+     * is left as it is.
+     *
+     * @return bool whether it was archived
      */
-    public function archive(Tenant $tenant): void
+    public function archive(Tenant $tenant): bool
     {
         $this->backUp($tenant);
 
-        $suspendedAt = $tenant->suspendedAt()?->toDateString();
-        $tenant->forceFill(['status' => TenantStatus::Archived])->save();
-        PlatformAuditLog::record('company.archived', $tenant->id, ['from' => TenantStatus::Suspended->value, 'to' => TenantStatus::Archived->value, 'suspended_at' => $suspendedAt]);
+        return DB::connection($tenant->getConnectionName())->transaction(function () use ($tenant): bool {
+            $tenant = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->first();
+
+            if ($tenant?->status !== TenantStatus::Suspended) {
+                return false;
+            }
+
+            $suspendedAt = $tenant->suspendedAt()?->toDateString();
+            $tenant->forceFill(['status' => TenantStatus::Archived])->save();
+            PlatformAuditLog::record('company.archived', $tenant->id, ['from' => TenantStatus::Suspended->value, 'to' => TenantStatus::Archived->value, 'suspended_at' => $suspendedAt]);
+
+            return true;
+        });
     }
 
     /**
@@ -70,7 +85,8 @@ class CompanyArchive
             return true;
         }, false);
 
-        foreach (['local', 'public'] as $disk) {
+        // Every disk the company's files are on, but the backups' own: its backups stay.
+        foreach (array_diff(config('tenancy.filesystem.disks'), array_filter([config('powercollect.backup.disk')])) as $disk) {
             rescue(fn () => $this->deleteFiles($tenant, $disk));
         }
 

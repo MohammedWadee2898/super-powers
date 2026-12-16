@@ -36,8 +36,9 @@ class PlatformBilling
             $plan = Plan::query()->findOrFail($data['plan_id']);
             $months = (int) $data['months'];
 
-            $endsOn = $tenant->setRelation('tenantPlan', $current)->endsOn();
-            $startsOn = $endsOn !== null && $endsOn->gt(today()) ? Carbon::parse($endsOn) : today();
+            // Paid up to the later of the plan's end and the trial's: a trial with a paid end already set loses none of it.
+            $paidUntil = collect([$current?->ends_at, $current?->trial_ends_at])->filter()->max();
+            $startsOn = $paidUntil !== null && $paidUntil->gt(today()) ? Carbon::parse($paidUntil) : today();
             $newEnd = $startsOn->copy()->addMonthsNoOverflow($months);
 
             $payment = TenantPayment::query()->create([
@@ -53,7 +54,7 @@ class PlatformBilling
                 'months' => $months,
                 'period_starts_on' => $startsOn,
                 'period_ends_on' => $newEnd,
-                'previous' => ['status' => $tenant->status->value, 'suspended_at' => $tenant->getAttribute('suspended_at'), 'plan' => $current === null ? null : self::planDates($current)],
+                'previous' => ['status' => $tenant->status->value, 'suspended_at' => $tenant->suspendedAt()?->toIso8601String(), 'plan' => $current === null ? null : self::planDates($current)],
                 'platform_admin_id' => $admin->id,
             ]);
 
@@ -97,7 +98,7 @@ class PlatformBilling
             $tenant = $payment->tenant_id === null ? null : Tenant::query()->whereKey($payment->tenant_id)->lockForUpdate()->first();
 
             if ($tenant === null || ! $payment->canBeUndone()) {
-                throw ValidationException::withMessages(['payment' => __('This payment can no longer be undone: only a company\'s latest payment, within :hours hours of recording it.', ['hours' => (int) config('platform.payment_undo_hours')])]);
+                throw ValidationException::withMessages(['payment' => __('This payment can no longer be undone: only a company\'s latest payment, within :hours hours of recording it, while its plan is as the payment left it.', ['hours' => (int) config('platform.payment_undo_hours')])]);
             }
 
             $previous = $payment->previous;

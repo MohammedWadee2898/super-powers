@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PlatformPaymentMethod;
+use App\Enums\TenantStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -54,13 +55,18 @@ class TenantPayment extends Model
 
     /**
      * Whether it can still be undone: not voided, recorded within the allowed
-     * hours, and the company's latest payment (a later one was built on it).
+     * hours, the company's latest payment (a later one was built on it), and
+     * its company still as the payment left it (open, on the plan and end it
+     * set), so a correction made in the panel since is never thrown away.
      */
     public function canBeUndone(): bool
     {
         return ! $this->isVoided()
             && $this->created_at->gt(now()->subHours((int) config('platform.payment_undo_hours')))
-            && ! self::query()->counted()->where('tenant_id', $this->tenant_id)->where('id', '>', $this->id)->exists();
+            && ! self::query()->counted()->where('tenant_id', $this->tenant_id)->where('id', '>', $this->id)->exists()
+            && Tenant::query()->whereKey($this->tenant_id)->where('status', TenantStatus::Active)->exists()
+            && TenantPlan::query()->where('tenant_id', $this->tenant_id)->where('plan_id', $this->plan_id)
+                ->whereDate('ends_at', $this->period_ends_on)->whereNull('trial_ends_at')->exists();
     }
 
     /**

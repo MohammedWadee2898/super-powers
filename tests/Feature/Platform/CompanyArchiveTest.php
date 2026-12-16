@@ -62,6 +62,21 @@ class CompanyArchiveTest extends TestCase
         $this->assertSame(['powercollect-STAMP-database.gz', 'powercollect-STAMP-files.tar.gz', 'powercollect-STAMP-public-files.tar.gz'], $made);
     }
 
+    public function test_a_company_opened_while_its_final_backup_runs_is_not_archived(): void
+    {
+        config(['platform.archive_after_days' => 60]);
+        $this->company('paying', TenantStatus::Suspended, now()->subDays(90));
+        // The owner records its payment while the backup runs.
+        $this->partialMock(CompanyArchive::class, fn (MockInterface $mock) => $mock->shouldReceive('backUp')->andReturnUsing(function (Tenant $tenant): void {
+            Tenant::query()->find($tenant->id)->forceFill(['status' => TenantStatus::Active])->save();
+        }));
+
+        $this->artisan('platform:archive-companies')->expectsOutputToContain('0 companies archived.')->assertSuccessful();
+
+        $this->assertSame(TenantStatus::Active, Tenant::query()->find('paying')->status);
+        $this->assertSame(0, PlatformAuditLog::query()->where('action', 'company.archived')->count());
+    }
+
     public function test_a_company_whose_final_backup_fails_stays_suspended(): void
     {
         $this->company('old', TenantStatus::Suspended, now()->subYear());

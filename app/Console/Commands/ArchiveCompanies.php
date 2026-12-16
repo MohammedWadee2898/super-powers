@@ -20,11 +20,15 @@ class ArchiveCompanies extends Command
         $due = Tenant::query()->where('status', TenantStatus::Suspended)->orderBy('id')->get()
             ->filter(fn (Tenant $tenant): bool => ! $tenant->usesInstallDefaults() && ! $tenant->isRestoring() && $tenant->suspendedAt()?->lte(now()->subDays($days)) === true);
         $failed = 0;
+        $archived = 0;
 
         foreach ($due as $tenant) {
             try {
-                $archive->archive($tenant);
-                $this->components->twoColumnDetail($tenant->id, 'archived');
+                // Opened meanwhile (a payment during the backups): left open.
+                if ($archive->archive($tenant)) {
+                    $archived++;
+                    $this->components->twoColumnDetail($tenant->id, 'archived');
+                }
             } catch (Throwable $exception) {
                 // Its backup failed: it stays suspended, and is tried again tomorrow.
                 report($exception);
@@ -33,7 +37,7 @@ class ArchiveCompanies extends Command
             }
         }
 
-        $this->components->info(($due->count() - $failed).' companies archived.');
+        $this->components->info("{$archived} companies archived.");
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }

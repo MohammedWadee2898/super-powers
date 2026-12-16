@@ -56,9 +56,21 @@ class CompanyLifecycleTest extends TestCase
 
         $this->assertSame([6, 3, 1], $sent);
         Mail::assertSent(RenewalReminder::class, fn (RenewalReminder $mail): bool => $mail->hasTo('billing@north.test') && $mail->tenant->id === 'north');
-        // Without an email the thresholds are still marked, and nothing is sent.
-        $this->assertSame([1, 3, 7], $this->central()->table('tenant_reminders')->where('tenant_id', 'quiet')->orderBy('days_before')->pluck('days_before')->all());
+        // Without an email nothing is sent, nor claimed.
+        $this->assertSame(0, $this->central()->table('tenant_reminders')->where('tenant_id', 'quiet')->count());
         $this->assertSame(3, $this->central()->table('tenant_reminders')->where('tenant_id', 'north')->whereNotNull('sent_at')->count());
+    }
+
+    public function test_an_email_kept_later_still_gets_the_reminder_due_then(): void
+    {
+        Mail::fake();
+        $this->company('north', TenantStatus::Active, ['ends_at' => today()->addDays(6)]);
+        $this->artisan('platform:send-reminders')->assertSuccessful();
+
+        Tenant::query()->find('north')->forceFill(['contact_email' => 'billing@north.test'])->save();
+        $this->artisan('platform:send-reminders')->assertSuccessful();
+
+        Mail::assertSent(RenewalReminder::class, fn (RenewalReminder $mail): bool => $mail->hasTo('billing@north.test') && $mail->subscription['days_left'] === 6);
     }
 
     public function test_a_new_end_date_gets_its_own_reminders_and_closed_companies_none(): void
