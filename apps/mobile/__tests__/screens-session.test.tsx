@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 
 import HomeScreen from '../app/(app)/home';
 import AccountScreen from '../app/(app)/account';
+import ChangePasswordScreen from '../app/(onboarding)/change-password';
 import LoginScreen from '../app/(onboarding)/login';
 import { readStoredSession } from '@/auth/secureStorage';
 import { readCache } from '@/db/cache';
@@ -27,6 +28,7 @@ beforeEach(async () => {
   jest.mocked(openDatabase).mockResolvedValue(db);
   jest.mocked(router.push).mockClear();
   jest.mocked(router.replace).mockClear();
+  jest.mocked(router.push).mockClear();
 });
 
 const subscriber = { id: 1, full_name: 'مشترك 1', account_number: 'A1', previous_reading: '100', meter_box_id: 1, meter_box_number: 'B1', assignment_id: 9, authorization: 'sig' } as RosterSubscriber;
@@ -65,6 +67,61 @@ describe('sign in (F02)', () => {
 
     expect(await screen.findByText('بيانات الدخول غير صحيحة.')).toBeOnTheScreen();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('replaces a temporary password with the sign-in ticket, then goes home', async () => {
+    signedIn();
+    useSessionStore.setState({ token: null, me: null });
+    const server = mockServer({
+      'POST auth/login': () => ({ status: 403, body: { message: 'اختر كلمة مرور جديدة بدل المؤقتة لتكمل الدخول.', code: 'password_change_required', change_ticket: 'ticket-1' } }),
+      'POST password': () => ({ body: { token: 'new-token', expires_at: '2027-01-13T00:00:00Z', me: me() } }),
+    });
+
+    await renderScreen(<LoginScreen />);
+    await fireEvent.changeText(screen.getByLabelText('اسم المستخدم'), 'first-admin');
+    await fireEvent.changeText(screen.getByLabelText('كلمة المرور'), 'temporary');
+    await fireEvent.press(screen.getByRole('button', { name: 'دخول' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/change-password'));
+    expect(useSessionStore.getState().token).toBeNull();
+
+    await renderScreen(<ChangePasswordScreen />);
+    await fireEvent.changeText(screen.getByLabelText('كلمة المرور الجديدة'), 'new-password-2026');
+    await fireEvent.changeText(screen.getByLabelText('تأكيد كلمة المرور الجديدة'), 'other');
+    await fireEvent.press(screen.getByRole('button', { name: 'حفظ ومتابعة' }));
+    expect(await screen.findByText('كلمتا المرور غير متطابقتين.')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('تأكيد كلمة المرور الجديدة'), 'new-password-2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'حفظ ومتابعة' }));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
+    const [url, init] = server.mock.calls[1];
+    expect(url).toBe(`${API}/password`);
+    expect(JSON.parse(String(init?.body))).toMatchObject({ change_ticket: 'ticket-1', current_password: 'temporary', password: 'new-password-2026', password_confirmation: 'new-password-2026', remember: true });
+    expect(await readStoredSession()).toEqual({ token: 'new-token', remember: true, userId: 5 });
+  });
+
+  it('sends the user back to sign in when the change ticket ran out', async () => {
+    signedIn();
+    useSessionStore.setState({ token: null, me: null });
+    mockServer({
+      'POST auth/login': () => ({ status: 403, body: { message: 'اختر كلمة مرور جديدة.', code: 'password_change_required', change_ticket: 'ticket-1' } }),
+      'POST password': () => ({ status: 401, body: { message: 'انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.', code: 'unauthenticated' } }),
+    });
+    await renderScreen(<LoginScreen />);
+    await fireEvent.changeText(screen.getByLabelText('اسم المستخدم'), 'first-admin');
+    await fireEvent.changeText(screen.getByLabelText('كلمة المرور'), 'temporary');
+    await fireEvent.press(screen.getByRole('button', { name: 'دخول' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/change-password'));
+
+    await renderScreen(<ChangePasswordScreen />);
+    await fireEvent.changeText(screen.getByLabelText('كلمة المرور الجديدة'), 'new-password-2026');
+    await fireEvent.changeText(screen.getByLabelText('تأكيد كلمة المرور الجديدة'), 'new-password-2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'حفظ ومتابعة' }));
+
+    expect(await screen.findByText('انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.')).toBeOnTheScreen();
+    expect(useSessionStore.getState().token).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'العودة إلى تسجيل الدخول' }));
+    expect(router.replace).toHaveBeenCalledWith('/login');
   });
 
   it("refuses another user while the last user's readings wait, and gives the new token back", async () => {

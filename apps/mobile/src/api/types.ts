@@ -9,6 +9,7 @@ export const API_ERROR_CODES = [
   'device_limit',
   'forbidden',
   'audit_only',
+  'password_change_required',
   'plan_feature_missing',
   'plan_limit_reached',
   'not_found',

@@ -4,7 +4,7 @@ import { admin } from '@/api/adminEndpoints';
 import { appApi, endSession } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
-import type { Me } from '@/api/types';
+import type { LoginResponse, Me } from '@/api/types';
 import { queryClient } from '@/api/queryClient';
 import { clearCaches, clearSavedDashboards, readCache, writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
@@ -29,6 +29,9 @@ async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
 }
 
 export const OTHER_ACCOUNT_HAS_WORK = 'على هذا الهاتف قراءات لم تُرسل لحساب آخر. سجّل الدخول بذلك الحساب وأرسلها أولًا.';
+
+/** The server's own words for a change ticket that ran out (PasswordChangeTicket). */
+export const PASSWORD_CHANGE_EXPIRED = 'انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.';
 /** Signing out needs the server to end the session there too. */
 export const SIGN_OUT_OFFLINE = 'تعذّر تسجيل الخروج دون اتصال، حاول عند عودة الاتصال.';
 export const SIGN_OUT_BLOCKED = 'لا يمكن الخروج وعلى الهاتف قراءات لم تُرسل. أرسلها أو احذف المرفوض منها أولًا.';
@@ -61,14 +64,73 @@ export async function restoreSession(): Promise<boolean> {
 }
 
 /**
+ * A sign-in refused for a temporary password: its change ticket, and what the
+ * user typed, kept in memory only until the new password is set
+ * (changeTemporaryPassword) or the ticket runs out.
+ */
+let pendingPasswordChange: { ticket: string; password: string; remember: boolean } | null = null;
+
+/** Whether a sign-in waits for its temporary password to be replaced. */
+export function hasPendingPasswordChange(): boolean {
+  return pendingPasswordChange !== null;
+}
+
+/**
  * POST /auth/login. The token already on the phone is sent so the server
  * extends it instead of using up another device. Another user may not sign in
  * while the last user's readings wait to be sent: the new token is given back.
+ * A temporary password is refused with `password_change_required` and a ticket,
+ * kept for the «غيّر كلمة المرور» screen.
  */
 export async function signIn({ username, password, remember }: { username: string; password: string; remember: boolean }): Promise<Me> {
-  const db = await openDatabase();
   const stored = await readStoredSession();
-  const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
+  pendingPasswordChange = null;
+  try {
+    const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
+
+    return await startSession(response, remember);
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.code === 'password_change_required' && caught.changeTicket) {
+      pendingPasswordChange = { ticket: caught.changeTicket, password, remember };
+    }
+    throw caught;
+  }
+}
+
+/**
+ * POST /password: the temporary password typed at sign-in replaced with a new
+ * one, then signed in as the sign-in would have. A ticket that ran out (401)
+ * is forgotten: the user signs in again.
+ */
+export async function changeTemporaryPassword({ password, confirmation }: { password: string; confirmation: string }): Promise<Me> {
+  const pending = pendingPasswordChange;
+  if (!pending) {
+    throw new ApiError({ status: 401, code: 'unauthenticated', message: PASSWORD_CHANGE_EXPIRED });
+  }
+  try {
+    const response = await endpoints.changePassword(appApi({ token: null }), {
+      change_ticket: pending.ticket,
+      current_password: pending.password,
+      password,
+      password_confirmation: confirmation,
+      remember: pending.remember,
+      device_name: deviceName(),
+      ...loginClient,
+    });
+    pendingPasswordChange = null;
+
+    return await startSession(response, pending.remember);
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.status === 401) {
+      pendingPasswordChange = null;
+    }
+    throw caught;
+  }
+}
+
+/** The session a sign-in (or a password change) gave this phone. */
+async function startSession(response: LoginResponse, remember: boolean): Promise<Me> {
+  const db = await openDatabase();
   // The web app's token stays in its HttpOnly cookie: the session holds only a marker.
   const token = response.token ?? newCookieSessionMarker();
 

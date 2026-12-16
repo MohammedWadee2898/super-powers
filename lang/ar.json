@@ -1086,5 +1086,7 @@
     "Hello :company, :what of your company on Super Powers ended on :date.": "مرحباً :company، انتهى :what شركتكم في Super Powers يوم :date.",
     "The company works in its grace until :date, then the account is suspended and its data kept.": "الشركة تعمل الآن في فترة سماح حتى :date، ثم يُوقَف الحساب وتبقى بياناته محفوظة.",
     "Hello :company, :what of your company on Super Powers ends on :date (:when).": "مرحباً :company، ينتهي :what شركتكم في Super Powers يوم :date (:when).",
-    "To renew, send the proof of payment (bank transfer or wallet); the subscription is extended as soon as it is recorded.": "للتجديد أرسلوا إثبات الدفع (تحويل بنكي أو محفظة) ويُمدَّد الاشتراك فور تسجيله."
+    "To renew, send the proof of payment (bank transfer or wallet); the subscription is extended as soon as it is recorded.": "للتجديد أرسلوا إثبات الدفع (تحويل بنكي أو محفظة) ويُمدَّد الاشتراك فور تسجيله.",
+    "Choose a new password in place of the temporary one.": "اختر كلمة مرور جديدة بدل المؤقتة لتكمل الدخول.",
+    "The time to change the password ran out. Sign in again.": "انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد."
 }

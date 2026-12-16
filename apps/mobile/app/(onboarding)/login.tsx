@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { ApiError } from '@/api/errors';
-import { forgetCompany, restoreSession, signIn } from '@/auth/session';
+import { forgetCompany, hasPendingPasswordChange, restoreSession, signIn } from '@/auth/session';
 import { ar } from '@/i18n/ar';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
@@ -49,6 +49,12 @@ export default function LoginScreen() {
       await signIn({ username, password, remember });
       router.replace('/home');
     } catch (caught) {
+      // A temporary password: replaced on the next screen, which then goes home.
+      if (caught instanceof ApiError && caught.code === 'password_change_required' && hasPendingPasswordChange()) {
+        setPassword('');
+        router.push('/change-password');
+        return;
+      }
       setError(caught instanceof ApiError ? caught.message : ar.common.offline);
     } finally {
       setBusy(false);
