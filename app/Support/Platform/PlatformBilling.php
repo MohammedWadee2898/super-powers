@@ -10,6 +10,7 @@ use App\Models\PlatformAuditLog;
 use App\Models\Tenant;
 use App\Models\TenantPayment;
 use App\Models\TenantPlan;
+use App\Support\Ledger\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -111,9 +112,8 @@ class PlatformBilling
 
             $status = TenantStatus::from($previous['status']);
             if ($tenant->status !== $status) {
-                $tenant->forceFill(['status' => $status])->save();
                 // Suspended again since it was, not since now: the archive's count goes on.
-                $tenant->forceFill(['suspended_at' => $previous['suspended_at'] ?? null])->save();
+                $tenant->forceFill(['status' => $status, 'suspended_at' => $previous['suspended_at'] ?? null])->save();
             }
 
             $payment->forceFill(['voided_at' => now(), 'voided_by' => $admin->id])->save();
@@ -132,7 +132,7 @@ class PlatformBilling
         return TenantPayment::query()->counted()
             ->whereBetween('paid_on', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
             ->toBase()->selectRaw('currency, sum(amount) as total')->groupBy('currency')->orderBy('currency')
-            ->pluck('total', 'currency')->map(fn (mixed $total): string => number_format((float) $total, 2, '.', ''))->all();
+            ->pluck('total', 'currency')->map(fn (mixed $total): string => Money::amount((string) $total))->all();
     }
 
     /**

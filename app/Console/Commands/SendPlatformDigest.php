@@ -4,10 +4,10 @@ namespace App\Console\Commands;
 
 use App\Enums\PlatformRole;
 use App\Mail\PlatformDigest as PlatformDigestMail;
+use App\Models\DailyDigest;
 use App\Models\PlatformAdmin;
 use App\Support\Platform\PlatformDigest;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -21,10 +21,9 @@ class SendPlatformDigest extends Command
     {
         $day = today()->toDateString();
         $summary = $digest->summary(now());
-        $digests = DB::connection(config('tenancy.database.central_connection'))->table('platform_digests');
 
         // Claimed by its day: a second run (another server, a retry) sends nothing.
-        if ($digests->insertOrIgnore(['day' => $day, 'summary' => json_encode($summary, JSON_UNESCAPED_UNICODE), 'created_at' => now(), 'updated_at' => now()]) === 0) {
+        if (DailyDigest::query()->insertOrIgnore(['day' => $day, 'summary' => json_encode($summary, JSON_UNESCAPED_UNICODE), 'created_at' => now(), 'updated_at' => now()]) === 0) {
             $this->components->info("The digest of {$day} was already sent.");
 
             return self::SUCCESS;
@@ -41,7 +40,6 @@ class SendPlatformDigest extends Command
             }
         }
 
-        $digests->where('day', $day)->update(['emailed' => $emailed]);
         $this->components->info("The digest of {$day} is kept and emailed to {$emailed} owners.");
 
         return self::SUCCESS;

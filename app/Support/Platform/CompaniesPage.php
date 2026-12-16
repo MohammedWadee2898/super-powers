@@ -4,12 +4,11 @@ namespace App\Support\Platform;
 
 use App\Enums\ProvisioningStatus;
 use App\Enums\SignupRequestStatus;
-use App\Enums\TenantStatus;
 use App\Models\CompanyProvisioning;
+use App\Models\DailyDigest;
 use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Support\Tenancy\TenantProvisioner;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -34,45 +33,38 @@ class CompaniesPage
     public function index(string $filter, bool $withRevenue): array
     {
         $companies = Tenant::query()->with(['domains', 'tenantPlan.plan'])->orderBy('name')->get();
-        $states = $companies->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $this->lifecycle->subscription($tenant)['state'] ?? null]);
+        // Each company's subscription once: its state, the lists and the counts all come from it.
+        $subscriptions = $companies->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $this->lifecycle->subscription($tenant)]);
+        $inList = fn (Tenant $tenant, string $list): bool => in_array($list, [CompanyLifecycle::ENDING_SOON, CompanyLifecycle::GRACE], true)
+            ? ($subscriptions[$tenant->id]['state'] ?? null) === $list
+            : $tenant->status->value === $list;
         $filter = in_array($filter, self::FILTERS, true) ? $filter : 'all';
-        $inFilter = fn (Tenant $tenant): bool => match ($filter) {
-            'all' => true,
-            'ending_soon', 'grace' => $states[$tenant->id] === $filter,
-            default => $tenant->status->value === $filter,
-        };
-        $digest = DB::connection(config('tenancy.database.central_connection'))->table('platform_digests')->latest('day')->first();
+        $digest = DailyDigest::query()->latest('day')->first();
 
         return [
             'filter' => $filter,
-            'companies' => $companies->filter($inFilter)->values()->map(fn (Tenant $tenant): array => [...$this->summary($tenant), 'state' => $states[$tenant->id]]),
+            'companies' => $companies->filter(fn (Tenant $tenant): bool => $filter === 'all' || $inList($tenant, $filter))->values()
+                ->map(fn (Tenant $tenant): array => [...$this->summary($tenant), 'state' => $subscriptions[$tenant->id]['state'] ?? null]),
             'overview' => [
-                'counts' => [
-                    'trial' => $companies->where('status', TenantStatus::Trial)->count(),
-                    'active' => $companies->where('status', TenantStatus::Active)->count(),
-                    'ending_soon' => $states->filter(fn (?string $state): bool => $state === CompanyLifecycle::ENDING_SOON)->count(),
-                    'grace' => $states->filter(fn (?string $state): bool => $state === CompanyLifecycle::GRACE)->count(),
-                    'suspended' => $companies->where('status', TenantStatus::Suspended)->count(),
-                    'archived' => $companies->where('status', TenantStatus::Archived)->count(),
-                    'cancelled' => $companies->where('status', TenantStatus::Cancelled)->count(),
-                ],
+                'counts' => collect(self::FILTERS)->mapWithKeys(fn (string $list): array => [$list => $companies->filter(fn (Tenant $tenant): bool => $inList($tenant, $list))->count()]),
                 'revenue' => $withRevenue ? $this->billing->monthlyRevenue(today()) : null,
                 'newRequests' => SignupRequest::query()->where('status', SignupRequestStatus::New)->count(),
-                'digest' => $digest === null ? null : ['day' => $digest->day, 'summary' => json_decode($digest->summary, true)],
+                'digest' => $digest === null ? null : ['day' => $digest->day->toDateString(), 'summary' => $digest->summary],
             ],
-            'endingSoon' => $this->lifecycle->endingSoon($companies)->map(function (Tenant $tenant): array {
-                $subscription = $this->lifecycle->subscription($tenant);
-
-                return [
+            // Ending within the first reminder or in their grace, soonest first, each with its WhatsApp reminder.
+            'endingSoon' => $companies
+                ->filter(fn (Tenant $tenant): bool => $inList($tenant, CompanyLifecycle::ENDING_SOON) || $inList($tenant, CompanyLifecycle::GRACE))
+                ->sortBy(fn (Tenant $tenant): string => $subscriptions[$tenant->id]['ends_on'])
+                ->values()
+                ->map(fn (Tenant $tenant): array => [
                     'id' => $tenant->id,
                     'name' => $tenant->name,
-                    'endsOn' => $subscription['ends_on'],
-                    'daysLeft' => $subscription['days_left'],
-                    'state' => $subscription['state'],
-                    'onTrial' => $subscription['on_trial'],
-                    'whatsapp' => CompanyWhatsApp::reminder($tenant, $subscription),
-                ];
-            }),
+                    'endsOn' => $subscriptions[$tenant->id]['ends_on'],
+                    'daysLeft' => $subscriptions[$tenant->id]['days_left'],
+                    'state' => $subscriptions[$tenant->id]['state'],
+                    'onTrial' => $subscriptions[$tenant->id]['on_trial'],
+                    'whatsapp' => CompanyWhatsApp::reminder($tenant, $subscriptions[$tenant->id]),
+                ]),
             'provisionings' => CompanyProvisioning::query()->where('status', '!=', ProvisioningStatus::Ready)->latest()->get()
                 ->map(fn (CompanyProvisioning $provisioning): array => [...$provisioning->only(['id', 'tenant_id', 'name', 'domain', 'error']), 'status' => $provisioning->status->value]),
         ];

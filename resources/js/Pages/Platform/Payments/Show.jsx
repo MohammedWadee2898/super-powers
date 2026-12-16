@@ -4,6 +4,7 @@ import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout
 import PlatformLogo from '@/Components/Landing/PlatformLogo';
 import { ConfirmDialog, Notice, PrintKey, SecondaryKey, StatusPill } from '@/Components/UI';
 import { useTheme } from '@/hooks/useTheme';
+import { formatMoney } from '@/lib/format';
 
 /**
  * A payment's receipt, printable on its own, and its undo: within the
@@ -38,7 +39,7 @@ export default function PaymentShow({ payment, undoHours }) {
                 </div>
                 <dl className="sp-facts">
                     <div><dt>الشركة</dt><dd>{payment.companyName}{payment.tenantId && <> (<bdi dir="ltr">{payment.tenantId}</bdi>)</>}</dd></div>
-                    <div><dt>المبلغ</dt><dd><bdi dir="ltr">{payment.amount} {payment.currency}</bdi></dd></div>
+                    <div><dt>المبلغ</dt><dd><bdi dir="ltr">{formatMoney(payment.amount, { cents: true })} {payment.currency}</bdi></dd></div>
                     <div><dt>طريقة الدفع</dt><dd>{payment.methodLabel}</dd></div>
                     <div><dt>تاريخ الدفع</dt><dd><bdi dir="ltr">{payment.paidOn}</bdi></dd></div>
                     {payment.reference && <div><dt>المرجع</dt><dd><bdi dir="ltr">{payment.reference}</bdi></dd></div>}

@@ -135,7 +135,7 @@ class HandleInertiaRequests extends Middleware
                 'managePaymentSettings' => $user->can('manage', CurrencyRate::class) || $user->can('manageAny', ClosingSetting::class),
             ] : null,
             // The company's subscription to the platform, for its Super Admins' banner while it ends soon or is in its grace.
-            'subscription' => fn (): ?array => $user?->isSuperAdmin() && tenancy()->initialized ? app(CompanyLifecycle::class)->subscription(tenant()) : null,
+            'subscription' => fn (): ?array => app(CompanyLifecycle::class)->forUser($user),
             // A list opened for printing gets the company's print templates for it.
             'printTemplates' => fn () => $user && $request->boolean('print') ? $this->printTemplates($request) : null,
             'activity' => fn () => $user ? $this->recentActivity($user) : null,

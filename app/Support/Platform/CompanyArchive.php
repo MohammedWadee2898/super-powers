@@ -48,6 +48,11 @@ class CompanyArchive
      */
     public function archive(Tenant $tenant): bool
     {
+        // The adopted install is never put away.
+        if ($tenant->usesInstallDefaults()) {
+            return false;
+        }
+
         $this->backUp($tenant);
 
         return DB::connection($tenant->getConnectionName())->transaction(function () use ($tenant): bool {

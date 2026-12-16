@@ -144,3 +144,21 @@ export function timeAgo(timestamp, now = new Date()) {
 
     return RELATIVE_FORMAT.format(Math.round(minutes / (60 * 24)), 'day');
 }
+
+/**
+ * Days from today in words, for a subscription's end: «اليوم», «غداً»,
+ * «بعد 3 أيام», and past days «منذ يومين» (a company in its grace).
+ */
+export function daysPhrase(days) {
+    if (days === 0) {
+        return 'اليوم';
+    }
+    if (days === 1) {
+        return 'غداً';
+    }
+
+    const count = Math.abs(days);
+    const span = count === 1 ? 'يوم' : count === 2 ? 'يومين' : count <= 10 ? `${count} أيام` : `${count} يومًا`;
+
+    return days > 0 ? `بعد ${span}` : `منذ ${span}`;
+}

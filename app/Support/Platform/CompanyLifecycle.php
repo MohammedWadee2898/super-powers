@@ -4,8 +4,8 @@ namespace App\Support\Platform;
 
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
+use App\Models\User;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 
 /**
  * Where a company stands in its subscription to the platform, from the end
@@ -104,17 +104,13 @@ class CompanyLifecycle
     }
 
     /**
-     * The open companies that end within the first reminder or are in their
-     * grace, soonest first, as the panel's «تنتهي قريبًا» list.
+     * The current company's subscription as its Super Admins see it (the
+     * web banner, API v2 `/me`); null for anyone else or outside a company.
      *
-     * @param  Collection<int, Tenant>  $companies  with their plans
-     * @return Collection<int, Tenant>
+     * @return array{ends_on: string, days_left: int, state: string, on_trial: bool, grace_ends_on: string}|null
      */
-    public function endingSoon(Collection $companies): Collection
+    public function forUser(?User $user): ?array
     {
-        return $companies
-            ->filter(fn (Tenant $tenant): bool => in_array($this->subscription($tenant)['state'] ?? null, [self::ENDING_SOON, self::GRACE], true))
-            ->sortBy(fn (Tenant $tenant): string => $tenant->endsOn()->toDateString())
-            ->values();
+        return $user?->isSuperAdmin() && tenancy()->initialized ? $this->subscription(tenant()) : null;
     }
 }

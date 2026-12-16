@@ -35,9 +35,8 @@ class MobileSessionController extends Controller
 
         SignInThrottle::succeeded($validated['username'], $request->ip());
 
-        abort_if($user->isAuditOnly(), 403);
-        // A temporary password (the platform's, for a new company's first Super Admin) is changed on the website first.
-        abort_if($user->must_change_password, 403, __('Change your temporary password on the website first, then sign in to the app.'));
+        $refusal = $user->appSignInRefusal();
+        abort_if($refusal !== null, 403, $refusal['message'] ?? '');
 
         return response()->json([
             'user' => new SessionUserResource($user),

@@ -48,13 +48,9 @@ class SessionController extends Controller
 
         SignInThrottle::succeeded($validated['username'], $request->ip());
 
-        if ($user->isAuditOnly()) {
-            throw new ApiError(403, 'audit_only', __('Audit-only accounts work on the website, not in the app.'));
-        }
-
-        // A temporary password (the platform's, for a new company's first Super Admin) is changed on the website first.
-        if ($user->must_change_password) {
-            throw new ApiError(403, 'password_change_required', __('Change your temporary password on the website first, then sign in to the app.'));
+        $refusal = $user->appSignInRefusal();
+        if ($refusal !== null) {
+            throw new ApiError(403, $refusal['code'], $refusal['message']);
         }
 
         $web = WebAppSession::wanted($request);

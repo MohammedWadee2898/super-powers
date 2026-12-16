@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\TenantStatus;
+use App\Models\Tenant;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -50,8 +52,6 @@ return new class extends Migration
             $table->string('tenant_id');
             $table->date('ends_on');
             $table->unsignedSmallInteger('days_before');
-            $table->string('email')->nullable();
-            $table->timestamp('sent_at')->nullable();
             $table->timestamps();
 
             $table->unique(['tenant_id', 'ends_on', 'days_before']);
@@ -62,8 +62,14 @@ return new class extends Migration
             $table->id();
             $table->date('day')->unique();
             $table->json('summary');
-            $table->unsignedSmallInteger('emailed')->default(0);
             $table->timestamps();
+        });
+
+        // A company suspended before this kept when: from its record's last change, so its archive clock starts.
+        Tenant::query()->where('status', TenantStatus::Suspended)->each(function (Tenant $tenant): void {
+            if ($tenant->getAttribute('suspended_at') === null) {
+                $tenant->forceFill(['suspended_at' => $tenant->updated_at?->toIso8601String() ?? now()->toIso8601String()])->save();
+            }
         });
     }
 

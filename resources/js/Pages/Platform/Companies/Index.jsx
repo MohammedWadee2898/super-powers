@@ -1,11 +1,16 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { daysPhrase, formatMoney } from '@/lib/format';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
 import { AddKey, Figure, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, SegmentedChoice, StatusPill, ViewKey, WhatsAppKey } from '@/Components/UI';
 
 export const STATUS_TONES = { trial: 'blue', active: 'green', suspended: 'amber', cancelled: 'red', archived: 'gray' };
 
-/** The subscription states the lifecycle adds to a company's status (CompanyLifecycle). */
-export const STATE_LABELS = { ending_soon: 'تنتهي قريبًا', grace: 'فترة سماح' };
+/** The subscription states the lifecycle adds to a company's status (CompanyLifecycle), as a pill; none for the others. */
+export function StatePill({ state }) {
+    const pills = { ending_soon: ['amber', 'تنتهي قريبًا'], grace: ['red', 'فترة سماح'] };
+
+    return pills[state] ? <StatusPill tone={pills[state][0]} label={pills[state][1]} /> : null;
+}
 
 const FILTERS = [
     { value: 'all', label: 'الكل' },
@@ -17,18 +22,6 @@ const FILTERS = [
     { value: 'archived', label: 'مؤرشفة' },
     { value: 'cancelled', label: 'ملغاة' },
 ];
-
-/** «بعد 3 أيام», «اليوم», «منذ يومين» — the days left (negative in grace). */
-export function daysPhrase(days) {
-    if (days === 0) {
-        return 'اليوم';
-    }
-
-    const count = Math.abs(days);
-    const span = count === 1 ? 'يوم' : count === 2 ? 'يومين' : count <= 10 ? `${count} أيام` : `${count} يومًا`;
-
-    return days > 0 ? `بعد ${span}` : `منذ ${span}`;
-}
 
 /**
  * The panel's home: the platform at a glance (companies by state, this
@@ -67,7 +60,7 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                     <Figure label="مؤرشفة">{counts.archived}</Figure>
                     {overview.revenue && (
                         <Figure tone="pay" label="إيراد هذا الشهر" hint="من الدفعات المسجّلة">
-                            {Object.keys(overview.revenue).length === 0 ? <bdi dir="ltr">0</bdi> : Object.entries(overview.revenue).map(([currency, total]) => <bdi key={currency} dir="ltr" className="block">{total} {currency}</bdi>)}
+                            {Object.keys(overview.revenue).length === 0 ? <bdi dir="ltr">0</bdi> : Object.entries(overview.revenue).map(([currency, total]) => <bdi key={currency} dir="ltr" className="block">{formatMoney(total)} {currency}</bdi>)}
                         </Figure>
                     )}
                     <Figure tone="brand" label="طلبات جديدة" hint={admin.can.requests ? <Link href="/panel/requests" className="underline">صندوق الطلبات</Link> : null}>{overview.newRequests}</Figure>
@@ -93,7 +86,7 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                                         <div className="sp-muted">{company.onTrial ? 'نهاية التجربة' : 'نهاية الخطة'}</div>
                                     </ListCell>
                                     <ListCell><bdi dir="ltr">{company.endsOn}</bdi> <span className="sp-muted">({daysPhrase(company.daysLeft)})</span></ListCell>
-                                    <ListCell><StatusPill tone={company.state === 'grace' ? 'red' : 'amber'} label={STATE_LABELS[company.state]} /></ListCell>
+                                    <ListCell><StatePill state={company.state} /></ListCell>
                                     <ListCell className="is-end"><WhatsAppKey href={company.whatsapp} aria-label={`تذكير ${company.name} بواتساب`}>تذكير</WhatsAppKey></ListCell>
                                 </ListRow>
                             ))}
@@ -107,7 +100,7 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
             <SegmentedChoice
                 label="عرض الشركات"
                 value={filter}
-                onChange={(value) => router.get('/panel', value === 'all' ? {} : { filter: value }, { preserveScroll: true, preserveState: true })}
+                onChange={(value) => router.get('/panel', value === 'all' ? {} : { filter: value }, { preserveScroll: true, preserveState: true, only: ['companies', 'filter'] })}
                 options={FILTERS.map((option) => ({ ...option, label: option.value === 'all' ? option.label : `${option.label} (${counts[option.value] ?? 0})` }))}
                 className="sp-seg-scroll mb-4"
             />
@@ -133,7 +126,7 @@ export default function CompaniesIndex({ companies, provisionings, endingSoon = 
                                 <ListCell>
                                     <span className="sp-pills">
                                         <StatusPill tone={STATUS_TONES[company.status]} label={company.statusLabel} />
-                                        {STATE_LABELS[company.state] && <StatusPill tone={company.state === 'grace' ? 'red' : 'amber'} label={STATE_LABELS[company.state]} />}
+                                        <StatePill state={company.state} />
                                     </span>
                                 </ListCell>
                                 <ListCell><bdi dir="ltr">{company.endsOn ?? '—'}</bdi></ListCell>

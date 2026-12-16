@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/format';
 import { Head } from '@inertiajs/react';
 import SettingsLayout from '@/Layouts/SettingsLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -39,7 +40,7 @@ export default function Billing({ plan, subscription, payments }) {
                                         {payment.voided && <div><StatusPill tone="red" label="ملغاة" /></div>}
                                     </ListCell>
                                     <ListCell><bdi dir="ltr">{payment.paidOn}</bdi></ListCell>
-                                    <ListCell><bdi dir="ltr">{payment.amount} {payment.currency}</bdi></ListCell>
+                                    <ListCell><bdi dir="ltr">{formatMoney(payment.amount, { cents: true })} {payment.currency}</bdi></ListCell>
                                     <ListCell>{payment.methodLabel}</ListCell>
                                     <ListCell>{payment.plan} · <bdi dir="ltr">{payment.periodStartsOn} → {payment.periodEndsOn}</bdi></ListCell>
                                 </ListRow>

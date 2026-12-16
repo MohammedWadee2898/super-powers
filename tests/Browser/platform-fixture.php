@@ -38,7 +38,6 @@ DB::table('platform_digests')->insert([
         'failed_jobs' => 0,
         'backup' => ['at' => now()->subHours(5)->toIso8601String(), 'ok' => true],
     ], JSON_UNESCAPED_UNICODE),
-    'emailed' => 1,
     'created_at' => now(),
     'updated_at' => now(),
 ]);

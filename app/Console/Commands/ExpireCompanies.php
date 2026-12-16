@@ -16,7 +16,7 @@ class ExpireCompanies extends Command
 
     public function handle(CompanyLifecycle $lifecycle): int
     {
-        $expired = Tenant::query()->active()->has('tenantPlan')->with('tenantPlan')->orderBy('id')->get()
+        $expired = Tenant::query()->openOnPlan()->orderBy('id')->get()
             ->filter($lifecycle->isPastGrace(...));
 
         foreach ($expired as $tenant) {

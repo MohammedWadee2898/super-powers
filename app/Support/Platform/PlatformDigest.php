@@ -9,6 +9,7 @@ use App\Support\Operations\Heartbeat;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,16 +27,16 @@ class PlatformDigest
     public function summary(CarbonInterface $day): array
     {
         $since = $day->copy()->subDay();
-        $companies = Tenant::query()->active()->has('tenantPlan')->with('tenantPlan')->get();
+        $companies = Tenant::query()->openOnPlan()->get();
         $backup = Heartbeat::last('backup:run');
 
         return [
             'new_requests' => SignupRequest::query()->where('created_at', '>=', $since)->orderBy('id')->get(['id', 'company_name'])
                 ->map(fn (SignupRequest $request): array => ['id' => $request->id, 'company' => $request->company_name])->all(),
-            'ending' => $companies->map(fn (Tenant $tenant): array => ['id' => $tenant->id, 'name' => $tenant->name, ...($this->lifecycle->subscription($tenant) ?? ['days_left' => -1])])
-                ->filter(fn (array $company): bool => $company['days_left'] >= 0 && $company['days_left'] <= CompanyLifecycle::endingSoonDays())
+            'ending' => $companies->map(fn (Tenant $tenant): array => ['id' => $tenant->id, 'name' => $tenant->name, ...($this->lifecycle->subscription($tenant) ?? ['state' => null])])
+                ->where('state', CompanyLifecycle::ENDING_SOON)
                 ->sortBy('ends_on')
-                ->map(fn (array $company): array => ['id' => $company['id'], 'name' => $company['name'], 'ends_on' => $company['ends_on'], 'days_left' => $company['days_left']])
+                ->map(fn (array $company): array => Arr::only($company, ['id', 'name', 'ends_on', 'days_left']))
                 ->values()->all(),
             'suspended' => $this->companiesAudited($since, fn (Builder $query) => $query->where('action', 'company.expired')
                 ->orWhere(fn (Builder $status) => $status->where('action', 'company.status')->where('details->to', 'suspended'))),

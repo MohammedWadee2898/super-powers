@@ -11,7 +11,7 @@ use Illuminate\Validation\Validator;
 
 /**
  * Deleting a company for good: the platform owner only, an archived company
- * only (never the adopted install), and its code typed to confirm.
+ * only (the adopted install is never archived), and its code typed to confirm.
  */
 class DeleteCompanyRequest extends FormRequest
 {
@@ -37,7 +37,7 @@ class DeleteCompanyRequest extends FormRequest
             /** @var Tenant $tenant */
             $tenant = $this->route('tenant');
 
-            if ($tenant->status !== TenantStatus::Archived || $tenant->usesInstallDefaults()) {
+            if ($tenant->status !== TenantStatus::Archived) {
                 $validator->errors()->add('code', 'لا تُحذف إلا شركة مؤرشفة.');
             } elseif ($this->input('code') !== $tenant->id) {
                 $validator->errors()->add('code', 'اكتب رمز الشركة كما هو لتأكيد الحذف.');

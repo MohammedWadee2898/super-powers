@@ -70,7 +70,9 @@ class CompanyController extends Controller
                 ->map(fn (Plan $plan): array => [...$plan->only(['id', 'name', 'price', 'currency']), 'months' => $plan->billing_period->months()]),
             'statuses' => TenantStatus::options(array_values(array_filter(TenantStatus::cases(), fn (TenantStatus $status): bool => $status !== TenantStatus::Archived))),
             'paymentMethods' => PlatformPaymentMethod::options(),
-            'payments' => $billing ? $tenant->payments()->latest('id')->limit(50)->get()->map(fn (TenantPayment $payment): array => [...$payment->summary(), 'canUndo' => $payment->canBeUndone()]) : null,
+            // Undone from its receipt only (TenantPaymentController::show).
+            'payments' => $billing ? $tenant->payments()->latest('id')->limit(50)->get()->map(fn (TenantPayment $payment): array => $payment->summary()) : null,
+            'undoHours' => (int) config('platform.payment_undo_hours'),
             // Its audit lines (with addresses) only for the roles that read the audit log.
             'audit' => $request->user('platform')->may('audit')
                 ? PlatformAuditLog::query()->with('admin:id,name')->where('tenant_id', $tenant->id)->latest('id')->limit(20)->get()->map(fn (PlatformAuditLog $line): array => AuditLogController::line($line))
@@ -87,7 +89,7 @@ class CompanyController extends Controller
         return Inertia::render('Platform/Companies/Create', [
             'plans' => $plans,
             'subdomainBase' => config('tenancy.subdomain_base') ?: null,
-            'fromRequest' => $signupRequest?->only(['id', 'company_name', 'contact_name', 'phone', 'plan_id', 'tenant_id']),
+            'fromRequest' => $signupRequest?->only(['id', 'company_name', 'contact_name', 'phone']),
             // Everything filled in, so a request becomes a company in one press: a free code made from its name, the plan it asked for (else the first) on the configured trial.
             'defaults' => [
                 'code' => $signupRequest === null ? '' : $page->suggestCode($signupRequest),

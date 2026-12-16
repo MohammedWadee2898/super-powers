@@ -61,7 +61,7 @@ class MeResource extends JsonResource
             ))),
             'plan' => app(PlanFeatures::class)->plan(),
             // The company's subscription to the platform, for its Super Admins (the app's banner); null for others or without an end.
-            'subscription' => $user->isSuperAdmin() && tenancy()->initialized ? app(CompanyLifecycle::class)->subscription(tenant()) : null,
+            'subscription' => app(CompanyLifecycle::class)->forUser($user),
             'screens' => app(ScreenCatalog::class)->for($user),
             'payment' => [
                 'methods' => array_map(fn (PaymentMethod $method): string => $method->value, $user->allowedPaymentMethods()),

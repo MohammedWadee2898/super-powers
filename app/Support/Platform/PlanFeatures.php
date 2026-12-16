@@ -6,7 +6,6 @@ use App\Enums\PermissionKey;
 use App\Enums\PlanFeature;
 use App\Enums\PlanLimit;
 use App\Models\Plan;
-use App\Models\TenantPlan;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -46,8 +45,9 @@ class PlanFeatures
     {
         if (! $this->resolved) {
             $this->resolved = true;
+            // Read through the company's own relation, so its end (Tenant::endsOn, the subscription banner) needs no second query.
             $this->plan = tenancy()->initialized && ! tenant()->usesInstallDefaults()
-                ? TenantPlan::query()->where('tenant_id', tenant()->getTenantKey())->with('plan')->first()?->plan
+                ? tenant()->loadMissing('tenantPlan.plan')->tenantPlan?->plan
                 : null;
         }
 

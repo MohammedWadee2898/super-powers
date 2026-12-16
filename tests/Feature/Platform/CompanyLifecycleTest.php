@@ -8,11 +8,13 @@ use App\Enums\TenantStatus;
 use App\Enums\UserRole;
 use App\Mail\PlatformDigest;
 use App\Mail\RenewalReminder;
+use App\Models\DailyDigest;
 use App\Models\Plan;
 use App\Models\PlatformAuditLog;
 use App\Models\SignupRequest;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
+use App\Models\TenantReminder;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -57,8 +59,8 @@ class CompanyLifecycleTest extends TestCase
         $this->assertSame([6, 3, 1], $sent);
         Mail::assertSent(RenewalReminder::class, fn (RenewalReminder $mail): bool => $mail->hasTo('billing@north.test') && $mail->tenant->id === 'north');
         // Without an email nothing is sent, nor claimed.
-        $this->assertSame(0, $this->central()->table('tenant_reminders')->where('tenant_id', 'quiet')->count());
-        $this->assertSame(3, $this->central()->table('tenant_reminders')->where('tenant_id', 'north')->whereNotNull('sent_at')->count());
+        $this->assertSame(0, TenantReminder::query()->where('tenant_id', 'quiet')->count());
+        $this->assertSame([1, 3, 7], TenantReminder::query()->where('tenant_id', 'north')->orderBy('days_before')->pluck('days_before')->all());
     }
 
     public function test_an_email_kept_later_still_gets_the_reminder_due_then(): void
@@ -95,7 +97,7 @@ class CompanyLifecycleTest extends TestCase
 
         $this->artisan('platform:send-reminders')->assertFailed();
 
-        $this->assertSame(0, $this->central()->table('tenant_reminders')->count());
+        $this->assertSame(0, TenantReminder::query()->count());
     }
 
     public function test_the_super_admins_see_the_banner_on_the_website_and_in_me_while_it_ends_soon_and_in_its_grace(): void
@@ -150,7 +152,7 @@ class CompanyLifecycleTest extends TestCase
             && $mail->summary['ending'][0]['id'] === 'north'
             && $mail->summary['suspended'] === ['late']
             && $mail->summary['failed_jobs'] === 1);
-        $this->assertSame(1, $this->central()->table('platform_digests')->value('emailed'));
+        $this->assertSame(1, DailyDigest::query()->count());
 
         $this->signInToThePanel();
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->where('overview.digest.day', today()->toDateString())->where('overview.digest.summary.suspended', ['late']));

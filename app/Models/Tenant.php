@@ -72,12 +72,13 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     }
 
     /**
-     * A company being suspended keeps when it happened; leaving suspension forgets it.
+     * A company being suspended keeps when it happened; leaving suspension
+     * forgets it. A save that sets it itself (a payment undone) is kept.
      */
     protected static function booted(): void
     {
         static::saving(function (self $tenant): void {
-            if (! $tenant->isDirty('status')) {
+            if (! $tenant->isDirty('status') || $tenant->isDirty('suspended_at')) {
                 return;
             }
 
@@ -89,12 +90,12 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         });
     }
 
-    /** When the company was suspended; for one suspended before this was kept, its record's last change. */
+    /** When the company was last suspended, while it is suspended or archived. */
     public function suspendedAt(): ?CarbonInterface
     {
         $at = $this->getAttribute('suspended_at');
 
-        return $at !== null ? Carbon::parse($at) : ($this->status === TenantStatus::Suspended ? $this->updated_at : null);
+        return $at === null ? null : Carbon::parse($at);
     }
 
     public function contactPhone(): ?string
@@ -179,5 +180,15 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function scopeActive(Builder $query): void
     {
         $query->whereIn('status', TenantStatus::open());
+    }
+
+    /**
+     * The open companies on a plan, with it: those the lifecycle watches.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOpenOnPlan(Builder $query): void
+    {
+        $query->active()->has('tenantPlan')->with('tenantPlan');
     }
 }

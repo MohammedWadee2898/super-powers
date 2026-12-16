@@ -47,8 +47,7 @@ class StoreCompanyRequest extends FormRequest
             'trial_days' => ['nullable', 'required_if:status,trial', 'integer', 'min:1', 'max:365'],
             'months' => ['nullable', 'integer', 'min:1', 'max:120'],
             'signup_request_id' => ['nullable', 'integer', Rule::exists(SignupRequest::class, 'id')->whereNull('tenant_id')],
-            'contact_phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9٠-٩\s-]{6,20}$/u'],
-            'contact_email' => ['nullable', 'string', 'email', 'max:190'],
+            ...UpdateCompanyContactRequest::RULES,
         ];
     }
 
@@ -97,8 +96,7 @@ class StoreCompanyRequest extends FormRequest
             'trial_days' => 'أيام التجربة',
             'months' => 'المدة بالأشهر',
             'signup_request_id' => 'طلب الاشتراك',
-            'contact_phone' => 'هاتف الشركة',
-            'contact_email' => 'بريد الشركة',
+            ...UpdateCompanyContactRequest::ATTRIBUTES,
         ];
     }
 }

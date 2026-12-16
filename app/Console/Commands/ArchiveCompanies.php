@@ -18,7 +18,7 @@ class ArchiveCompanies extends Command
     {
         $days = max(1, (int) config('platform.archive_after_days'));
         $due = Tenant::query()->where('status', TenantStatus::Suspended)->orderBy('id')->get()
-            ->filter(fn (Tenant $tenant): bool => ! $tenant->usesInstallDefaults() && ! $tenant->isRestoring() && $tenant->suspendedAt()?->lte(now()->subDays($days)) === true);
+            ->filter(fn (Tenant $tenant): bool => ! $tenant->isRestoring() && $tenant->suspendedAt()?->lte(now()->subDays($days)) === true);
         $failed = 0;
         $archived = 0;
 

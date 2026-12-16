@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
 import AuditLines from '@/Components/Platform/AuditLines';
-import { ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, SecondaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
-import { STATE_LABELS, STATUS_TONES, daysPhrase } from './Index';
-
-const today = () => new Date().toISOString().slice(0, 10);
+import { ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
+import { daysPhrase, formatMoney, localDay } from '@/lib/format';
+import { StatePill, STATUS_TONES } from './Index';
 
 /**
  * One company: its addresses, dates and where it stands in its subscription,
@@ -13,13 +12,13 @@ const today = () => new Date().toISOString().slice(0, 10);
  * archived one is brought back or deleted for good), its payments (each
  * extending its plan) and its plan, and what the panel did to it lately.
  */
-export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, audit }) {
+export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, undoHours, audit }) {
     const { admin } = usePage().props;
     const archived = company.status === 'archived';
     const statusForm = useForm({ status: archived ? 'active' : company.status });
     const planForm = useForm({
         plan_id: company.plan?.id ? String(company.plan.id) : '',
-        starts_at: company.startsAt ?? today(),
+        starts_at: company.startsAt ?? localDay(),
         ends_at: company.endsAt ?? '',
         trial_ends_at: company.trialEndsAt ?? '',
     });
@@ -45,7 +44,7 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
             actions={(
                 <span className="sp-pills">
                     <StatusPill tone={STATUS_TONES[company.status]} label={company.statusLabel} />
-                    {STATE_LABELS[subscription?.state] && <StatusPill tone={subscription.state === 'grace' ? 'red' : 'amber'} label={STATE_LABELS[subscription.state]} />}
+                    <StatePill state={subscription?.state} />
                 </span>
             )}
         >
@@ -133,7 +132,7 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
                     </section>
                 )}
 
-                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} />}
+                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} undoHours={undoHours} />}
 
                 {audit && (
                     <section className="sp-card sp-table-wrap sp-wide" aria-labelledby="company-audit">
@@ -213,7 +212,7 @@ function ContactCard({ company }) {
  * later of today and the plan's end and opens a closed company at once.
  * Then the company's payments, each with its receipt.
  */
-function PaymentCard({ company, plans, paymentMethods, payments }) {
+function PaymentCard({ company, plans, paymentMethods, payments, undoHours }) {
     const first = plans.find((plan) => plan.id === company.plan?.id) ?? plans[0];
     const form = useForm({
         plan_id: first ? String(first.id) : '',
@@ -221,7 +220,7 @@ function PaymentCard({ company, plans, paymentMethods, payments }) {
         amount: first?.price ?? '',
         currency: first?.currency ?? 'USD',
         method: paymentMethods[0]?.value ?? 'bank_transfer',
-        paid_on: today(),
+        paid_on: localDay(),
         reference: '',
     });
 
@@ -265,7 +264,7 @@ function PaymentCard({ company, plans, paymentMethods, payments }) {
                     </div>
                     {field('amount', 'المبلغ', { type: 'number', min: 0, step: '0.01', dir: 'ltr', required: true })}
                     {field('currency', 'العملة', { dir: 'ltr', required: true, maxLength: 8 })}
-                    {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: today() })}
+                    {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: localDay() })}
                     {field('reference', 'المرجع (اختياري)', { dir: 'ltr', maxLength: 120 })}
                 </div>
                 <div className="sp-actions">
@@ -289,19 +288,16 @@ function PaymentCard({ company, plans, paymentMethods, payments }) {
                                 {payment.voided && <div><StatusPill tone="red" label="أُلغيت" /></div>}
                             </ListCell>
                             <ListCell><bdi dir="ltr">{payment.paidOn}</bdi> <span className="sp-muted">{payment.methodLabel}</span></ListCell>
-                            <ListCell><bdi dir="ltr">{payment.amount} {payment.currency}</bdi></ListCell>
+                            <ListCell><bdi dir="ltr">{formatMoney(payment.amount, { cents: true })} {payment.currency}</bdi></ListCell>
                             <ListCell>{payment.plan} · <bdi dir="ltr">{payment.periodEndsOn}</bdi></ListCell>
                             <ListCell className="is-end">
-                                <span className="sp-pills">
-                                    <ViewKey onPress={() => router.visit(`/panel/payments/${payment.id}`)} aria-label={`إيصال ${payment.number}`} />
-                                    {payment.canUndo && <SecondaryKey onClick={() => router.visit(`/panel/payments/${payment.id}`)}>تراجع</SecondaryKey>}
-                                </span>
+                                <ViewKey onPress={() => router.visit(`/panel/payments/${payment.id}`)} aria-label={`إيصال ${payment.number}`} />
                             </ListCell>
                         </ListRow>
                     ))}
                 </ListBody>
             </ListTable>
-            {payments.length > 0 && <p className="sp-muted mt-2">يُلغى خطأ الإدخال من صفحة الإيصال خلال 24 ساعة، لآخر دفعة فقط.</p>}
+            {payments.length > 0 && <p className="sp-muted mt-2">يُلغى خطأ الإدخال من صفحة الإيصال خلال {undoHours} ساعة، لآخر دفعة فقط.</p>}
         </section>
     );
 }
