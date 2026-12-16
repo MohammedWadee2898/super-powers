@@ -10,9 +10,9 @@ export default function ProblemSection({ copy }) {
     return (
         <section id="problem" className="sp-section" aria-labelledby="problem-title">
             <div className="sp-container">
-                <SectionHeading id="problem-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
+                <SectionHeading id="problem-title" title={copy.title} lead={copy.lead} />
 
-                <div className="sp-compare sp-reveal">
+                <div className="sp-compare">
                     <Card className="sp-panel sp-compare-side" data-side="before">
                         <Chip size="sm" variant="soft" color="danger" className="sp-compare-tag">{copy.before}</Chip>
                         <ul>

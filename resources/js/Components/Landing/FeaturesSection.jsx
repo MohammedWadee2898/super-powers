@@ -8,7 +8,7 @@ const MONTHS = [38, 44, 41, 52, 49, 58, 55, 63, 60, 71, 68, 84];
 /** One bento tile: a drawn glimpse of the feature (out of the tab order), then its name and what it does. */
 function Tile({ icon, title, text, span, children }) {
     return (
-        <li className="sp-tile-cell sp-reveal" data-span={span}>
+        <li className="sp-tile-cell" data-span={span}>
             <Card className="sp-panel sp-tile">
                 <div className="sp-tile-visual" aria-hidden="true" inert>{children}</div>
                 <div className="sp-tile-copy">
@@ -35,7 +35,7 @@ export default function FeaturesSection({ copy }) {
     return (
         <section id="features" className="sp-section sp-section-tinted" aria-labelledby="features-title">
             <div className="sp-container">
-                <SectionHeading id="features-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
+                <SectionHeading id="features-title" title={copy.title} lead={copy.lead} />
 
                 <ul className="sp-bento">
                     <Tile icon="gauge" title={readings.title} text={readings.text} span="2">

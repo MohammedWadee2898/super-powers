@@ -8,13 +8,13 @@ export default function FaqSection({ copy }) {
         <section id="faq" className="sp-section sp-section-tinted" aria-labelledby="faq-title">
             <div className="sp-container sp-faq-row">
                 <div className="sp-faq-intro">
-                    <SectionHeading id="faq-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
-                    <Link href="#contact" className={`${buttonVariants({ variant: 'secondary', size: 'lg' })} sp-key-lg sp-key-soft sp-reveal`}>
+                    <SectionHeading id="faq-title" title={copy.title} lead={copy.lead} />
+                    <Link href="#contact" className={`${buttonVariants({ variant: 'secondary', size: 'lg' })} sp-key-lg sp-key-soft`}>
                         <Icon name="chat" className="h-4 w-4" />
                         {copy.ask}
                     </Link>
                 </div>
-                <Accordion className="sp-faq sp-reveal" defaultExpandedKeys={['0']}>
+                <Accordion className="sp-faq" defaultExpandedKeys={['0']}>
                     {copy.items.map((item, index) => (
                         <Accordion.Item key={item.q} id={String(index)} className="sp-faq-item">
                             <Accordion.Heading>

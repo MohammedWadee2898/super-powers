@@ -15,17 +15,15 @@ export const LANDING_COPY = {
         themeToLight: 'الوضع الفاتح',
         themeToDark: 'الوضع الداكن',
         hero: {
-            badge: { label: 'جديد', text: 'تطبيق الهاتف يعمل دون إنترنت' },
             eyebrow: 'منصة إدارة وتحصيل اشتراكات المولدات',
             title: ['كل أمبير', 'يُقرأ ويُفوتَر ويُحصَّل', 'من مكان واحد.'],
             lead: 'سوبر باورز تجمع قراءات العدادات، الفواتير، التحصيل، الصناديق والتقارير لشركتك في نظام واحد، مع تطبيق هاتف لفريقك في الميدان.',
             primary: 'اطلب اشتراكاً',
             secondary: 'شاهد الخطط',
-            proof: ['عربي بالكامل', 'يعمل على الهاتف', 'بيانات كل شركة معزولة'],
             screenAlt: 'معاينة لوحة التحكم في سوبر باورز: المحصّل في آخر 30 يوماً وما ينتظر المتابعة',
             preview: {
                 greeting: 'مساء الخير',
-                scope: 'كل الفروع · لوحة التحكم',
+                scope: 'كل الفروع',
                 range: 'آخر 30 يوماً',
                 search: 'ابحث عن مشترك أو صفحة…',
                 pay: 'تسجيل دفعة',
@@ -42,10 +40,6 @@ export const LANDING_COPY = {
                     { label: 'قطع خلال 7 أيام', value: '0', tone: 'pay' },
                 ],
             },
-            pulse: [
-                { label: 'قراءة جديدة', value: 'BOX-2412' },
-                { label: 'تم التحصيل', value: '287 ₪' },
-            ],
         },
         strip: {
             label: 'ما تحصل عليه في كل الخطط',
@@ -58,9 +52,8 @@ export const LANDING_COPY = {
             ],
         },
         problem: {
-            kicker: 'لماذا سوبر باورز',
             title: 'الدفاتر والجداول لا تكفي شبكة مولدات تكبر كل شهر.',
-            lead: 'سوبر باورز يحوّل كل خطوة إلى سجل واحد مدقَّق: من قراءة العداد حتى إقفال الصندوق والتقرير الشهري.',
+            lead: 'مع كل فرع جديد يزيد الورق، ويصعب أن تعرف من قرأ ومن دفع وأين ذهب المال.',
             before: 'اليوم، بالدفاتر',
             after: 'مع سوبر باورز',
             items: [
@@ -79,13 +72,12 @@ export const LANDING_COPY = {
             ],
         },
         features: {
-            kicker: 'الميزات',
-            title: 'كل ما تحتاجه شركة المولدات، مبني لعملها اليومي.',
-            lead: 'من أول قراءة في الأسبوع حتى آخر تقرير في الشهر، في نظام واحد يفهم عملك.',
+            title: 'من قراءة العداد إلى إقفال الصندوق، في نظام واحد.',
+            lead: 'كل جزء يغذّي الذي بعده: القراءة تصنع الفاتورة، والدفعة تدخل الصندوق، والصندوق يصل إلى التقرير.',
             readings: {
                 title: 'قراءات العدادات',
                 text: 'جداول قراءة أسبوعية، توزيع على القرّاء، وتنبيه للقراءات غير المعتادة قبل الفوترة.',
-                route: 'مسار القارئ · المنطقة 2',
+                route: 'مسار المنطقة 2',
                 progress: '32 من 40 عداداً',
                 rows: [
                     { box: 'BOX-2410', value: '1,284', status: 'تمت', tone: 'pay' },
@@ -142,7 +134,6 @@ export const LANDING_COPY = {
             },
         },
         how: {
-            kicker: 'كيف يعمل',
             title: 'من الطلب إلى أول تحصيل، في أربع خطوات.',
             steps: [
                 { title: 'ترسل طلب الاشتراك', text: 'من هذه الصفحة أو عبر واتساب، مع عدد مشتركيك التقريبي.' },
@@ -152,7 +143,6 @@ export const LANDING_COPY = {
             ],
         },
         appSection: {
-            kicker: 'تطبيق الهاتف',
             title: 'فريقك في الميدان، والأرقام عندك في المكتب.',
             lead: 'القارئ يسجّل قراءة الطبلون، والمحصّل يستلم الدفعة ويطبع الإيصال، وكل شيء يصل إلى صندوقه فوراً.',
             points: [
@@ -172,11 +162,10 @@ export const LANDING_COPY = {
                     { account: '202600027', method: 'تحويل', amount: '72 ₪' },
                 ],
                 action: 'تسجيل دفعة',
-                offline: 'دون اتصال · محفوظ',
+                offline: 'محفوظ دون اتصال',
             },
         },
         pricing: {
-            kicker: 'الخطط',
             title: 'خطة تناسب حجم شبكتك.',
             lead: 'كل الخطط تشمل التطبيق كاملاً وتطبيق الهاتف. تختلف في الحدود والميزات المتقدمة.',
             featured: 'الأكثر طلباً',
@@ -188,7 +177,6 @@ export const LANDING_COPY = {
             emptyCta: 'اطلب عرضاً',
         },
         faq: {
-            kicker: 'أسئلة شائعة',
             title: 'قبل أن تبدأ.',
             lead: 'لم تجد جوابك؟ أرسل لنا طلبك أو راسلنا، ونرد عليك خلال يوم عمل.',
             ask: 'اسألنا مباشرة',
@@ -201,7 +189,6 @@ export const LANDING_COPY = {
             ],
         },
         contact: {
-            kicker: 'تواصل',
             title: 'اطلب اشتراك شركتك.',
             lead: 'املأ النموذج، ونتواصل معك خلال يوم عمل لتجهيز حسابك.',
             steps: ['ترسل الطلب', 'نتصل بك ونتفق على الخطة', 'نجهّز شركتك ونرسل بيانات الدخول'],
@@ -223,8 +210,8 @@ export const LANDING_COPY = {
             whatsappIntro: 'مرحباً، أريد الاشتراك في سوبر باورز.',
         },
         cta: {
-            title: 'جاهز لتنظيم شبكة مولداتك؟',
-            text: 'أرسل طلبك اليوم، ونبدأ معك من أول مشترك.',
+            title: 'أرسل طلبك، ونجهّز شركتك خلال يوم عمل.',
+            text: 'نتواصل معك لنتفق على الخطة، ثم نرسل لك بيانات الدخول.',
             button: 'اطلب اشتراكاً',
             secondary: 'شاهد الخطط',
         },
@@ -252,17 +239,15 @@ export const LANDING_COPY = {
         themeToLight: 'Light theme',
         themeToDark: 'Dark theme',
         hero: {
-            badge: { label: 'New', text: 'The mobile app now works offline' },
             eyebrow: 'Generator subscription management and collection',
             title: ['Every ampere', 'read, billed and collected', 'in one place.'],
             lead: 'Super Powers brings meter readings, bills, collection, cash boxes and reports into one system, with a mobile app for your field team.',
             primary: 'Request access',
             secondary: 'See the plans',
-            proof: ['Fully Arabic', 'Works on the phone', 'Each company’s data kept apart'],
             screenAlt: 'A preview of the Super Powers dashboard: collected in the last 30 days and what needs follow-up',
             preview: {
                 greeting: 'Good evening',
-                scope: 'All branches · Dashboard',
+                scope: 'All branches',
                 range: 'Last 30 days',
                 search: 'Search a subscriber or page…',
                 pay: 'Record payment',
@@ -279,10 +264,6 @@ export const LANDING_COPY = {
                     { label: 'Disconnections in 7 days', value: '0', tone: 'pay' },
                 ],
             },
-            pulse: [
-                { label: 'New reading', value: 'BOX-2412' },
-                { label: 'Collected', value: '287 ₪' },
-            ],
         },
         strip: {
             label: 'Included in every plan',
@@ -295,9 +276,8 @@ export const LANDING_COPY = {
             ],
         },
         problem: {
-            kicker: 'Why Super Powers',
             title: 'Notebooks and spreadsheets can’t keep up with a growing generator network.',
-            lead: 'Super Powers turns every step into one audited record: from the meter reading to the closed cash box and the monthly report.',
+            lead: 'With every new branch the paper grows, and it gets harder to know who read, who paid and where the money went.',
             before: 'Today, on paper',
             after: 'With Super Powers',
             items: [
@@ -316,13 +296,12 @@ export const LANDING_COPY = {
             ],
         },
         features: {
-            kicker: 'Features',
-            title: 'Everything a generator company needs, built for its daily work.',
-            lead: 'From the week’s first reading to the month’s last report, in one system that understands your work.',
+            title: 'From the meter reading to the closed cash box, in one system.',
+            lead: 'Each part feeds the next: the reading makes the bill, the payment enters the box, and the box reaches the report.',
             readings: {
                 title: 'Meter readings',
                 text: 'Weekly reading schedules, routes for readers, and unusual readings flagged before billing.',
-                route: 'Reader route · Area 2',
+                route: 'Area 2 route',
                 progress: '32 of 40 meters',
                 rows: [
                     { box: 'BOX-2410', value: '1,284', status: 'Done', tone: 'pay' },
@@ -379,7 +358,6 @@ export const LANDING_COPY = {
             },
         },
         how: {
-            kicker: 'How it works',
             title: 'From request to first collection, in four steps.',
             steps: [
                 { title: 'You send a request', text: 'From this page or on WhatsApp, with your approximate subscriber count.' },
@@ -389,7 +367,6 @@ export const LANDING_COPY = {
             ],
         },
         appSection: {
-            kicker: 'Mobile app',
             title: 'Your team in the field, the numbers in your office.',
             lead: 'The reader records the meter, the collector takes the payment and prints the receipt, and it all reaches their box at once.',
             points: [
@@ -409,11 +386,10 @@ export const LANDING_COPY = {
                     { account: '202600027', method: 'Transfer', amount: '72 ₪' },
                 ],
                 action: 'Record payment',
-                offline: 'Offline · saved',
+                offline: 'Saved offline',
             },
         },
         pricing: {
-            kicker: 'Plans',
             title: 'A plan for the size of your network.',
             lead: 'Every plan includes the full system and the mobile app. They differ in limits and advanced features.',
             featured: 'Most popular',
@@ -425,7 +401,6 @@ export const LANDING_COPY = {
             emptyCta: 'Request an offer',
         },
         faq: {
-            kicker: 'FAQ',
             title: 'Before you start.',
             lead: 'Didn’t find your answer? Send a request or message us, and we’ll reply within one working day.',
             ask: 'Ask us directly',
@@ -438,7 +413,6 @@ export const LANDING_COPY = {
             ],
         },
         contact: {
-            kicker: 'Contact',
             title: 'Request access for your company.',
             lead: 'Fill in the form and we’ll contact you within one working day to set up your account.',
             steps: ['You send the request', 'We call you and agree on a plan', 'We set up your company and send the sign-in'],
@@ -460,8 +434,8 @@ export const LANDING_COPY = {
             whatsappIntro: 'Hello, I’d like to subscribe to Super Powers.',
         },
         cta: {
-            title: 'Ready to organise your generator network?',
-            text: 'Send your request today, and we’ll start with you from the first subscriber.',
+            title: 'Send your request, and we’ll set up your company within a working day.',
+            text: 'We’ll call to agree on a plan, then send you the sign-in details.',
             button: 'Request access',
             secondary: 'See the plans',
         },

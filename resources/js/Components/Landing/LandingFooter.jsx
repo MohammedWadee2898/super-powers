@@ -1,21 +1,18 @@
 import { buttonVariants, Link } from '@heroui/react';
-import Icon from '@/Components/UI/Icon';
 import { SECTION_IDS } from './LandingHeader';
 import LandingLogo from './LandingLogo';
 
-/** The closing call to request in a lit band, then the platform's mark, its links and the year. */
+/** The closing call to request in a night band, then the platform's mark, its links and the year. */
 export default function LandingFooter({ copy, platform }) {
     return (
         <footer className="sp-footer">
             <div className="sp-container">
-                <div className="sp-cta sp-reveal">
-                    <span className="sp-cta-glow" aria-hidden="true" />
+                <div className="sp-cta">
                     <h2 className="sp-cta-title">{copy.cta.title}</h2>
                     <p className="sp-cta-text">{copy.cta.text}</p>
                     <div className="sp-cta-actions">
                         <Link href="#contact" className={`${buttonVariants({ variant: 'primary', size: 'lg' })} sp-key-lg`}>
                             {copy.cta.button}
-                            <Icon name="chevron-left" className="sp-key-arrow h-4 w-4" />
                         </Link>
                         <Link href="#pricing" className={`${buttonVariants({ variant: 'secondary', size: 'lg' })} sp-key-lg sp-key-soft`}>{copy.cta.secondary}</Link>
                     </div>

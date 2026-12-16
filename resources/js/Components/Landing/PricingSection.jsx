@@ -27,7 +27,7 @@ export default function PricingSection({ copy, plans, onChoosePlan }) {
     return (
         <section id="pricing" className="sp-section" aria-labelledby="pricing-title">
             <div className="sp-container">
-                <SectionHeading id="pricing-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} align="center" />
+                <SectionHeading id="pricing-title" title={copy.title} lead={copy.lead} />
 
                 {ordered.length === 0 ? (
                     <Card className="sp-panel sp-plans-empty">
@@ -42,7 +42,7 @@ export default function PricingSection({ copy, plans, onChoosePlan }) {
                 ) : (
                     <ul className="sp-plans" data-count={ordered.length}>
                         {ordered.map((plan) => (
-                            <li key={plan.id} className="sp-reveal">
+                            <li key={plan.id} className="">
                                 <Card className="sp-panel sp-plan" data-featured={plan.featured ? 'true' : undefined}>
                                     <Card.Header className="sp-plan-head">
                                         <div className="sp-plan-title-row">

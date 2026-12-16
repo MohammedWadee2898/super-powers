@@ -30,7 +30,7 @@ const RAIL = ['home', 'users', 'gauge', 'wallet', 'chart', 'cog'];
  * technology (its label says what it shows) and out of the tab order.
  */
 export default function ProductPreview({ copy }) {
-    const { preview, pulse } = copy;
+    const { preview } = copy;
     const { line, area, last } = chartPaths(DAYS);
 
     return (
@@ -105,16 +105,6 @@ export default function ProductPreview({ copy }) {
                 </div>
             </div>
 
-            {pulse.map((event, index) => (
-                <div key={event.label} className="sp-pulse" data-position={index} aria-hidden="true">
-                    <span className="sp-pulse-icon"><Icon name={index === 0 ? 'gauge' : 'check'} className="h-4 w-4" /></span>
-                    <span className="sp-pulse-text">
-                        <span className="sp-pulse-label">{event.label}</span>
-                        <bdi dir="ltr" className="sp-pulse-value">{event.value}</bdi>
-                    </span>
-                    <span className="sp-pulse-dot" />
-                </div>
-            ))}
         </figure>
     );
 }

@@ -14,8 +14,8 @@ export default function AppSection({ copy, appLabels, appDownloadUrl }) {
         <section id="app" className="sp-section sp-section-tinted" aria-labelledby="app-title">
             <div className="sp-container sp-app-row">
                 <div className="sp-app-copy">
-                    <SectionHeading id="app-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
-                    <ul className="sp-checks sp-reveal">
+                    <SectionHeading id="app-title" title={copy.title} lead={copy.lead} />
+                    <ul className="sp-checks">
                         {copy.points.map((point) => (
                             <li key={point}>
                                 <span className="sp-check" aria-hidden="true"><Icon name="check" className="h-4 w-4" /></span>
@@ -23,7 +23,7 @@ export default function AppSection({ copy, appLabels, appDownloadUrl }) {
                             </li>
                         ))}
                     </ul>
-                    <div className="sp-app-links sp-reveal">
+                    <div className="sp-app-links">
                         <AppLinks
                             labels={appLabels}
                             downloadUrl={appDownloadUrl}
@@ -60,7 +60,6 @@ export default function AppSection({ copy, appLabels, appDownloadUrl }) {
                             <span className="sp-phone-action">{phone.action}</span>
                         </div>
                     </div>
-                    <span className="sp-phone-halo" />
                 </div>
             </div>
         </section>

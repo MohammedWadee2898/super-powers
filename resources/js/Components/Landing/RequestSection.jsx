@@ -43,8 +43,8 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
         <section id="contact" className="sp-section" aria-labelledby="contact-title">
             <div className="sp-container sp-contact-row">
                 <div className="sp-contact-intro">
-                    <SectionHeading id="contact-title" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
-                    <ol className="sp-contact-steps sp-reveal">
+                    <SectionHeading id="contact-title" title={copy.title} lead={copy.lead} />
+                    <ol className="sp-contact-steps">
                         {copy.steps.map((step, index) => (
                             <li key={step}>
                                 <bdi dir="ltr" className="sp-contact-step-number">{index + 1}</bdi>
@@ -54,7 +54,7 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
                     </ol>
                 </div>
 
-                <form onSubmit={submit} data-errors-inline className="sp-panel sp-request sp-reveal" aria-labelledby="contact-title">
+                <form onSubmit={submit} data-errors-inline className="sp-panel sp-request" aria-labelledby="contact-title">
                     {sent && (
                         <Alert status="success" className="sp-request-sent">
                             <Alert.Indicator />
