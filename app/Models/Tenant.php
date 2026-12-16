@@ -6,7 +6,9 @@ use App\Enums\TenantStatus;
 use App\Support\Tenancy\TenantDatabaseConfig;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDomains;
@@ -22,7 +24,10 @@ use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
  * restored (isRestoring). `install_defaults` marks the
  * single-company install brought in by `tenants:adopt`: the server's own SMS
  * account (services.sms) and default identity (resources/brand/default.json)
- * are its, and no other company's.
+ * are its, and no other company's. `contact_phone` and `contact_email` are
+ * how the platform reaches the company (renewal reminders, WhatsApp links);
+ * `suspended_at` is when it was last suspended (for platform:archive-companies),
+ * kept while it stays suspended.
  *
  * @property string $id
  * @property string $name
@@ -64,6 +69,50 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             'status' => TenantStatus::class,
             'tenancy_db_password' => 'encrypted',
         ];
+    }
+
+    /**
+     * A company being suspended keeps when it happened; leaving suspension forgets it.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $tenant): void {
+            if (! $tenant->isDirty('status')) {
+                return;
+            }
+
+            if ($tenant->status === TenantStatus::Suspended) {
+                $tenant->setAttribute('suspended_at', now()->toIso8601String());
+            } elseif ($tenant->status !== TenantStatus::Archived) {
+                $tenant->setAttribute('suspended_at', null);
+            }
+        });
+    }
+
+    /** When the company was suspended; for one suspended before this was kept, its record's last change. */
+    public function suspendedAt(): ?CarbonInterface
+    {
+        $at = $this->getAttribute('suspended_at');
+
+        return $at !== null ? Carbon::parse($at) : ($this->status === TenantStatus::Suspended ? $this->updated_at : null);
+    }
+
+    public function contactPhone(): ?string
+    {
+        return $this->getAttribute('contact_phone') ?: null;
+    }
+
+    public function contactEmail(): ?string
+    {
+        return $this->getAttribute('contact_email') ?: null;
+    }
+
+    /**
+     * @return HasMany<TenantPayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(TenantPayment::class);
     }
 
     public function database(): TenantDatabaseConfig

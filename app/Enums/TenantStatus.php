@@ -20,6 +20,9 @@ enum TenantStatus: string
     /** Its subscription ended: closed as a suspended company is, its data kept. */
     case Cancelled = 'cancelled';
 
+    /** Suspended long enough to be put away (platform:archive-companies, after a final backup): closed, its data kept until the owner deletes it from the panel. */
+    case Archived = 'archived';
+
     public function label(): string
     {
         return match ($this) {
@@ -27,6 +30,7 @@ enum TenantStatus: string
             self::Active => 'Company active',
             self::Suspended => 'Company suspended',
             self::Cancelled => 'Company cancelled',
+            self::Archived => 'Company archived',
         };
     }
 

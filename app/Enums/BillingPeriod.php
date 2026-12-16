@@ -20,4 +20,14 @@ enum BillingPeriod: string
             self::Yearly => 'Billed yearly',
         };
     }
+
+    /** The months one period covers: what a payment for the plan extends it by, by default. */
+    public function months(): int
+    {
+        return match ($this) {
+            self::Monthly => 1,
+            self::Quarterly => 3,
+            self::Yearly => 12,
+        };
+    }
 }

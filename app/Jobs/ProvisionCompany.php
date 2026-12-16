@@ -67,7 +67,7 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $provisioning = $this->provisioning->fresh('plan');
+        $provisioning = $this->provisioning->fresh(['plan', 'signupRequest']);
 
         try {
             $password = $provisioner->create(
@@ -78,6 +78,8 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
                 $provisioning->database_name === null,
                 $provisioning->admin_username,
                 $provisioning->admin_name,
+                // Marks the company as this provisioning's own: only it is ever undone here.
+                ['provisioning_id' => $provisioning->id],
             );
         } catch (Throwable $exception) {
             report($exception);
@@ -103,7 +105,11 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
     private function finish(CompanyProvisioning $provisioning, string $password): void
     {
         DB::connection($provisioning->getConnectionName())->transaction(function () use ($provisioning, $password): void {
-            Tenant::query()->findOrFail($provisioning->tenant_id)->forceFill(['status' => $provisioning->company_status])->save();
+            Tenant::query()->findOrFail($provisioning->tenant_id)->forceFill([
+                'status' => $provisioning->company_status,
+                'contact_phone' => $provisioning->contact_phone ?? $provisioning->signupRequest?->phone,
+                'contact_email' => $provisioning->contact_email,
+            ])->save();
 
             if ($provisioning->plan_id !== null) {
                 TenantPlan::query()->create([
@@ -131,14 +137,15 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Remove the company just made: its record, addresses and the database
-     * made for it (a database made beforehand on the hosting panel is kept).
+     * Remove the company this provisioning made: its record, addresses and
+     * the database made for it (a database made beforehand on the hosting
+     * panel is kept). A company it did not make is never touched.
      */
     private function undo(CompanyProvisioning $provisioning): void
     {
         $tenant = Tenant::query()->find($provisioning->tenant_id);
 
-        if ($tenant === null) {
+        if ($tenant === null || $tenant->getAttribute('provisioning_id') !== $provisioning->id) {
             return;
         }
 
@@ -150,9 +157,11 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * The run failed or was stopped (its timeout): marked failed and audited,
-     * only while it is still pending or running (claimed by this run), so a
-     * provisioning that got as far as ready is never touched.
+     * The run failed or was stopped (its timeout, a worker that died): marked
+     * failed and audited, only while it is still pending or running (claimed
+     * by this run), so a provisioning that got as far as ready is never
+     * touched. A company left half made by a run stopped half way is undone,
+     * so the code can be asked for again and two companies never come of it.
      */
     public function failed(?Throwable $exception): void
     {
@@ -160,6 +169,7 @@ class ProvisionCompany implements ShouldBeUnique, ShouldQueue
             ->update(['status' => ProvisioningStatus::Failed, 'error' => $exception?->getMessage()]);
 
         if ($marked > 0) {
+            rescue(fn () => $this->undo($this->provisioning));
             PlatformAuditLog::record('company.failed', $this->provisioning->tenant_id, ['error' => $exception?->getMessage()], PlatformAdmin::query()->find($this->provisioning->platform_admin_id));
         }
     }

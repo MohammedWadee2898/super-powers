@@ -8,7 +8,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * A company's new status: trial, active, suspended or cancelled.
+ * A company's new status: trial, active, suspended or cancelled. Archived
+ * is the scheduler's alone (platform:archive-companies, after a final backup).
  */
 class UpdateCompanyStatusRequest extends FormRequest
 {
@@ -22,7 +23,7 @@ class UpdateCompanyStatusRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['status' => ['required', Rule::enum(TenantStatus::class)]];
+        return ['status' => ['required', Rule::enum(TenantStatus::class)->except([TenantStatus::Archived])]];
     }
 
     public function attributes(): array

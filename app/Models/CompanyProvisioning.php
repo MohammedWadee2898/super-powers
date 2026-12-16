@@ -19,7 +19,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  * @property TenantStatus $company_status
  */
 #[Fillable([
-    'tenant_id', 'name', 'domain', 'database_name', 'admin_username', 'admin_name',
+    'tenant_id', 'name', 'domain', 'database_name', 'admin_username', 'admin_name', 'contact_phone', 'contact_email',
     'plan_id', 'company_status', 'ends_at', 'trial_ends_at', 'signup_request_id', 'platform_admin_id',
 ])]
 #[Hidden(['admin_password'])]
@@ -39,6 +39,14 @@ class CompanyProvisioning extends Model
             'trial_ends_at' => 'date',
             'credentials_shown_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<SignupRequest, $this>
+     */
+    public function signupRequest(): BelongsTo
+    {
+        return $this->belongsTo(SignupRequest::class);
     }
 
     /**

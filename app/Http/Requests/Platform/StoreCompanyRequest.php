@@ -41,11 +41,14 @@ class StoreCompanyRequest extends FormRequest
             'database_name' => ['nullable', 'string', 'regex:'.TenantProvisioner::DATABASE_NAME_PATTERN],
             'admin_username' => ['required', 'string', 'alpha_dash:ascii', 'max:50'],
             'admin_name' => ['required', 'string', 'max:120'],
-            'plan_id' => ['nullable', 'integer', Rule::exists(Plan::class, 'id')],
+            // A trial ends with its plan's trial end: without a plan it never would.
+            'plan_id' => ['nullable', 'required_if:status,trial', 'integer', Rule::exists(Plan::class, 'id')],
             'status' => ['required', Rule::in([TenantStatus::Trial->value, TenantStatus::Active->value])],
             'trial_days' => ['nullable', 'required_if:status,trial', 'integer', 'min:1', 'max:365'],
             'months' => ['nullable', 'integer', 'min:1', 'max:120'],
-            'signup_request_id' => ['nullable', 'integer', Rule::exists(SignupRequest::class, 'id')],
+            'signup_request_id' => ['nullable', 'integer', Rule::exists(SignupRequest::class, 'id')->whereNull('tenant_id')],
+            'contact_phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9٠-٩\s-]{6,20}$/u'],
+            'contact_email' => ['nullable', 'string', 'email', 'max:190'],
         ];
     }
 
@@ -55,6 +58,11 @@ class StoreCompanyRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
+            // A request becomes one company only: pressing again (another tab, a double press) is refused while the first is made.
+            if ($this->filled('signup_request_id') && CompanyProvisioning::query()->where('signup_request_id', $this->integer('signup_request_id'))->whereIn('status', [...ProvisioningStatus::inProgress(), ProvisioningStatus::Ready])->exists()) {
+                $validator->errors()->add('signup_request_id', 'هذا الطلب أصبح شركة أو قيد التجهيز.');
+            }
+
             if ($validator->errors()->hasAny(['code', 'domain'])) {
                 return;
             }
@@ -88,6 +96,9 @@ class StoreCompanyRequest extends FormRequest
             'status' => 'الحالة',
             'trial_days' => 'أيام التجربة',
             'months' => 'المدة بالأشهر',
+            'signup_request_id' => 'طلب الاشتراك',
+            'contact_phone' => 'هاتف الشركة',
+            'contact_email' => 'بريد الشركة',
         ];
     }
 }
