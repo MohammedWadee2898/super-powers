@@ -6,6 +6,7 @@ use App\Enums\PermissionKey;
 use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\User;
+use App\Support\NotCommonPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
@@ -130,6 +131,14 @@ class PasswordStrengthTest extends TestCase
         $this->assertFalse(Validator::make(['password' => 'qwerty123456'], ['password' => Password::default()])->passes());
         $this->assertTrue(Validator::make(['password' => 'river7stone'], ['password' => Password::default()])->passes());
         Http::assertNothingSent();
+    }
+
+    public function test_a_short_username_is_refused_only_as_the_whole_password(): void
+    {
+        $this->assertFalse(NotCommonPassword::isGuessable('Natalia2026x', ['ali']));
+        $this->assertTrue(NotCommonPassword::isGuessable('ali1234567', ['ali']));
+        $this->assertTrue(NotCommonPassword::isGuessable('zaid.2026.home', ['zaid']));
+        $this->assertTrue(NotCommonPassword::isGuessable('Gaza-Power-2026', ['gaza-power']));
     }
 
     public function test_the_refusal_explains_itself_in_arabic(): void

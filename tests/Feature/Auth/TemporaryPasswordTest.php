@@ -87,6 +87,7 @@ class TemporaryPasswordTest extends TestCase
         $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'short'))->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'admin12345'))->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'test-2026-x'))->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'First-Admin-2026'))->assertUnprocessable()->assertJsonValidationErrors('password');
 
         $this->assertTrue($user->refresh()->must_change_password);
         $this->assertSame(0, MobileAccessToken::query()->count());

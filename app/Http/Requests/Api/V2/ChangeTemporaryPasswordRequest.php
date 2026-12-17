@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Api\V2;
 
+use App\Support\Api\PasswordChangeTicket;
+use App\Support\NotCommonPassword;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
@@ -27,7 +29,12 @@ class ChangeTemporaryPasswordRequest extends FormRequest
         return [
             'change_ticket' => ['required', 'string', 'max:2000'],
             'current_password' => ['required', 'string'],
-            'password' => ['required', Password::defaults(), 'confirmed', 'different:current_password'],
+            'password' => [
+                'required', Password::defaults(),
+                // The ticket's account has no username in this form: checked against it here.
+                new NotCommonPassword(array_values(array_filter([PasswordChangeTicket::user((string) $this->input('change_ticket'))?->username]))),
+                'confirmed', 'different:current_password',
+            ],
             'remember' => ['nullable', 'boolean'],
             'device_name' => ['nullable', 'string', 'max:100'],
             'client' => ['nullable', 'in:web'],

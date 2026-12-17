@@ -39,6 +39,11 @@ class NotCommonPassword implements DataAwareRule, ValidationRule
     private array $data = [];
 
     /**
+     * @param  list<string>  $personalWords  more of the account's own words (its username where the form has none)
+     */
+    public function __construct(private array $personalWords = []) {}
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function setData(array $data): static
@@ -75,8 +80,14 @@ class NotCommonPassword implements DataAwareRule, ValidationRule
 
         foreach ($personalWords as $word) {
             $word = mb_strtolower(trim($word));
+            $wordLetters = preg_replace('/[^\p{L}]+/u', '', $word);
 
-            if (mb_strlen($word) >= 3 && (str_contains($lower, $word) || $letters === preg_replace('/[^\p{L}]+/u', '', $word))) {
+            // A short word ("ali") only when it is all the password's letters, so "Natalia2026x" stays allowed.
+            if ($wordLetters !== '' && $letters === $wordLetters) {
+                return true;
+            }
+
+            if (mb_strlen($word) >= 4 && str_contains($lower, $word)) {
                 return true;
             }
         }
@@ -93,6 +104,7 @@ class NotCommonPassword implements DataAwareRule, ValidationRule
     private function personalWords(): array
     {
         return array_values(array_filter([
+            ...$this->personalWords,
             is_string($this->data['username'] ?? null) ? $this->data['username'] : null,
             request()->user()?->username,
             tenant()?->getTenantKey(),
