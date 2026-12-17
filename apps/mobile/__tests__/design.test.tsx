@@ -126,6 +126,23 @@ describe('amounts', () => {
   });
 });
 
+describe('the amount keypad', () => {
+  it('is laid out left to right like a phone keypad, whatever the page direction', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: '1' });
+    const detail: SubscriptionDetail = {
+      subscription: { id: 1, full_name: 'محمد سالم', account_number: 'A-100', balance: '150.00', status: 'active', minimum_payment: '40.00' },
+      permissions: { record_payment: true, payment_methods: ['cash'] },
+    };
+    mockServer({ 'GET subscriptions/1': () => ({ body: detail }) });
+
+    await renderScreen(<PaymentScreen />);
+    const pad = await screen.findByTestId('amount-keypad');
+
+    expect(pad.props.dir).toBe('ltr');
+    expect(pad.props.style).toMatchObject({ direction: 'ltr' });
+  });
+});
+
 describe('the home hero and more', () => {
   it("shows today's total in the hero", async () => {
     signedIn(withRole('collector', 'collections.search', 'collections.payment'));

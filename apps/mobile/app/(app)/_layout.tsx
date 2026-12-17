@@ -3,6 +3,7 @@ import { Redirect, router, Stack, usePathname } from 'expo-router';
 
 import { refreshMe } from '@/auth/session';
 import { usePendingTotal } from '@/hooks/field';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { ar } from '@/i18n/ar';
 import { tabOf, tabsFor } from '@/screens/tabs';
 import { useSessionStore } from '@/store/session';
@@ -20,6 +21,7 @@ export default function SignedInLayout() {
   const me = useSessionStore((state) => state.me);
   const online = useSessionStore((state) => state.online);
   const pending = usePendingTotal();
+  useConnectivity(token !== null);
   const pathname = usePathname();
   const tabs = tabsFor(me);
   const current = tabOf(pathname, tabs);
