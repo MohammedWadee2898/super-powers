@@ -4,6 +4,7 @@ namespace App\Support\Closing;
 
 use App\Models\Branch;
 use App\Models\Subscription;
+use App\Support\Branches\BranchDomainScope;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +30,7 @@ class BranchLock
      */
     public static function runForSubscription(int $subscriptionId, callable $operation): mixed
     {
-        return self::run((int) Subscription::query()->whereKey($subscriptionId)->value('branch_id'), $operation);
+        // Read past the branch view: the lock is the subscription's own branch, whatever branch the actor is looking at.
+        return self::run((int) Subscription::query()->withoutGlobalScope(BranchDomainScope::class)->whereKey($subscriptionId)->value('branch_id'), $operation);
     }
 }
