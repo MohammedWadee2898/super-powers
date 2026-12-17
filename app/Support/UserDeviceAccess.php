@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +15,51 @@ use Illuminate\Validation\ValidationException;
 class UserDeviceAccess
 {
     public const LIMIT_MESSAGE = 'This device\'s session ended after a sign-in from another device. Sign in again to continue.';
+
+    /** How long a device told it was signed out can still be told why (its session or token is already gone). */
+    private const ENDED_NOTE_DAYS = 2;
+
+    /**
+     * What the last sign-in on this request signed out to make room:
+     * `web` for a browser session, `app` for a phone or web-app token.
+     *
+     * @var list<string>
+     */
+    private array $signedOut = [];
+
+    /**
+     * The kinds of device the sign-in just made signed out (empty when there was room).
+     *
+     * @return list<string>
+     */
+    public function signedOutDevices(): array
+    {
+        return array_values(array_unique($this->signedOut));
+    }
+
+    /** The Arabic notice for whoever just signed in, naming what was signed out. */
+    public static function signedOutNotice(array $kinds): ?string
+    {
+        if ($kinds === []) {
+            return null;
+        }
+
+        $what = in_array('web', $kinds, true) && in_array('app', $kinds, true) ? 'الموقع والتطبيق' : (in_array('web', $kinds, true) ? 'الموقع' : 'التطبيق');
+
+        return "سُجّل خروج حسابك من {$what} على جهاز آخر لأن حسابك يسمح بعدد محدود من الأجهزة.";
+    }
+
+    /** Whether this browser session (by its id) was signed out by a sign-in elsewhere; told once. */
+    public static function pullWebEndedNote(string $sessionId): bool
+    {
+        return (bool) Cache::pull('device-ended:web:'.hash('sha256', $sessionId));
+    }
+
+    /** Whether this app token was signed out by a sign-in elsewhere; told once. */
+    public static function pullAppEndedNote(?string $plainTextToken): bool
+    {
+        return $plainTextToken !== null && (bool) Cache::pull('device-ended:app:'.hash('sha256', $plainTextToken));
+    }
 
     public function prepareWebLogin(User $user): void
     {
@@ -121,7 +167,12 @@ class UserDeviceAccess
         foreach (array_slice($devices, 0, $removeCount) as $device) {
             [$type, $id] = explode(':', $device['identity'], 2);
             if ($type === 'mobile') {
+                $hash = MobileAccessToken::query()->where('user_id', $user->id)->whereKey($id)->value('token_hash');
                 MobileAccessToken::query()->where('user_id', $user->id)->whereKey($id)->delete();
+                if ($hash !== null) {
+                    Cache::put('device-ended:app:'.$hash, true, now()->addDays(self::ENDED_NOTE_DAYS));
+                    $this->signedOut[] = 'app';
+                }
 
                 continue;
             }
@@ -130,6 +181,8 @@ class UserDeviceAccess
                 continue;
             }
             DB::table('user_login_devices')->where('user_id', $user->id)->where('id', $id)->delete();
+            Cache::put('device-ended:web:'.$registration->session_hash, true, now()->addDays(self::ENDED_NOTE_DAYS));
+            $this->signedOut[] = 'web';
             if (config('session.driver') === 'database') {
                 $sessions = DB::connection(config('session.connection'))->table(config('session.table', 'sessions'));
                 $sessionIds = (clone $sessions)->where('user_id', $user->id)->pluck('id')

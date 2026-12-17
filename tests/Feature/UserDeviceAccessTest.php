@@ -94,6 +94,49 @@ class UserDeviceAccessTest extends TestCase
         $response->assertHeader('Cache-Control', 'no-store, private');
     }
 
+    public function test_a_browser_signed_out_by_another_sign_in_is_told_why_on_the_login_page_once(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->app->forgetInstance('session.store');
+        $this->app['session']->forgetDrivers();
+        $user = User::factory()->superAdmin()->create();
+        $this->post(route('login'), $this->credentials($user))->assertSessionHasNoErrors();
+        $firstId = session()->getId();
+        $this->anotherBrowser();
+        $this->post(route('login'), $this->credentials($user))->assertSessionHasNoErrors();
+        Auth::forgetGuards();
+
+        $this->withCookie(config('session.cookie'), $firstId)->get(route('login'))
+            ->assertInertia(fn ($page) => $page->component('Auth/Login')->where('deviceEndedMessage', __(UserDeviceAccess::LIMIT_MESSAGE)));
+        $this->assertStringContainsString('تم تسجيل الدخول', __(UserDeviceAccess::LIMIT_MESSAGE));
+        // Told once: a later visit shows the plain page.
+        $this->withCookie(config('session.cookie'), $firstId)->get(route('login'))
+            ->assertInertia(fn ($page) => $page->where('deviceEndedMessage', null));
+    }
+
+    public function test_an_app_signed_out_by_another_sign_in_gets_the_device_limit_message_and_the_new_login_says_who_was_signed_out(): void
+    {
+        $user = User::factory()->superAdmin()->create();
+        $first = $this->postJson(route('mobile.login'), $this->credentials($user))->assertOk()
+            ->assertJsonPath('signed_out_devices', [])->assertJsonPath('notice', null)->json('token');
+
+        $this->postJson(route('mobile.login'), $this->credentials($user))->assertOk()
+            ->assertJsonPath('signed_out_devices', ['app'])
+            ->assertJsonPath('notice', fn (string $notice): bool => str_contains($notice, 'التطبيق'));
+
+        $this->withHeader('Authorization', 'Bearer '.$first)->getJson(route('mobile.me'))->assertUnauthorized()
+            ->assertJsonPath('message', __(UserDeviceAccess::LIMIT_MESSAGE));
+        // Told once; afterwards it is a plain unauthenticated answer.
+        $this->withHeader('Authorization', 'Bearer '.$first)->getJson(route('mobile.me'))->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
+    }
+
+    public function test_the_notice_names_the_website_when_a_browser_was_signed_out(): void
+    {
+        $this->assertNull(UserDeviceAccess::signedOutNotice([]));
+        $this->assertStringContainsString('الموقع', (string) UserDeviceAccess::signedOutNotice(['web']));
+        $this->assertStringContainsString('الموقع والتطبيق', (string) UserDeviceAccess::signedOutNotice(['web', 'app']));
+    }
+
     public function test_the_configured_limit_is_shared_between_the_website_and_mobile_and_logout_releases_a_slot(): void
     {
         $user = User::factory()->superAdmin()->create(['max_devices' => 2]);

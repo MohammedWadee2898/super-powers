@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\UserDeviceAccess;
 use App\Models\CashBox;
 use App\Models\CashBoxPayment;
 use App\Models\DisconnectionListItem;
@@ -48,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // The reading and closing schedules are read by every week and period calculation, so loaded once per request or job.
+        // One per request: the sign-in that signs a device out and the response that says so share it.
+        $this->app->scoped(UserDeviceAccess::class);
         $this->app->scoped(BranchSettings::class);
 
         // The company's identity is read once per request: every page, its head and its printouts show it.

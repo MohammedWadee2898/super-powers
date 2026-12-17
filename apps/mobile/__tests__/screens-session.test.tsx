@@ -6,6 +6,7 @@ import HomeScreen from '../app/(app)/home';
 import AccountScreen from '../app/(app)/account';
 import ChangePasswordScreen from '../app/(onboarding)/change-password';
 import LoginScreen from '../app/(onboarding)/login';
+import SuspendedScreen from '../app/suspended';
 import { readStoredSession } from '@/auth/secureStorage';
 import { readCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
@@ -93,6 +94,19 @@ describe('sign in (F02)', () => {
 
     expect(await screen.findByText('بيانات الدخول غير صحيحة.')).toBeOnTheScreen();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows a friendly suspended screen for a suspended company and returns home on retry', async () => {
+    signedIn();
+    useSessionStore.getState().markSuspended('حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+
+    await renderScreen(<SuspendedScreen />);
+    expect(screen.getByText('حساب الشركة موقوف. تواصل مع إدارة المنصة.')).toBeOnTheScreen();
+    expect(screen.getByText(/للتجديد: تواصل مع إدارة المنصة/)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(useSessionStore.getState().suspended).toBeNull();
+    expect(router.replace).toHaveBeenCalledWith('/home');
   });
 
   it('replaces a temporary password with the sign-in ticket, then goes home', async () => {

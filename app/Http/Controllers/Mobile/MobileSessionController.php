@@ -40,9 +40,14 @@ class MobileSessionController extends Controller
         $refusal = $user->appSignInRefusal();
         abort_if($refusal !== null, 403, $refusal['message'] ?? '');
 
+        $devices = app(UserDeviceAccess::class);
+        $token = $devices->issueMobile($user, $request->bearerToken(), $request->boolean('remember'));
+
         return response()->json([
             'user' => new SessionUserResource($user),
-            'token' => app(UserDeviceAccess::class)->issueMobile($user, $request->bearerToken(), $request->boolean('remember')),
+            'token' => $token,
+            'signed_out_devices' => $devices->signedOutDevices(),
+            'notice' => UserDeviceAccess::signedOutNotice($devices->signedOutDevices()),
         ]);
     }
 

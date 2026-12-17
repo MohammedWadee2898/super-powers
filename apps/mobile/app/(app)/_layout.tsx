@@ -13,13 +13,14 @@ import { AppFrame, LoadingState, Screen, StatusStrip, TabBar } from '@/ui';
 
 /**
  * The signed-in screens. A 401 for this session sends the reader to sign in,
- * a 426 to the update screen; /me is fetched on entry and on return to the app.
+ * a 426 to the update screen, a 423 `tenant_suspended` to the suspended screen; /me is fetched on entry and on return to the app.
  * The connection and pending pills are always on top; the four tabs show on
  * the tabs' own screens.
  */
 export default function SignedInLayout() {
   const token = useSessionStore((state) => state.token);
   const upgrade = useSessionStore((state) => state.upgrade);
+  const suspended = useSessionStore((state) => state.suspended);
   const me = useSessionStore((state) => state.me);
   const online = useSessionStore((state) => state.online);
   const pending = usePendingTotal();
@@ -46,6 +47,9 @@ export default function SignedInLayout() {
 
   if (upgrade) {
     return <Redirect href="/update-required" />;
+  }
+  if (suspended) {
+    return <Redirect href="/suspended" />;
   }
   if (!token) {
     if (restoring) {

@@ -108,6 +108,21 @@ describe('the client around the session', () => {
     resetClock();
   });
 
+  it('reports a 423 tenant_suspended for the suspended screen, and not a read-only 423', async () => {
+    const onSuspended = jest.fn();
+    let code = 'tenant_suspended';
+    const fetchImpl = jest.fn<FetchLike>(async () => new Response(JSON.stringify({ message: 'حساب الشركة موقوف. تواصل مع إدارة المنصة.', code }), { status: 423 }));
+    const client = createApiClient({ baseUrl: 'https://ma.example.test/api/v2', getToken: () => 'token-1', getDeviceId: () => 'device-1', onSuspended, fetchImpl });
+
+    await expect(client.request('me')).rejects.toMatchObject({ status: 423, code: 'tenant_suspended' });
+    expect(onSuspended).toHaveBeenCalledTimes(1);
+    expect(onSuspended.mock.calls[0][0]).toMatchObject({ message: 'حساب الشركة موقوف. تواصل مع إدارة المنصة.' });
+
+    code = 'tenant_read_only';
+    await expect(client.request('me')).rejects.toMatchObject({ code: 'tenant_read_only' });
+    expect(onSuspended).toHaveBeenCalledTimes(1);
+  });
+
   it('on the web, where the cookie carries the token, reports a 401 with the session the request belonged to', async () => {
     const onUnauthorized = jest.fn();
     let session = 'cookie-session:first';

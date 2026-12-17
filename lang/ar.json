@@ -790,7 +790,7 @@
     "Has a credit balance": "له رصيد دائن",
     "Subscription type": "نوع الاشتراك",
     "The last active system administrator cannot be deactivated, change role or be deleted; add another system administrator first.": "لا يمكن إيقاف آخر مدير نظام فعّال أو تغيير دوره أو حذفه؛ أضف مدير نظام آخر أولًا.",
-    "This device's session ended after a sign-in from another device. Sign in again to continue.": "انتهت جلسة هذا الجهاز بعد تسجيل الدخول من جهاز آخر. سجّل الدخول مجددًا للمتابعة.",
+    "This device's session ended after a sign-in from another device. Sign in again to continue.": "تم تسجيل الدخول بحسابك من جهاز آخر، فانتهت جلسة هذا الجهاز. سجّل الدخول مجددًا للمتابعة.",
     "The SMS gateway's sending address is not set.": "لم يُضبط رابط إرسال بوابة الرسائل.",
     "The SMS gateway's address must start with https://.": "رابط الإرسال يجب أن يبدأ بـ https://.",
     "The SMS gateway's address must start with https:// or http://.": "رابط الإرسال يجب أن يبدأ بـ https:// أو http://.",
