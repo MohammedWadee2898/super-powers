@@ -12,8 +12,9 @@ test('strong passwords support Arabic and do not rate reused passwords as strong
     assert.ok(passwordStrength('كلمةالمرور123!', 'كلمةالمرور123!').score < 4);
 });
 
-test('the minimum is eight characters without requiring both letters and numbers', () => {
-    assert.equal(passwordStrength('1234567', 'old').checks[0], false);
-    assert.equal(passwordStrength('12345678', 'old').checks[0], true);
-    assert.equal(passwordStrength('abcdefgh', 'old').checks[0], true);
+test('the minimum is ten characters with letters and numbers, as the server asks', () => {
+    assert.equal(passwordStrength('river7sto', 'old').checks[0], false);
+    assert.deepEqual(passwordStrength('river7stone', 'old').checks.slice(0, 3), [true, true, true]);
+    assert.equal(passwordStrength('5839201746', 'old').checks[1], false);
+    assert.equal(passwordStrength('riverstone', 'old').checks[2], false);
 });

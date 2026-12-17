@@ -85,6 +85,8 @@ class TemporaryPasswordTest extends TestCase
         $this->asApp()->postJson('/api/v2/password', [...$this->change($ticket), 'password_confirmation' => 'other-password-2026'])
             ->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'short'))->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'admin12345'))->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->asApp()->postJson('/api/v2/password', $this->change($ticket, new: 'test-2026-x'))->assertUnprocessable()->assertJsonValidationErrors('password');
 
         $this->assertTrue($user->refresh()->must_change_password);
         $this->assertSame(0, MobileAccessToken::query()->count());
@@ -96,8 +98,9 @@ class TemporaryPasswordTest extends TestCase
         $this->actingAs($user)->from('/profile')->put('/password', ['current_password' => 'password', 'password' => 'password', 'password_confirmation' => 'password'])
             ->assertSessionHasErrorsIn('updatePassword', ['password' => 'اختر كلمة مرور جديدة غير الحالية.']);
 
-        $this->asApp()->postJson('/api/v2/password', $this->change($this->ticket(), new: 'password'))
-            ->assertUnprocessable()->assertJsonPath('errors.password.0', 'اختر كلمة مرور جديدة غير المؤقتة.');
+        $errors = $this->asApp()->postJson('/api/v2/password', $this->change($this->ticket(), new: 'password'))
+            ->assertUnprocessable()->json('errors.password');
+        $this->assertContains('اختر كلمة مرور جديدة غير المؤقتة.', $errors);
 
         $this->assertTrue($user->refresh()->must_change_password);
     }

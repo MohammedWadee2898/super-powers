@@ -360,8 +360,8 @@ class UserTypeTest extends TestCase
         return [
             'name' => 'New Employee',
             'username' => 'new.employee',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
         ];
     }
 }

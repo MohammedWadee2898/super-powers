@@ -27,8 +27,8 @@ class UserModelTest extends TestCase
         $this->actingAs($superAdmin)->post(route('users.store'), [
             'name' => 'Dana Entry',
             'username' => 'dana.entry',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $branch->id,
             'is_active' => '1',
         ])->assertRedirect(route('users.index'));

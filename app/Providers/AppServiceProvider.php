@@ -19,6 +19,7 @@ use App\Support\Closing\ClosingLedgerSync;
 use App\Support\Messaging\LogSmsGateway;
 use App\Support\Messaging\SmsGateway;
 use App\Support\Messaging\SmsGatewayFactory;
+use App\Support\NotCommonPassword;
 use App\Support\OperationsAlert;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\ReportCache;
@@ -129,7 +130,8 @@ class AppServiceProvider extends ServiceProvider
             $model::saved(fn () => ReportCache::touch(ReportCache::ACTIVITY));
             $model::deleted(fn () => ReportCache::touch(ReportCache::ACTIVITY));
         }
-        Password::defaults(fn (): Password => Password::min(8));
+        // Checked here, offline: long enough, letters and digits, and not a common or personal word.
+        Password::defaults(fn (): Password => Password::min(10)->letters()->numbers()->rules([new NotCommonPassword]));
 
         // The company's name and logo: every plan has them, set by the Super Admin.
         Gate::define('manage-brand', fn (User $user): bool => $user->isSuperAdmin());
