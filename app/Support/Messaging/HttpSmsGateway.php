@@ -3,6 +3,7 @@
 namespace App\Support\Messaging;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -33,8 +34,6 @@ class HttpSmsGateway implements SmsGateway
             throw new SmsDeliveryFailed(__('The SMS gateway\'s sending address is not set.'));
         }
 
-        $pinnedAddress = ProviderUrlGuard::check($this->config['url']);
-
         parse_str((string) $this->config['extra_params'], $extra);
 
         $fields = [
@@ -55,12 +54,7 @@ class HttpSmsGateway implements SmsGateway
             }
         }
 
-        $request = Http::connectTimeout(5)->timeout(15)->withoutRedirecting()->acceptJson()
-            ->withOptions(['curl' => [CURLOPT_RESOLVE => [$pinnedAddress]]]);
-
-        if (filled($this->config['token'])) {
-            $request = $request->withToken($this->config['token']);
-        }
+        $request = $this->request();
 
         try {
             $response = strtolower($this->config['method']) === 'get'
@@ -87,6 +81,24 @@ class HttpSmsGateway implements SmsGateway
                 isTemporary: $response->tooManyRequests() || $response->serverError(),
             );
         }
+    }
+
+    /**
+     * The request to the provider: its address checked (ProviderUrlGuard)
+     * and pinned, no redirects, short timeouts, and its token if any.
+     *
+     * @throws SmsDeliveryFailed when the address is not allowed
+     */
+    public function request(): PendingRequest
+    {
+        $pinnedAddress = ProviderUrlGuard::check((string) $this->config['url']);
+        $request = Http::connectTimeout(5)->timeout(15)->withoutRedirecting()->acceptJson();
+
+        if ($pinnedAddress !== null) {
+            $request = $request->withOptions(['curl' => [CURLOPT_RESOLVE => [$pinnedAddress]]]);
+        }
+
+        return filled($this->config['token']) ? $request->withToken($this->config['token']) : $request;
     }
 
     public function deliversMessages(): bool

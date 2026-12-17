@@ -7,7 +7,9 @@ use App\Jobs\SendSubscriptionMessage;
 use App\Models\SmsSetting;
 use App\Models\SubscriptionMessage;
 use App\Models\User;
+use App\Support\Messaging\HttpSmsGateway;
 use App\Support\Messaging\ProviderUrlGuard;
+use App\Support\Messaging\SmsDeliveryFailed;
 use App\Support\Messaging\SmsGateway;
 use App\Support\Messaging\SmsGatewayFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -266,12 +268,50 @@ class SmsSettingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_request_is_pinned_to_the_checked_address_with_no_redirects_and_short_timeouts(): void
+    {
+        $options = $this->gateway('https://sms.example.ps/api/send')->request()->getOptions();
+
+        $this->assertFalse($options['allow_redirects']);
+        $this->assertSame([5, 15], [$options['connect_timeout'], $options['timeout']]);
+        $this->assertSame(['sms.example.ps:443:93.184.216.34'], $options['curl'][CURLOPT_RESOLVE]);
+
+        ProviderUrlGuard::resolveUsing(fn (string $host): array => ['2606:4700::1111']);
+        $this->assertSame(['sms.example.ps:8443:[2606:4700::1111]'], $this->gateway('https://sms.example.ps:8443/send')->request()->getOptions()['curl'][CURLOPT_RESOLVE]);
+    }
+
+    public function test_an_ip_address_is_not_pinned(): void
+    {
+        $this->assertArrayNotHasKey('curl', $this->gateway('https://[2606:4700::1111]/send')->request()->getOptions());
+        $this->assertArrayNotHasKey('curl', $this->gateway('https://93.184.216.34/send')->request()->getOptions());
+    }
+
+    public function test_a_name_that_does_not_resolve_at_send_time_is_a_temporary_refusal(): void
+    {
+        ProviderUrlGuard::resolveUsing(fn (string $host): array => []);
+        Http::fake();
+
+        try {
+            $this->gateway('https://sms.example.ps/api/send')->send('0599123456', 'مرحبا');
+            $this->fail('The send should have been refused.');
+        } catch (SmsDeliveryFailed $exception) {
+            $this->assertTrue($exception->isTemporary);
+        }
+
+        Http::assertNothingSent();
+    }
+
     public function test_production_accepts_only_https(): void
     {
         $this->app['env'] = 'production';
 
         $this->assertNotNull(ProviderUrlGuard::problem('http://sms.example.ps/api/send'));
         $this->assertNull(ProviderUrlGuard::problem('https://sms.example.ps/api/send'));
+    }
+
+    private function gateway(string $url): HttpSmsGateway
+    {
+        return new HttpSmsGateway(SmsSetting::factory()->make(['url' => $url])->gatewayConfig(), '970');
     }
 
     /**

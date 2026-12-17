@@ -60,11 +60,14 @@ class ProviderUrlGuard
 
     /**
      * The public address to send `$url`'s requests to, as curl's
-     * `CURLOPT_RESOLVE` entry ("host:port:address").
+     * `CURLOPT_RESOLVE` entry ("host:port:address"), or null when the host
+     * is itself an IP address (nothing to resolve, nothing to pin). A name
+     * that does not resolve is a temporary refusal: at send time it may be
+     * the resolver, worth trying again; when saving it is still refused.
      *
      * @throws SmsDeliveryFailed when the address is not allowed
      */
-    public static function check(string $url): string
+    public static function check(string $url): ?string
     {
         $parts = parse_url($url);
         $scheme = strtolower($parts['scheme'] ?? '');
@@ -80,13 +83,17 @@ class ProviderUrlGuard
         $addresses = self::addresses($host);
 
         if ($addresses === []) {
-            throw new SmsDeliveryFailed(__('The SMS gateway\'s address could not be found.'));
+            throw new SmsDeliveryFailed(__('The SMS gateway\'s address could not be found.'), isTemporary: true);
         }
 
         foreach ($addresses as $address) {
             if (! self::isPublic($address)) {
                 throw new SmsDeliveryFailed(__('The SMS gateway\'s address points to a private or internal network.'));
             }
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return null;
         }
 
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
