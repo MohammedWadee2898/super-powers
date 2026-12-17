@@ -6,10 +6,14 @@ use App\Enums\UserRole;
 use App\Models\Permission;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 class TenantProvisioningTest extends TestCase
@@ -69,6 +73,64 @@ class TenantProvisioningTest extends TestCase
         $this->assertSame($database, Tenant::query()->findOrFail('west')->database()->getName());
         $this->assertSame(1, Tenant::query()->findOrFail('west')->run(fn (): int => User::query()->where('role', UserRole::SuperAdmin)->count()));
         $this->assertSame($olderName, Tenant::query()->findOrFail('older')->database()->getName());
+    }
+
+    public function test_a_failed_setup_of_an_empty_database_made_beforehand_leaves_it_empty_to_prepare_again(): void
+    {
+        $database = $this->companyDatabaseName('south');
+        $premade = $this->dropAfterwards($this->makeEmptyDatabase($database));
+        $command = ['id' => 'south', 'name' => 'كهرباء الجنوب', '--domain' => 'power-south.com', '--database' => $database, '--existing-database' => true];
+        $this->mock(PermissionSeeder::class, fn ($mock) => $mock->shouldReceive('run')->once()->andThrow(new RuntimeException('Seeding failed.')));
+
+        $this->artisan('tenants:create', $command)->expectsOutputToContain('Seeding failed.')->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('south'));
+        $this->assertTrue($premade->database()->manager()->databaseExists($database));
+        $this->assertSame([], $premade->run(fn (): array => Schema::getTableListing(Schema::getCurrentSchemaListing())));
+        $this->instance(PermissionSeeder::class, new PermissionSeeder);
+        $this->artisan('tenants:create', $command)->assertSuccessful();
+        $this->assertSame(1, Tenant::query()->findOrFail('south')->run(fn (): int => User::query()->where('role', UserRole::SuperAdmin)->count()));
+    }
+
+    public function test_a_database_an_earlier_attempt_left_half_migrated_is_taken_up_where_it_stopped(): void
+    {
+        $database = $this->companyDatabaseName('south');
+        $premade = $this->dropAfterwards($this->makeEmptyDatabase($database));
+        $premade->run(function (): void {
+            Artisan::call('migrate', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true]);
+            Artisan::call('migrate:rollback', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true, '--step' => 1]);
+        });
+
+        $this->artisan('tenants:create', ['id' => 'south', 'name' => 'كهرباء الجنوب', '--domain' => 'power-south.com', '--database' => $database, '--existing-database' => true])
+            ->assertSuccessful();
+
+        Tenant::query()->findOrFail('south')->run(function (): void {
+            $this->assertSame(count(File::glob(database_path('migrations/tenant/*.php'))), DB::table('migrations')->count());
+            $this->assertSame(1, User::query()->where('role', UserRole::SuperAdmin)->count());
+        });
+    }
+
+    public function test_another_applications_database_with_an_empty_users_table_is_refused_and_left_alone(): void
+    {
+        $database = $this->companyDatabaseName('south');
+        $premade = $this->dropAfterwards($this->makeEmptyDatabase($database));
+        $premade->run(function (): void {
+            Schema::create('migrations', fn ($table) => [$table->id(), $table->string('migration'), $table->integer('batch')]);
+            DB::table('migrations')->insert(['migration' => '2020_01_01_000000_create_orders_table', 'batch' => 1]);
+            Schema::create('users', fn ($table) => $table->id());
+            Schema::create('orders', fn ($table) => [$table->id(), $table->string('reference')]);
+            DB::table('orders')->insert(['reference' => 'ORD-1']);
+        });
+
+        $this->artisan('tenants:create', ['id' => 'south', 'name' => 'كهرباء الجنوب', '--domain' => 'power-south.com', '--database' => $database, '--existing-database' => true])
+            ->expectsOutputToContain('not a company setup left unfinished')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('south'));
+        $premade->run(function (): void {
+            $this->assertSame(['ORD-1'], DB::table('orders')->pluck('reference')->all());
+            $this->assertEqualsCanonicalizing(['migrations', 'orders', 'users'], Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false));
+        });
     }
 
     public function test_a_database_that_is_not_there_leaves_no_company_behind(): void

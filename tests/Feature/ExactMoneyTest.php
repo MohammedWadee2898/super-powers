@@ -50,6 +50,10 @@ class ExactMoneyTest extends TestCase
         $this->assertSame('0.29', StoreSubscriptionPaymentRequest::amountInShekels('0.29', 'ILS', null));
         $this->assertSame('90071992547409.91', Closing::money(9007199254740991));
         $this->assertSame(9007199254740991, Closing::cents('90071992547409.91'));
+        $this->assertSame(-1235, Money::cents('-12.345'));
+        $this->assertSame(0, Money::cents(null));
+        $this->assertSame('-12.35', Money::fromCents(-1235));
+        $this->assertSame('0.00', Money::fromCents(0));
     }
 
     public function test_running_balances_preserve_decimal_credits_and_debits(): void

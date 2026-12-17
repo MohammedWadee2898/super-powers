@@ -8,6 +8,7 @@ use App\Models\MeterReading;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Closing\BranchLock;
 use App\Support\Ledger\CancelLine;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -26,7 +27,8 @@ class AdjustLastReading
      */
     public static function handle(MeterReading $meterReading, User $actor, float $expectedReading, float $newReading, bool $isMeterChange, ?string $reason, bool $confirmUnusual): void
     {
-        DB::transaction(function () use ($meterReading, $actor, $expectedReading, $newReading, $isMeterChange, $reason, $confirmUnusual): void {
+        // Branch first, then the subscription and its reading, as the ledger locks them.
+        BranchLock::runForSubscription($meterReading->subscription_id, function () use ($meterReading, $actor, $expectedReading, $newReading, $isMeterChange, $reason, $confirmUnusual): void {
             $meterReading->subscription()->lockForUpdate()->firstOrFail();
             $reading = MeterReading::query()->lockForUpdate()->findOrFail($meterReading->id);
             Gate::forUser($actor)->authorize('adjustLastReading', $reading);

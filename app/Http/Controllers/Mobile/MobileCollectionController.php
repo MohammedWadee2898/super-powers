@@ -71,8 +71,8 @@ class MobileCollectionController extends Controller
     {
         abort_unless($request->user()->hasPermission(PermissionKey::RecordCollections), 403);
 
-        // Today is the business day of the user's branch (in the business's time zone, up to its closing cut-off), not the UTC date.
-        $periods = ClosingPeriods::for($request->user()->branch_id);
+        // Today is the business day of the branch the user works in (in the business's time zone, up to its closing cut-off), not the UTC date.
+        $periods = ClosingPeriods::for($request->user()->workBranchId());
         $day = $periods->dayOf(now());
         [$from, $until] = $periods->utcRange($day, $day);
 

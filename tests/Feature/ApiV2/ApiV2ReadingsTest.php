@@ -6,6 +6,7 @@ use App\Enums\PermissionKey;
 use App\Models\Branch;
 use App\Models\MeterBox;
 use App\Models\MeterReading;
+use App\Models\ReadingAssignment;
 use App\Models\ReadingCycle;
 use App\Models\ReadingEntrySetting;
 use App\Models\Subscription;
@@ -124,6 +125,20 @@ class ApiV2ReadingsTest extends TestCase
         $collector = $this->userWith([PermissionKey::RecordCollections], ['branch_id' => $this->branch->id]);
         $this->asApp($collector)->getJson('/api/v2/reading-assignments')->assertForbidden();
         $this->postJson('/api/v2/reading-assignments/sync', ['readings' => [$reading]])->assertForbidden();
+    }
+
+    public function test_a_super_admin_uploads_the_readings_of_the_branch_they_work_in(): void
+    {
+        $admin = User::factory()->superAdmin()->create(['branch_id' => Branch::factory()->create()->id]);
+        ReadingAssignment::factory()->mobile($admin)->approved()->create(['reading_cycle_id' => $this->cycle->id, 'meter_box_id' => $this->box->id, 'assigned_by' => $this->manager->id, 'approved_by' => $this->manager->id]);
+        $this->asApp($admin)->putJson('/api/v2/me/work-branch', ['branch_id' => $this->branch->id])->assertOk();
+
+        $work = $this->getJson('/api/v2/reading-assignments')->assertOk()->assertJsonCount(1, 'assignments')->json('assignments.0');
+        $this->postJson('/api/v2/reading-assignments/sync', ['readings' => [['operation_id' => $this->operationId(), 'assignment_id' => $work['id'], 'authorization' => $work['authorization'],
+            'subscription_id' => $this->subscription->id, 'current_reading' => '150', 'captured_at' => now()->toIso8601String()]]])
+            ->assertOk()->assertJsonPath('results.0.status', 'accepted');
+
+        $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
     }
 
     public function test_a_reading_without_an_upload_is_recorded_once(): void

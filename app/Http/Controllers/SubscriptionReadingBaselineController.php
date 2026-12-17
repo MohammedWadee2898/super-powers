@@ -6,6 +6,7 @@ use App\Http\Requests\AdjustSubscriptionReadingBaselineRequest;
 use App\Models\MeterReading;
 use App\Models\Subscription;
 use App\Notifications\ActionCompleted;
+use App\Support\Closing\BranchLock;
 use App\Support\Readings\AdjustLastReading;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +31,7 @@ class SubscriptionReadingBaselineController extends Controller
     /** @return array{reset: bool, before: float, after: float, weeks: array{}, clearsCurrentReading: bool, removedCurrentAmount: string} */
     private function adjust(AdjustSubscriptionReadingBaselineRequest $request, Subscription $subscription, bool $save): array
     {
-        return DB::transaction(function () use ($request, $subscription, $save): array {
+        $adjust = function () use ($request, $subscription, $save): array {
             $locked = Subscription::query()->lockForUpdate()->findOrFail($subscription->id);
             $week = $request->date('week_start');
             $this->authorize('adjustInitialReading', [$locked, $week]);
@@ -60,6 +61,9 @@ class SubscriptionReadingBaselineController extends Controller
             }
 
             return $preview;
-        });
+        };
+
+        // Saving may cancel the week's charge, which locks the branch: it is locked first, as every ledger write does.
+        return $save ? BranchLock::runForSubscription($subscription->id, $adjust) : DB::transaction($adjust);
     }
 }

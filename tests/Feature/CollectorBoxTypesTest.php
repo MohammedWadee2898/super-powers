@@ -14,6 +14,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Notifications\BranchClosingNotification;
 use App\Support\Closing\BranchClosingWorkflow;
+use App\Support\Closing\CashBoxReceiving;
 use App\Support\Ledger\LineHistory;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Ledger\RecordClearing;
@@ -25,6 +26,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
 
 class CollectorBoxTypesTest extends TestCase
@@ -223,6 +225,39 @@ class CollectorBoxTypesTest extends TestCase
         Notification::assertSentTo($head, BranchClosingNotification::class, fn (BranchClosingNotification $notification): bool => $notification->details['entry_id'] === $entry->id);
         Notification::assertNotSentTo($collector, BranchClosingNotification::class);
         $this->assertDatabaseHas('cash_box_payments', ['id' => $entry->id, 'status' => 'rejected']);
+    }
+
+    public function test_a_rejected_entry_reviewed_from_the_branch_view_is_announced_only_to_its_own_branch(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $otherHead = User::factory()->branchAdmin()->for(Branch::factory()->create())->create();
+        $owner = User::factory()->superAdmin()->create();
+        $entry = $this->entry($branch, $collector, CashBoxType::Clearing);
+        Notification::fake([BranchClosingNotification::class]);
+
+        $this->actingAs($owner)->put(route('branch-view.update'), ['branch_id' => $branch->id]);
+        $this->action($owner, $branch, 'electronic', $entry->id, ['status' => 'rejected'])->assertSessionHasNoErrors();
+
+        Notification::assertSentTo([$head, $owner], BranchClosingNotification::class);
+        Notification::assertNotSentTo($otherHead, BranchClosingNotification::class);
+    }
+
+    public function test_a_rejection_rolled_back_by_its_caller_announces_nothing(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $entry = $this->entry($branch, $collector, CashBoxType::Clearing);
+        Notification::fake([BranchClosingNotification::class]);
+
+        try {
+            DB::transaction(function () use ($entry, $head): void {
+                app(CashBoxReceiving::class)->reviewEntry($entry, $head, 'rejected');
+                throw new RuntimeException('The caller failed after the review.');
+            });
+        } catch (RuntimeException) {
+        }
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseHas('cash_box_payments', ['id' => $entry->id, 'status' => 'pending']);
     }
 
     public function test_branch_admin_can_review_and_receive_entries_in_own_box(): void

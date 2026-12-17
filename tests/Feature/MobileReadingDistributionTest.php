@@ -15,8 +15,11 @@ use App\Models\ReadingEntrySetting;
 use App\Models\SubArea;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Readings\RecurringReadingDistribution;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -160,6 +163,33 @@ class MobileReadingDistributionTest extends TestCase
             'current_reading' => 150, 'mobile_operation_id' => (string) Str::uuid(),
         ])->assertUnprocessable()->assertJsonValidationErrors('subscription_id');
         $this->assertDatabaseCount('meter_readings', 0);
+    }
+
+    public function test_refreshing_prepared_and_downloaded_work_neither_prepares_nor_writes(): void
+    {
+        $box = $this->box();
+        ReadingDistribution::factory()->create(['meter_box_id' => $box->id, 'user_id' => $this->reader->id, 'approved_by' => $this->manager->id]);
+        $this->mobile($this->reader)->getJson(route('mobile.reading-assignments.index'))->assertOk()->assertJsonCount(1, 'assignments');
+        $this->partialMock(RecurringReadingDistribution::class, fn ($mock) => $mock->shouldNotReceive('prepare'));
+        $writes = [];
+        DB::listen(function (QueryExecuted $query) use (&$writes): void {
+            if (preg_match('/^\s*(insert|update|delete)\b.*\breading_/i', $query->sql) === 1) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $this->getJson(route('mobile.reading-assignments.index'))->assertOk()->assertJsonCount(1, 'assignments')->assertJsonPath('assignments.0.meter_box.id', $box->id);
+
+        $this->assertSame([], $writes);
+    }
+
+    public function test_a_standing_box_added_after_the_week_was_prepared_is_added_on_the_next_refresh(): void
+    {
+        ReadingDistribution::factory()->create(['meter_box_id' => $this->box()->id, 'user_id' => $this->reader->id, 'approved_by' => $this->manager->id]);
+        $this->mobile($this->reader)->getJson(route('mobile.reading-assignments.index'))->assertJsonCount(1, 'assignments');
+        ReadingDistribution::factory()->create(['meter_box_id' => $this->box()->id, 'user_id' => $this->reader->id, 'approved_by' => $this->manager->id]);
+
+        $this->getJson(route('mobile.reading-assignments.index'))->assertJsonCount(2, 'assignments');
     }
 
     public function test_readers_preview_their_standing_boxes_and_next_day_between_readings_without_downloading_work_early(): void

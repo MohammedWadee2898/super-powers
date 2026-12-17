@@ -11,6 +11,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Notifications\BranchClosingNotification;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The branch's side of a collector's boxes: confirming them closed, one or
@@ -124,6 +125,11 @@ class CashBoxReceiving
         return $box->type->isCounted() && $actor->id === $box->user_id && $box->status === 'received' && $box->close_reason !== CashBox::CLOSE_REASON_PERIOD_END && ! $box->confirmed_at;
     }
 
+    /**
+     * The branch reviews a transfer or clearing in an open box. A missing or
+     * rejected one is announced to that box's branch managers once the
+     * review is saved, outside the branch lock.
+     */
     public function reviewEntry(CashBoxPayment $payment, User $actor, string $status): void
     {
         BranchLock::run($payment->box->branch_id, function () use ($payment, $actor, $status): void {
@@ -135,13 +141,17 @@ class CashBoxReceiving
             $this->require($payment->transaction->status === SubscriptionTransaction::STATUS_ACTIVE, __('The payment is cancelled or refunded.'));
             $closing = $this->settlingClosing($payment->box);
             $payment->update(['status' => $status, 'confirmed_by' => $actor->id, 'confirmed_at' => $status === 'confirmed' ? now() : null, 'confirmed_in_closing_id' => $status === 'confirmed' ? $closing->id : null]);
-            $box = $payment->box;
-            if (in_array($status, ['missing', 'rejected'], true)) {
-                foreach (User::query()->where('is_active', true)->get()->filter(fn (User $user): bool => BranchClosingAccess::manage($user, $box->branch_id)) as $admin) {
-                    $admin->notify(new BranchClosingNotification(__('A rejected transaction needs the branch\'s review.'), $box->number, ['entry_id' => $payment->id, 'status' => $status]));
-                }
-            }
         });
+
+        // Once the outermost transaction commits (a caller may hold the branch lock too): a retried or rolled back review sends nothing.
+        if (in_array($status, ['missing', 'rejected'], true)) {
+            DB::afterCommit(function () use ($payment, $status): void {
+                $box = $payment->box;
+                foreach (BranchClosingAccess::managers($box->branch_id) as $manager) {
+                    $manager->notify(new BranchClosingNotification(__('A rejected transaction needs the branch\'s review.'), $box->number, ['entry_id' => $payment->id, 'status' => $status]));
+                }
+            });
+        }
     }
 
     /**
