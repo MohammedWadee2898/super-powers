@@ -16,7 +16,9 @@ import { useTenantStore } from '@/store/tenant';
 import { pendingMoneyCount } from '@/sync/moneySubmitter';
 import { pendingWriteCount } from '@/sync/pendingWrites';
 
-import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
+import { createApiClient } from '@/api/client';
+
+import { deleteStoredSession, readDeviceId, readPendingRevokes, readStoredSession, writePendingRevokes, writeStoredSession } from './secureStorage';
 import { loginClient } from './webSession';
 
 /**
@@ -54,6 +56,7 @@ function deviceName(): string {
 export async function restoreSession(): Promise<boolean> {
   const store = useSessionStore.getState();
   store.setDeviceId(await readDeviceId());
+  void revokePendingSessions().catch(() => undefined);
   const stored = await readStoredSession();
   if (!stored?.remember) {
     return false;
@@ -144,6 +147,7 @@ async function startSession(response: LoginResponse, remember: boolean): Promise
   await writeCache(db, 'me', response.me);
   queryClient.clear();
   useSessionStore.getState().signIn(token, response.me);
+  void revokePendingSessions().catch(() => undefined);
   return response.me;
 }
 
@@ -172,13 +176,47 @@ export async function signOut(): Promise<void> {
     await endpoints.logout(appApi());
   } catch (caught) {
     if (!(caught instanceof ApiError && caught.status === 401)) {
-      throw caught instanceof ApiError && caught.status !== 0 ? caught : new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+      if (caught instanceof ApiError && caught.status !== 0) {
+        throw caught;
+      }
+      // No answer. A phone signs out here and ends the session on the server later;
+      // the web app cannot (its cookie is not the page's to clear), so it stays signed in.
+      const token = useSessionStore.getState().token;
+      const apiBaseUrl = useTenantStore.getState().tenant?.apiBaseUrl;
+      if (Platform.OS === 'web' || !token || !apiBaseUrl) {
+        throw new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+      }
+      await writePendingRevokes([...(await readPendingRevokes()), { token, apiBaseUrl }]);
     }
   }
   if (userId !== null) {
     await clearDrafts(db, userId);
   }
   await endSession(null);
+}
+
+/**
+ * Ends on the server the sessions signed out while offline. Each is tried once
+ * per call; one the server answers for (ended, or already unknown: 401) is
+ * forgotten, one it could not be asked about stays for the next time.
+ */
+export async function revokePendingSessions(): Promise<void> {
+  const pending = await readPendingRevokes();
+  if (pending.length === 0) {
+    return;
+  }
+  const remaining: typeof pending = [];
+  for (const revoke of pending) {
+    const api = createApiClient({ baseUrl: revoke.apiBaseUrl, getToken: () => revoke.token, getSession: () => revoke.token, getDeviceId: () => useSessionStore.getState().deviceId });
+    try {
+      await endpoints.logout(api);
+    } catch (caught) {
+      if (!(caught instanceof ApiError) || caught.status === 0 || caught.status >= 500 || caught.status === 429) {
+        remaining.push(revoke);
+      }
+    }
+  }
+  await writePendingRevokes(remaining);
 }
 
 /**

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { SIGN_OUT_OFFLINE, signOut } from '@/auth/session';
+import { readPendingRevokes } from '@/auth/secureStorage';
+import { revokePendingSessions, SIGN_OUT_BLOCKED, signOut } from '@/auth/session';
+import { saveReadings } from '@/readings/queue';
+import type { RosterSubscriber } from '@/readings/roster';
 import { openDatabase } from '@/db/database';
 import { useSessionStore } from '@/store/session';
 
 import { memoryDb } from './support/memoryDb';
-import { mockServer, signedIn } from './support/screens';
+import { API, mockServer, signedIn } from './support/screens';
 
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 
@@ -15,11 +18,32 @@ beforeEach(async () => {
 });
 
 describe('signing out', () => {
-  it('keeps the session when the server cannot be reached, so it never stays alive there behind a signed-out phone', async () => {
+  it('signs out locally when offline and ends the session on the server the next time it can', async () => {
     mockServer({});
 
-    await expect(signOut()).rejects.toMatchObject({ message: SIGN_OUT_OFFLINE });
+    await signOut();
+    expect(useSessionStore.getState().token).toBeNull();
+    expect(await readPendingRevokes()).toEqual([{ token: 'token-1', apiBaseUrl: API }]);
+
+    // Still offline: it waits.
+    await revokePendingSessions();
+    expect(await readPendingRevokes()).toHaveLength(1);
+
+    const server = mockServer({ 'POST auth/logout': () => ({ status: 204 }) });
+    await revokePendingSessions();
+    expect(await readPendingRevokes()).toEqual([]);
+    expect(server.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer token-1' });
+  });
+
+  it('still refuses offline while readings wait on the phone, with the Arabic warning', async () => {
+    const db = await memoryDb();
+    jest.mocked(openDatabase).mockResolvedValue(db);
+    await saveReadings(db, { userId: 5, weekStart: '2026-12-10', capturedAt: new Date(), readings: [{ subscriber: { id: 1, full_name: 'م', account_number: 'A1', previous_reading: '100', meter_box_id: 1, meter_box_number: 'B1', assignment_id: 9, authorization: 'sig' } as RosterSubscriber, value: '112' }] });
+    mockServer({});
+
+    await expect(signOut()).rejects.toMatchObject({ message: SIGN_OUT_BLOCKED });
     expect(useSessionStore.getState().token).toBe('token-1');
+    expect(await readPendingRevokes()).toEqual([]);
   });
 
   it('keeps the session when the server fails, and says why', async () => {
