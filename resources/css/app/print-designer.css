@@ -58,6 +58,58 @@
     padding: 10mm;
 }
 
+/*
+ * The same receipt for a thermal roll (80mm wide, the page as long as it
+ * needs): one column, 10–12pt, the signatures stacked. Chosen on the
+ * receipt's page; @page's size comes from there too.
+ */
+.pd-receipt[data-paper='thermal'] {
+    padding: 3mm;
+    font-size: 11pt;
+    line-height: 1.45;
+}
+
+.pd-receipt[data-paper='thermal'] * {
+    font-size: inherit;
+}
+
+.pd-receipt[data-paper='thermal'] h1 {
+    font-size: 14pt;
+}
+
+.pd-receipt[data-paper='thermal'] header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2mm;
+}
+
+.pd-receipt[data-paper='thermal'] header > div:last-child {
+    text-align: start;
+}
+
+.pd-receipt[data-paper='thermal'] header img {
+    height: 10mm;
+}
+
+.pd-receipt[data-paper='thermal'] .pd-amount {
+    padding: 2mm;
+    font-size: 12pt;
+}
+
+.pd-receipt[data-paper='thermal'] .pd-amount > div:nth-child(2) {
+    font-size: 16pt;
+}
+
+.pd-receipt[data-paper='thermal'] :is(dl > div, footer) {
+    font-size: 10pt;
+}
+
+.pd-receipt[data-paper='thermal'] .pd-signatures {
+    grid-template-columns: 1fr;
+    gap: 4mm;
+    margin-top: 6mm;
+}
+
 .pd-table {
     width: 100%;
     border-collapse: collapse;

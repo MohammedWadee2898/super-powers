@@ -5,10 +5,27 @@ import { BankMark } from '@/Components/Finance/Banks';
 import { useBrand } from '@/hooks/useBrand';
 import { formatMoney, formatDate } from '@/lib/format';
 import { balanceOnPaper } from '@/lib/balance';
-import { PrimaryKey, SecondaryKey } from '@/Components/UI';
+import { PrimaryKey, SecondaryKey, SegmentedChoice } from '@/Components/UI';
 
 // The time printed at the foot of the receipt, in the app's Arabic with Western digits.
 const PRINTED_AT_FORMAT = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'long', timeStyle: 'short' });
+
+const PAPERS = [
+    { value: 'a5', label: 'ورق A5' },
+    { value: 'thermal', label: 'إيصال حراري 80 مم' },
+];
+const PAPER_KEY = 'receipt-paper';
+
+/** The paper the receipt is laid out for: the link's `?paper=`, else the one chosen last on this device, else A5. */
+function savedPaper() {
+    try {
+        const asked = new URLSearchParams(window.location.search).get('paper') ?? window.localStorage.getItem(PAPER_KEY);
+
+        return asked === 'thermal' ? 'thermal' : 'a5';
+    } catch {
+        return 'a5';
+    }
+}
 
 /** One labelled line of the receipt, left out when it has nothing to say. */
 function ReceiptLine({ label, children, ltr = false }) {
@@ -35,6 +52,8 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
     const brand = useBrand();
     const [logoReady, setLogoReady] = useState(false);
     const printed = useRef(false);
+    const [paper, setPaper] = useState(savedPaper);
+    const thermal = paper === 'thermal';
     const transferredFrom = [receipt.senderName, receipt.senderBankName].filter(Boolean).join('، ');
     const title = receipt.isClearing ? 'سند مقاصة' : 'سند قبض';
 
@@ -54,6 +73,16 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
         };
     }, []);
 
+    function choosePaper(next) {
+        setPaper(next);
+
+        try {
+            window.localStorage.setItem(PAPER_KEY, next);
+        } catch {
+            // The choice stays for this page only.
+        }
+    }
+
     // Print once the logo is drawn, so it isn't missing from the paper.
     useEffect(() => {
         if (!logoReady || printed.current) {
@@ -69,10 +98,11 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
     return (
         <div className="min-h-screen bg-gray-100 px-4 py-6 text-gray-900 sm:py-8 print:min-h-0 print:bg-white print:p-0" dir="rtl">
             <Head title={`${title} ${receipt.voucherNumber ?? ''} — ${subscription.fullName}`} />
-            <style>{'@page { size: A5 portrait; margin: 10mm; }'}</style>
+            <style>{thermal ? '@page { size: 80mm 200mm; margin: 3mm; }' : '@page { size: A5 portrait; margin: 10mm; }'}</style>
 
-            <div className="pd-screen-only mx-auto mb-4 flex max-w-[148mm] flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-gray-600">{title} جاهز للطباعة على ورق A5.</p>
+            <div className={`pd-screen-only mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 ${thermal ? 'max-w-[110mm]' : 'max-w-[148mm]'}`}>
+                <p className="text-sm text-gray-600">{title} جاهز للطباعة {thermal ? 'على إيصال حراري بعرض 80 مم' : 'على ورق A5'}.</p>
+                <SegmentedChoice label="مقاس الورق" value={paper} onChange={choosePaper} options={PAPERS} />
                 <div className="flex gap-2">
                     <SecondaryKey type="button" onClick={() => window.close()}>
                         إغلاق
@@ -84,7 +114,7 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
                 </div>
             </div>
 
-            <article className="pd-paper pd-receipt relative mx-auto w-full max-w-[148mm] overflow-hidden rounded-xl text-[13px] print:max-w-none print:rounded-none">
+            <article data-paper={paper} className={`pd-paper pd-receipt relative mx-auto w-full overflow-hidden rounded-xl text-[13px] print:max-w-none print:rounded-none ${thermal ? 'max-w-[80mm]' : 'max-w-[148mm]'}`}>
                 {receipt.cancellation && (
                     <div
                         className="pointer-events-none absolute inset-x-0 top-1/3 flex -rotate-12 justify-center"
@@ -153,7 +183,7 @@ export default function PaymentReceipt({ subscription, receipt, printedBy }) {
                     )}
                 </div>
 
-                <div className="mt-4 rounded-xl border-2 border-gray-900 px-4 py-3 text-center">
+                <div className="pd-amount mt-4 rounded-xl border-2 border-gray-900 px-4 py-3 text-center">
                     <div className="text-gray-600">{receipt.isClearing ? 'بمبلغ وقدره' : 'مبلغ وقدره'}</div>
                     <div className="mt-1 font-display text-3xl font-bold tabular-nums">
                         {formatMoney(receipt.amount)} <span className="text-lg font-semibold">{receipt.currencyLabel}</span>

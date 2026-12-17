@@ -12,6 +12,7 @@ use App\Models\DailyDigest;
 use App\Models\Plan;
 use App\Models\PlatformAuditLog;
 use App\Models\SignupRequest;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\TenantReminder;
@@ -111,16 +112,16 @@ class CompanyLifecycleTest extends TestCase
         $admin = User::factory()->create(['role' => UserRole::SuperAdmin]);
         $collector = User::factory()->create(['role' => UserRole::Collector]);
 
-        $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('subscription', [
+        $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('platformSubscription', [
             'ends_on' => today()->addDays(3)->toDateString(), 'days_left' => 3, 'state' => 'ending_soon', 'on_trial' => true, 'grace_ends_on' => today()->addDays(8)->toDateString(),
         ]));
-        $this->actingAs($collector)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('subscription', null));
+        $this->actingAs($collector)->get('/dashboard')->assertInertia(fn (AssertableInertia $page) => $page->where('platformSubscription', null));
         $this->assertSame('ending_soon', $this->me($admin)['subscription']['state']);
         $this->assertNull($this->me($collector)['subscription']);
 
         // Two days after its end: in its grace, still open.
         $this->travel(5)->days();
-        $this->actingAs($admin)->get('/dashboard')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('subscription.state', 'grace')->where('subscription.days_left', -2));
+        $this->actingAs($admin)->get('/dashboard')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('platformSubscription.state', 'grace')->where('platformSubscription.days_left', -2));
         $this->assertSame(['grace', -2], [$this->me($admin)['subscription']['state'], $this->me($admin)['subscription']['days_left']]);
 
         // Far from its end: no banner.
@@ -128,6 +129,23 @@ class CompanyLifecycleTest extends TestCase
         // A request finds its company afresh; the test's stays entered, its plan read once.
         tenancy()->tenant->unsetRelation('tenantPlan');
         $this->assertSame('active', $this->me($admin)['subscription']['state']);
+    }
+
+    public function test_the_banner_data_survives_the_pages_that_pass_their_own_subscription(): void
+    {
+        $this->freezeTime();
+        Tenant::query()->updateOrCreate(['id' => self::TENANT], ['name' => 'شركة الاختبار', 'status' => TenantStatus::Trial, 'install_defaults' => false]);
+        tenancy()->tenant->forceFill(['install_defaults' => false, 'status' => TenantStatus::Trial]);
+        TenantPlan::query()->create(['tenant_id' => self::TENANT, 'plan_id' => Plan::factory()->create(['features' => [PlanFeature::MobileApp->value]])->id, 'starts_at' => today()->subMonth(), 'trial_ends_at' => today()->addDays(3)]);
+        $admin = User::factory()->create(['role' => UserRole::SuperAdmin]);
+        $subscriber = Subscription::factory()->create();
+
+        foreach ([route('subscriptions.edit', $subscriber), route('subscriptions.statement', $subscriber), route('subscriptions.statement.print', ['subscription' => $subscriber->id])] as $url) {
+            $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('platformSubscription.state', 'ending_soon')
+                ->where('platformSubscription.days_left', 3)
+                ->where('subscription.id', $subscriber->id));
+        }
     }
 
     public function test_the_owners_get_one_digest_a_day_and_the_panel_shows_it(): void

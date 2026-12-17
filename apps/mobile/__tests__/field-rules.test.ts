@@ -175,7 +175,9 @@ describe('money in cents (split_payment_page_test.dart, payment_form_test.dart)'
 
   it('shows money grouped with two decimals, and reads Arabic digits', () => {
     expect(formatMoney('1250.5')).toBe('1,250.50');
-    expect(formatMoney('-1234567')).toBe('-1,234,567.00');
+    expect(formatMoney('-1234567')).toBe('-1,234,567');
+    expect(formatMoney(0)).toBe('0');
+    expect(formatMoney('58.234')).toBe('58.23');
     expect(latinDigits('١٢٣٫٥')).toBe('123.5');
   });
 });

@@ -118,7 +118,7 @@ describe('amounts', () => {
     mockServer({ 'GET subscriptions/1': () => ({ body: detail }) });
 
     await renderScreen(<PaymentScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'كل المستحق (150.00)' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'كل المستحق (150)' }));
 
     expect(screen.getByLabelText('المبلغ: 150.00 ₪')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'حذف رقم' }));
@@ -150,7 +150,7 @@ describe('the home hero and more', () => {
 
     await renderScreen(<HomeScreen />);
 
-    expect(await screen.findByLabelText('تحصيل اليوم: 230.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('تحصيل اليوم: 230 ₪')).toBeOnTheScreen();
   });
 
   it("does not ask for today's collections of a role without the payment screen (it would be a 403)", async () => {

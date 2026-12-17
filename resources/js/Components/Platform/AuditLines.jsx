@@ -22,6 +22,27 @@ export const ACTIONS = {
     'identity.updated': 'تعديل هوية المنصة',
 };
 
+/** What each fact in a line's details is called. */
+const FACTS = {
+    domain: 'النطاق',
+    status: 'الحالة',
+    plan: 'الخطة',
+    name: 'الاسم',
+    database: 'قاعدة البيانات',
+    number: 'رقم الدفعة',
+    amount: 'المبلغ',
+    phone: 'الجوال',
+    email: 'البريد',
+    request: 'الطلب',
+    username: 'المستخدم',
+    before: 'قبل',
+    error: 'الخطأ',
+    logos: 'الشعارات',
+    ended_on: 'انتهى في',
+    grace_days: 'أيام السماح',
+    suspended_at: 'أُوقفت في',
+};
+
 /** A line's details in a few words: from → to, else the key facts. */
 function describe(details) {
     if (!details) {
@@ -33,7 +54,7 @@ function describe(details) {
 
     return Object.entries(details)
         .filter(([, value]) => value !== null && typeof value !== 'object')
-        .map(([key, value]) => `${key}: ${value}`)
+        .map(([key, value]) => `${FACTS[key] ?? key}: ${value}`)
         .join('، ');
 }
 

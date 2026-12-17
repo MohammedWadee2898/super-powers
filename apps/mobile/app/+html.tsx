@@ -15,6 +15,12 @@ html, body { height: 100%; height: 100dvh; margin: 0; overscroll-behavior: none;
 body { overflow: hidden; background: #F5F6F8; }
 @media (prefers-color-scheme: dark) { body { background: #0B1424; } }
 #root { display: flex; height: 100%; flex: 1; }
+/* On a desktop the app is a phone-width column, centred, instead of fields 1400px wide. */
+@media (min-width: 640px) {
+  body { display: flex; justify-content: center; background: #E7E9EE; }
+  #root { flex: 0 1 560px; width: 100%; max-width: 560px; box-shadow: 0 0 0 1px rgba(20, 33, 61, 0.08), 0 24px 60px -32px rgba(20, 33, 61, 0.4); }
+}
+@media (min-width: 640px) and (prefers-color-scheme: dark) { body { background: #060C18; } #root { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); } }
 `;
 
 export default function Root({ children }: { children: ReactNode }) {

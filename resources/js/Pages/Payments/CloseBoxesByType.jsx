@@ -108,7 +108,7 @@ export default function CloseBoxesByType({ boxes, branchId, userId, initialType,
                             <span className="relative shrink-0"><BoxTypeIcon type={value} className="h-10 w-10" />{chosen && <span className="absolute -inset-e-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-(--ma-ink) text-(--ma-solid) ring-2 ring-(--ma-solid)"><Icon name="check" className="h-2.5 w-2.5" strokeWidth={3} /></span>}</span>
                             <span className="min-w-0">
                                 <span className="block font-semibold text-(--ma-ink)">{boxTypeStyles[value].label}</span>
-                                <span className="block truncate text-xs text-(--ma-muted)"><b className="font-display text-(--ma-ink)">{ofType.length}</b> صناديق، <bdi dir="ltr" className="font-display">{formatMoney(financialBoxesTotals(ofType).ILS)}</bdi> شيكل</span>
+                                <span className="block truncate text-xs text-(--ma-muted)"><b className="font-display text-(--ma-ink)">{ofType.length}</b> صناديق، <bdi dir="ltr" className="font-display">{formatMoney(financialBoxesTotals(ofType).ILS)}</bdi> ₪</span>
                             </span>
                         </Button>;
                     })}

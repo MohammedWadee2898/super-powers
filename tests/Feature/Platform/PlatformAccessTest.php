@@ -8,6 +8,7 @@ use App\Models\PlatformAuditLog;
 use App\Models\User;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -125,5 +126,15 @@ class PlatformAccessTest extends TestCase
             ->where('lines.data.0.action', 'plan.created')
             ->where('lines.data.1.tenantId', self::TENANT)
             ->where('lines.data.1.admin', $admin->name));
+    }
+
+    public function test_the_audit_log_shows_its_times_in_the_business_timezone(): void
+    {
+        config(['app.business_timezone' => 'Asia/Gaza']);
+        $this->travelTo(Carbon::parse('2026-12-17 12:17:00', 'UTC'));
+        $admin = $this->signInToThePanel();
+        PlatformAuditLog::record('plan.created', details: ['plan' => 'الذهبية'], admin: $admin);
+
+        $this->get($this->panel('/audit'))->assertInertia(fn ($page) => $page->where('lines.data.0.at', '2026-12-17 14:17:00'));
     }
 }
