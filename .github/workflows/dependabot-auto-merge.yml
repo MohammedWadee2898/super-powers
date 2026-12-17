@@ -1,12 +1,44 @@
 name: dependabot-auto-merge
 
+# Dependabot's patch and minor updates are queued for merging with
+# `gh pr merge --auto`, so GitHub merges them only after the branch's
+# required checks pass (main must require the Tests checks). A major update,
+# or one whose versions can't be read, is left for a person.
+
 on: pull_request
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   dependabot:
-    if: ${{ github.actor == 'dependabot[bot]' }}
-    uses: laravel/.github/.github/workflows/dependabot-auto-merge.yml@c265c45c41ccb723befb7a2b807dffff4595bd39
+    if: ${{ github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Queue patch and minor updates to merge once the checks pass
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          # Every "from X to Y" Dependabot names, in the title or (for a group) the body.
+          pairs=$(printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | tr -d '`' | grep -oE 'from v?[0-9]+(\.[0-9]+)* to v?[0-9]+(\.[0-9]+)*' || true)
+          if [ -z "$pairs" ]; then
+            echo "No readable versions: left for a person."
+            exit 0
+          fi
+          while read -r _ from _ to; do
+            # The part that breaks: the major number, or major.minor below 1.0.
+            fields=1
+            if [ "$(echo "${from#v}" | cut -d. -f1)" = "0" ]; then fields=1-2; fi
+            if [ "$(echo "${from#v}" | cut -d. -f"$fields")" != "$(echo "${to#v}" | cut -d. -f"$fields")" ]; then
+              echo "Major update ($from -> $to): left for a person."
+              exit 0
+            fi
+          done <<< "$pairs"
+          gh pr merge --auto --squash "$PR_URL"
