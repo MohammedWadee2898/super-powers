@@ -19,6 +19,7 @@ export function useDataTable(url, filters, extraParams = {}, { pageOnly, ...visi
     const [filterValues, setFilterValues] = useState(serverFilter);
     const [appliedFilter, setAppliedFilter] = useState(serverFilter);
     const isFirstRun = useRef(true);
+    const pendingSearch = useRef(null);
 
     // Each response's filter replaces the one picked while it loaded.
     if (appliedFilter !== serverFilter) {
@@ -34,12 +35,16 @@ export function useDataTable(url, filters, extraParams = {}, { pageOnly, ...visi
             return;
         }
 
-        const timeout = setTimeout(() => visitWithSearch(search), 350);
+        pendingSearch.current = setTimeout(() => visitWithSearch(search), 350);
 
-        return () => clearTimeout(timeout);
+        return () => clearTimeout(pendingSearch.current);
     }, [search]);
 
     function visit(overrides = {}, paging = false) {
+        // Every visit carries the search as typed, so one still waiting for its pause is sent now instead.
+        clearTimeout(pendingSearch.current);
+        // A search the list has not applied yet changes the totals too: then a page change reloads everything.
+        const rowsOnly = paging && pageOnly && search === (filters.search ?? '');
         router.get(
             url,
             {
@@ -51,7 +56,7 @@ export function useDataTable(url, filters, extraParams = {}, { pageOnly, ...visi
                 filter: filterValues,
                 ...overrides,
             },
-            { preserveState: true, preserveScroll: true, replace: true, ...visitOptions, ...(paging && pageOnly ? { only: pageOnly } : {}) },
+            { preserveState: true, preserveScroll: true, replace: true, ...visitOptions, ...(rowsOnly ? { only: pageOnly } : {}) },
         );
     }
 
