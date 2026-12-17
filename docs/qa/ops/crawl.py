@@ -22,7 +22,7 @@ def lastprof(n):
 if os.path.exists(JAR): os.remove(JAR)
 curl('/login')
 print('token', (token() or 'NONE')[:8])
-subprocess.run(['curl', '-s', '-o', '/dev/null', '-b', JAR, '-c', JAR, '-H', f'Host: {HOST}', '-H', f'X-XSRF-TOKEN: {token()}', '-H', 'Accept: text/html', '-d', 'username=admin&password=QaPass-12345-x', f'http://127.0.0.1:8000/login'])
+subprocess.run(['curl', '-s', '-o', '/dev/null', '-b', JAR, '-c', JAR, '-H', f'Host: {HOST}', '-H', f'X-XSRF-TOKEN: {token()}', '-H', 'Accept: text/html', '-d', 'username=admin&password='+os.environ.get('QA_PASSWORD','')+'', f'http://127.0.0.1:8000/login'])
 res = []
 for u in URLS:
     code, _, _ = curl(u)  # warm-up
