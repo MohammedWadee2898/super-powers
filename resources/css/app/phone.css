@@ -110,3 +110,9 @@
         display: none;
     }
 }
+
+/* A scrolling table's region can be focused by keyboard: show where it is. */
+:is(.data-table-container, .gl-st-scroll)[data-reachable]:focus-visible {
+    outline: 2px solid var(--ma-brand);
+    outline-offset: -2px;
+}
