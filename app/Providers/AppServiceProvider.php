@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Support\UserDeviceAccess;
 use App\Models\CashBox;
 use App\Models\CashBoxPayment;
 use App\Models\DisconnectionListItem;
@@ -24,6 +23,7 @@ use App\Support\NotCommonPassword;
 use App\Support\OperationsAlert;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\ReportCache;
+use App\Support\UserDeviceAccess;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
