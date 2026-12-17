@@ -58,6 +58,9 @@ class ResolveBranchView
                 Arr::forget($query, ['filter.branch_id', 'branch_id', 'branch']);
             } elseif ($branch !== null) {
                 foreach (['filter.branch_id', 'branch_id', 'branch'] as $parameter) {
+                    if ($parameter === 'filter.branch_id' && isset($query['filter']) && ! is_array($query['filter'])) {
+                        continue;
+                    }
                     Arr::set($query, $parameter, (string) $branch->id);
                 }
             }

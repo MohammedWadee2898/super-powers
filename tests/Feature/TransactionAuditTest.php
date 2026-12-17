@@ -157,6 +157,24 @@ class TransactionAuditTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('events.data', 1)->where('events.data.0.subscription.id', $otherSubscription->id));
     }
 
+    public function test_a_change_stays_in_the_branch_it_was_recorded_in_after_the_subscriber_moves(): void
+    {
+        $charge = RecordCharge::handle($this->subscription, $this->branchAdmin, ChargeType::Penalty, '30', null);
+        CancelLine::cancel($charge, $this->branchAdmin, CorrectionReason::Duplicate, null);
+        $newBranch = Branch::factory()->create();
+        $this->subscription->update(['branch_id' => $newBranch->id]);
+        $owner = User::factory()->superAdmin()->create();
+
+        $this->actingAs($owner)
+            ->get(route('transaction-audit.index', ['filter' => ['branch_id' => $this->branch->id]]))
+            ->assertInertia(fn ($page) => $page->has('events.data', 1)
+                ->where('events.data.0.subscription.id', $this->subscription->id)
+                ->where('events.data.0.subscription.branchName', $newBranch->name));
+        $this->actingAs($owner)
+            ->get(route('transaction-audit.index', ['filter' => ['branch_id' => $newBranch->id]]))
+            ->assertInertia(fn ($page) => $page->has('events.data', 0)->where('counts.cancellation', 0));
+    }
+
     public function test_the_period_tabs_limit_the_log_to_recent_changes(): void
     {
         $this->travelTo('2026-08-01 12:00:00');

@@ -20,6 +20,16 @@ class CashBoxReportRequest extends FormRequest
     }
 
     /**
+     * The branch view adds filter[branch_id]; this report's filter is the row status only.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_array($this->query('filter'))) {
+            $this->query->remove('filter');
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
