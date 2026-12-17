@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\DecoratedAdapter;
 use League\Flysystem\Filesystem;
-use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use PDO;
 use PharData;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -312,7 +313,10 @@ class BackupCommandTest extends TestCase
 
     public function test_files_on_a_bucket_disk_are_copied_out_and_archived(): void
     {
-        $bucket = new InMemoryFilesystemAdapter;
+        // Any adapter but the local one takes the bucket's way (S3, R2): files are read as streams, not from a path.
+        $folder = sys_get_temp_dir().'/bucket-'.uniqid();
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($folder));
+        $bucket = new class(new LocalFilesystemAdapter($folder)) extends DecoratedAdapter {};
         Storage::set('public', new FilesystemAdapter(new Filesystem($bucket), $bucket));
         Storage::disk('public')->put('brand/logo-1.png', 'company-logo');
         Storage::disk('public')->put('receipts/2026/10/r-1.pdf', 'receipt-bytes');
