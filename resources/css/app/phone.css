@@ -83,7 +83,7 @@
     .gl-st-dock > .gl-acts {
         flex-wrap: wrap;
         justify-content: center;
-        gap: 6px;
+        gap: 8px;
         overflow: visible;
         width: calc(100% - 16px);
         max-width: none;
