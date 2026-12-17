@@ -235,10 +235,21 @@ class BranchReportTest extends TestCase
             $report = (new BranchReport(collect([$branch]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-09-30')))->flow();
             $this->actingAs(User::factory()->branchAdmin()->create(['branch_id' => $branch->id]))
                 ->get(route('ledger.index', $period))->assertOk()->assertInertia(fn ($page) => $page
-                    ->where('entries.total', $lines)
-                    ->where('ledgerTotals.net', $net)
-                    ->where('ledgerTotals.net', $report['change']));
+                ->where('entries.total', $lines)
+                ->where('ledgerTotals.net', $net)
+                ->where('ledgerTotals.net', $report['change']));
         }
+    }
+
+    public function test_the_old_branchs_box_pages_still_name_a_subscriber_who_moved_away(): void
+    {
+        $this->subscription->update(['full_name' => 'Moved Away']);
+        $this->at('2026-09-30 09:00', fn () => $this->pay('30'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->withSession([BranchViewContext::sessionKey($admin) => $this->north->id]);
+
+        $this->get(route('payments.cash-boxes.entries'))->assertOk()->assertSee('Moved Away');
     }
 
     public function test_a_report_across_branches_counts_each_branchs_payments_by_its_own_cutoff(): void
