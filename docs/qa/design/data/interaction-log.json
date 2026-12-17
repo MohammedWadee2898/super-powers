@@ -1,0 +1,143 @@
+[
+ {
+  "k": "statement-dialog NaN 1440-light",
+  "v": {
+   "nan": false,
+   "banner": 0
+  }
+ },
+ {
+  "k": "statement dock 1440-light",
+  "v": [
+   "تسجيل دفعة|895..1033|h44",
+   "تحميل حركة|601..734|h44"
+  ]
+ },
+ {
+  "k": "payment dialogs 1440-light",
+  "v": 2
+ },
+ {
+  "k": "tab-order subscriptions",
+  "v": [
+   "a|تخطي إلى المحتوى|x1237y12|ring:true",
+   "a|شركة الاختبار، الصفحة |x1193y18|ring:true",
+   "button|تصغير الشريط الجانبي|x1157y26|ring:false",
+   "a|الرئيسية|x1157y88|ring:true",
+   "button|المشتركون|x1157y174|ring:true",
+   "a|المشتركون|x1157y226|ring:true",
+   "a|الطبلونات|x1157y268|ring:true",
+   "a|القراءات الأسبوعية|x1157y310|ring:true",
+   "a|توزيع القراءات|x1157y352|ring:true",
+   "a|قوائم القطع|x1157y394|ring:true",
+   "a|الرسائل|x1157y436|ring:true",
+   "button|المالية والتحصيل|x1157y486|ring:true",
+   "button|التقارير والرقابة|x1157y538|ring:true",
+   "button|الفروع والشبكة|x1157y590|ring:true",
+   "button|الإدارة والإعدادات|x1157y642|ring:true",
+   "a|مالك الشركة، الملف الش|x1201y842|ring:true",
+   "button|خارج النظام|x1157y847|ring:false",
+   "a|شركة الاختبار، جميع ال|x981y10|ring:true",
+   "button|ابحث عن صفحة أو مشترك…|x574y13|ring:true",
+   "button|تغيير فرع العمل|x398y13|ring:true",
+   "a|تسجيل دفعة|x244y13|ring:true",
+   "button|إضافة سريعة|x133y13|ring:true",
+   "button|المظهر|x85y14|ring:true",
+   "button|الإشعارات|x37y14|ring:true",
+   "a|الرئيسية|x1062y92|ring:true",
+   "button|إجراءات جماعية|x958y324|ring:true",
+   "a|سجل التعديلات الجماعية|x730y322|ring:true",
+   "button|مشترك جديد|x584y322|ring:true",
+   "a|المشتركون|x983y253|ring:true",
+   "a|الطبلونات|x865y253|ring:true",
+   "a|القراءات الأسبوعية|x690y253|ring:true",
+   "a|توزيع القراءات|x544y253|ring:true",
+   "a|قوائم القطع|x407y253|ring:true",
+   "a|الرسائل|x304y253|ring:true",
+   "button|الاشتراكات الحالية|x981y394|ring:true",
+   "button|عن الأرشيف|x799y398|ring:true",
+   "button|الكل 50|x1015y565|ring:true",
+   "button|المدينون فقط|x554y561|ring:true",
+   "input|بحث بالاسم أو رقم الها|x707y626|ring:true",
+   "button|صفوف مريحة|x465y636|ring:true"
+  ]
+ },
+ {
+  "k": "FAIL print views",
+  "v": "page.pdf: Protocol error (Page.printToPDF): Page is already being printed"
+ },
+ {
+  "k": "statement-dialog NaN 390-light",
+  "v": {
+   "nan": false,
+   "banner": 0
+  }
+ },
+ {
+  "k": "statement dock 390-light",
+  "v": [
+   "تسجيل دفعة|242..366|h40",
+   "تحميل حركة|-24..95|h40"
+  ]
+ },
+ {
+  "k": "payment dialogs 390-light",
+  "v": 2
+ },
+ {
+  "k": "statement-dialog NaN 1440-dark",
+  "v": {
+   "nan": false,
+   "banner": 0
+  }
+ },
+ {
+  "k": "statement dock 1440-dark",
+  "v": [
+   "تسجيل دفعة|895..1033|h44",
+   "تحميل حركة|601..734|h44"
+  ]
+ },
+ {
+  "k": "payment dialogs 1440-dark",
+  "v": 2
+ },
+ {
+  "k": "statement-dialog NaN 390-dark",
+  "v": {
+   "nan": false,
+   "banner": 0
+  }
+ },
+ {
+  "k": "statement dock 390-dark",
+  "v": [
+   "تسجيل دفعة|242..366|h40",
+   "تحميل حركة|-24..95|h40"
+  ]
+ },
+ {
+  "k": "payment dialogs 390-dark",
+  "v": 2
+ },
+ {
+  "k": "login error text",
+  "v": "شركة الاختبار\nسجّل الدخول إلى المنصّة\n\nاستخدم اسم المستخدم وكلمة المرور اللذين أعطاك إياهما مدير النظام.\n\nلم يتم الدخول\n\nبيانات الدخول هذه غير متطابقة مع سجلاتنا.\nاسم المستخدم\nكلمة المرور\nنسيت كلمة المرور؟\nتذكّرني على هذا الجهاز\n\nيبقى دخولك محفوظًا على هذا الجهاز حتى تسجّل الخروج.\n\nتسجيل الدخول\n© 20"
+ },
+ {
+  "k": "collector url",
+  "v": "http://127.0.0.1:8137/dashboard"
+ },
+ {
+  "k": "collector /users",
+  "v": 403
+ },
+ {
+  "k": "collector /settings/permissions",
+  "v": 403
+ },
+ {
+  "k": "collector /reports",
+  "v": 403
+ }
+]
