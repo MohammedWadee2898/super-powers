@@ -207,6 +207,17 @@ class ApiV2CollectionsTest extends TestCase
         $this->assertDatabaseCount('split_payments', 1);
     }
 
+    public function test_validation_errors_name_the_field_in_arabic(): void
+    {
+        $collector = $this->userWith(self::TAKES_PAYMENTS);
+        $payload = ['operation_id' => $this->operationId(), 'total_amount' => '100', 'bank_name' => 'بنك فلسطين', 'sender_name' => 'محمد', 'reference_number' => 'SPLIT-AR'];
+
+        $errors = $this->asApp($collector)->postJson('/api/v2/split-payments', $payload)->assertUnprocessable()->json('errors');
+
+        $this->assertStringContainsString('تأكيد المحصّل', $errors['collector_confirmed'][0]);
+        $this->assertDoesNotMatchRegularExpression('/[a-z]/i', implode(' ', array_merge(...array_values($errors))));
+    }
+
     public function test_the_reference_check_and_todays_payments(): void
     {
         $collector = $this->userWith(self::TAKES_PAYMENTS);
