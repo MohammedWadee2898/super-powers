@@ -30,19 +30,28 @@ class SendPlatformDigest extends Command
             return self::SUCCESS;
         }
 
+        $owners = PlatformAdmin::query()->where('role', PlatformRole::Owner)->orderBy('id')->get();
         $emailed = 0;
-        foreach (PlatformAdmin::query()->where('role', PlatformRole::Owner)->orderBy('id')->get() as $owner) {
+        foreach ($owners as $owner) {
             try {
                 Mail::to($owner->email)->send(new PlatformDigestMail($day, $summary));
                 $emailed++;
             } catch (Throwable $exception) {
-                // The panel still shows it.
                 report($exception);
             }
         }
 
+        // No owner got it (the mail is down): the day is let go, so the next run sends it again.
+        if ($owners->isNotEmpty() && $emailed === 0) {
+            DailyDigest::query()->where('day', $day)->delete();
+            $this->components->error("The digest of {$day} could not be emailed to any owner; the next run tries again.");
+
+            return self::FAILURE;
+        }
+
         $this->components->info("The digest of {$day} is kept and emailed to {$emailed} owners.");
 
-        return self::SUCCESS;
+        // Some owners got it: it is not sent twice to them, but the failure shows on the duty's heartbeat.
+        return $emailed === $owners->count() ? self::SUCCESS : self::FAILURE;
     }
 }
