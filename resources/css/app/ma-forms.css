@@ -41,6 +41,15 @@
         padding-inline: 16px;
     }
 
+    /* An icon laid over the field's start keeps its room. */
+    & :is(input, textarea).field-room-start {
+        padding-inline-start: var(--room-icon);
+    }
+
+    & :is(input, textarea).field-room-start-wide {
+        padding-inline-start: var(--room-icon-wide);
+    }
+
     & textarea {
         min-height: 76px;
     }

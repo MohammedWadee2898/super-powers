@@ -242,6 +242,8 @@
 }
 
 .sp-panel .sp-secret {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -378,4 +380,21 @@
     margin-top: 24px;
     padding-top: 24px;
     border-top: 1px solid var(--ma-line);
+}
+
+/* The panel never pans sideways on a phone: long titles, addresses and codes break instead of widening the page. */
+.sp-panel {
+    overflow-x: clip;
+}
+
+.sp-panel-head > div,
+.sp-panel .sp-secret > :first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+    .sp-panel .sp-secret {
+        font-size: 15px;
+    }
 }
