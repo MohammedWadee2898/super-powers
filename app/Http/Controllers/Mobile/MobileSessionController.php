@@ -30,6 +30,8 @@ class MobileSessionController extends Controller
         $user = User::query()->where('username', $validated['username'])->first();
 
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
+            SignInThrottle::failed($validated['username'], $request->ip());
+
             return response()->json(['message' => trans('auth.failed')], 422);
         }
 

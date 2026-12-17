@@ -13,9 +13,12 @@ use Illuminate\Support\Str;
  *   cannot be tried on many accounts (GAPS S2);
  * - 20 in 15 minutes for a username from any address.
  *
- * Each attempt is counted before its password is checked (an atomic
- * increment, so parallel attempts cannot slip past a check made before
- * they are counted); a success takes its own count back.
+ * The username limits count each attempt before its password is checked
+ * (an atomic increment, so parallel attempts cannot slip past a check made
+ * before they are counted), and a success clears them. The address limit
+ * counts failures only (failed()), so an office signing many people in
+ * from one address is never held up, and a success never takes a failure
+ * back.
  */
 class SignInThrottle
 {
@@ -28,25 +31,41 @@ class SignInThrottle
     public const PER_USERNAME_SECONDS = 900;
 
     /**
-     * Counts this attempt. Seconds until sign-in may be tried again when a
-     * limit is reached (the password must then not be checked), else null.
+     * Counts this attempt against the username limits. Seconds until
+     * sign-in may be tried again when a limit is reached (the password must
+     * then not be checked), else null.
      */
     public static function attempt(string $username, string $ip): ?int
     {
+        [$pair, $address, $name] = self::limits($username, $ip);
         $wait = null;
-        foreach (self::limits($username, $ip) as [$key, $max, $seconds]) {
+
+        foreach ([$pair, $name] as [$key, $max, $seconds]) {
             if (RateLimiter::increment($key, $seconds) > $max) {
                 $wait = max($wait ?? 0, RateLimiter::availableIn($key));
             }
+        }
+
+        if (RateLimiter::tooManyAttempts($address[0], $address[1])) {
+            $wait = max($wait ?? 0, RateLimiter::availableIn($address[0]));
         }
 
         return $wait;
     }
 
     /**
-     * A sign-in that succeeded clears its username's counts. The address
-     * keeps its count, so one good account cannot reset it between guesses
-     * at others.
+     * A wrong password (or an unknown or stopped account) counts against
+     * the address.
+     */
+    public static function failed(string $username, string $ip): void
+    {
+        [, [$key, , $seconds]] = self::limits($username, $ip);
+        RateLimiter::increment($key, $seconds);
+    }
+
+    /**
+     * A sign-in that succeeded clears its username's counts; the address
+     * keeps its failures.
      */
     public static function succeeded(string $username, string $ip): void
     {

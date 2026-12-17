@@ -46,6 +46,8 @@ class SessionController extends Controller
 
         $user = User::query()->where('username', $validated['username'])->first();
         if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
+            SignInThrottle::failed($validated['username'], $request->ip());
+
             throw new ApiError(422, 'invalid_credentials', trans('auth.failed'), ['errors' => ['username' => [trans('auth.failed')]]]);
         }
 
@@ -87,6 +89,8 @@ class SessionController extends Controller
             throw ApiError::rateLimited($wait);
         }
         if (! Hash::check($validated['current_password'], $user->password)) {
+            SignInThrottle::failed($user->username, $request->ip());
+
             throw new ApiError(422, 'validation_failed', __('validation.current_password'), ['errors' => ['current_password' => [__('validation.current_password')]]]);
         }
         SignInThrottle::succeeded($user->username, $request->ip());
