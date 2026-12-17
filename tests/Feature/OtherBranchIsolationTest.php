@@ -190,7 +190,8 @@ class OtherBranchIsolationTest extends TestCase
         $this->get(route('messages.create', ['branch_id' => $this->foreignBranch->id]))->assertInertia(fn ($page) => $page->where('weekBranchId', $this->ownBranch->id));
         $this->get(route('paper-sheets.index'))->assertOk();
 
-        $week = ReadingWeeks::weekStartFor(now(), $this->ownBranch->id);
+        // The business day decides which reading week is current (UTC can still be on the day before).
+        $week = ReadingWeeks::weekStartFor(now(config('app.business_timezone')), $this->ownBranch->id);
         $this->post(route('reading-cycles.store'), [
             'branch_id' => $this->foreignBranch->id, 'week_start' => $week->toDateString(), 'reading_date' => ReadingWeeks::weekEndFor($week, $this->ownBranch->id)->toDateString(),
         ])->assertSessionHasNoErrors();
