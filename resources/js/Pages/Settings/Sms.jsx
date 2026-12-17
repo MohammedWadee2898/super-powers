@@ -198,6 +198,12 @@ export default function Sms({ setting, delivery, week }) {
                         {missing.length > 0 && <p className="sm-switch-note">للتفعيل أدخل: <b>{missing.join('، ')}</b></p>}
                     </div>
                 </section>
+                {setting.insecureUrl && (
+                    <div className="sm-result is-failed" role="alert">
+                        <Icon name="alert" />
+                        <div>رابط الإرسال المحفوظ يبدأ بـ <bdi dir="ltr">http://</bdi>، ولم تعد الرسائل تُرسل عبر رابط غير آمن. اطلب من المزوّد رابطه الآمن، واكتبه بـ <bdi dir="ltr">https://</bdi> ثم احفظ.</div>
+                    </div>
+                )}
                 <InputError message={errors.enabled} className="mt-2" />
 
                 <div className="rs-grid">

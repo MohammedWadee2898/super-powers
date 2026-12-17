@@ -47,6 +47,8 @@ class SmsSettingController extends Controller
                 'isSaved' => $setting->exists,
                 'updatedByName' => $setting->updatedBy?->name,
                 'updatedAt' => $setting->updated_at?->timezone($timezone)->format('Y-m-d H:i'),
+                // A saved http:// address is refused when sending in production: say so before a message fails.
+                'insecureUrl' => app()->isProduction() && str_starts_with(strtolower((string) $setting->url), 'http://'),
                 'lastTest' => $setting->last_test_at ? [
                     'ok' => $setting->last_test_ok,
                     'at' => $setting->last_test_at->timezone($timezone)->format('Y-m-d H:i'),

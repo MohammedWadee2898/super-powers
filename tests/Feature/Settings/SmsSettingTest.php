@@ -301,6 +301,18 @@ class SmsSettingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_page_warns_about_a_saved_http_address_in_production(): void
+    {
+        SmsSetting::factory()->create(['url' => 'http://sms.example.ps/api/send']);
+
+        $this->actingAs($this->superAdmin)->get(route('settings.sms.edit'))
+            ->assertInertia(fn ($page) => $page->where('setting.insecureUrl', false));
+
+        $this->app['env'] = 'production';
+        $this->get(route('settings.sms.edit'))
+            ->assertInertia(fn ($page) => $page->where('setting.insecureUrl', true));
+    }
+
     public function test_production_accepts_only_https(): void
     {
         $this->app['env'] = 'production';
