@@ -14,6 +14,9 @@ use App\Models\TariffSegment;
 use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
+use App\Support\Subscriptions\SubscriptionRegistration;
+use Exception;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Event;
@@ -65,6 +68,20 @@ class ApiV2SubscriberManagementTest extends TestCase
         $this->assertSame('15.00', $subscription->minimum_charge);
         $this->assertSame('50.00', $subscription->balance());
         $this->assertSame('subscription-created', $clerk->notifications()->sole()->data['action']);
+    }
+
+    public function test_a_national_id_taken_by_a_concurrent_registration_is_a_validation_error_not_a_server_error(): void
+    {
+        $clerk = $this->userWith([PermissionKey::ViewSubscriptions, PermissionKey::CreateSubscriptions]);
+        $box = MeterBox::factory()->create(['branch_id' => $clerk->branch_id]);
+        // The other registration commits between this one's validation and its insert: the unique index refuses it.
+        $this->mock(SubscriptionRegistration::class)->shouldReceive('register')->once()->andThrow(
+            new UniqueConstraintViolationException('mysql', 'insert into `subscriber_profiles`', [], new Exception("Duplicate entry '012345678' for key 'subscriber_profiles.subscriber_profiles_national_id_unique'")),
+        );
+
+        $this->asApp($clerk)->postJson('/api/v2/subscriptions', $this->newSubscriber(['meter_box_id' => $box->id]))
+            ->assertUnprocessable()->assertJsonPath('code', 'validation_failed')
+            ->assertJsonPath('errors.national_id.0', 'رقم الهوية مسجل بالفعل. استخدم «إضافة اشتراك» من قائمة المشترك لإنشاء اشتراك آخر.');
     }
 
     public function test_registering_keeps_the_websites_rules_and_permissions(): void

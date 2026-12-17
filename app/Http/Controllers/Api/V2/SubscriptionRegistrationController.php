@@ -17,8 +17,10 @@ use App\Models\TariffSegment;
 use App\Support\Subscriptions\MeterBoxOptions;
 use App\Support\Subscriptions\SubscriptionForm;
 use App\Support\Subscriptions\SubscriptionRegistration;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Registering a subscriber and editing one, as the website's subscription
@@ -46,8 +48,17 @@ class SubscriptionRegistrationController extends Controller
     public function store(Request $request, SubscriptionRegistration $registration): JsonResponse
     {
         $operationId = strtolower((string) $request->input('operation_id'));
-        $subscription = SubscriptionRegistration::registeredBy($request->user(), $operationId)
-            ?? $registration->register(app(StoreSubscriptionRequest::class), $operationId);
+        try {
+            $subscription = SubscriptionRegistration::registeredBy($request->user(), $operationId)
+                ?? $registration->register(app(StoreSubscriptionRequest::class), $operationId);
+        } catch (UniqueConstraintViolationException $exception) {
+            // Two registrations of the same national id at once both passed the validation rule; the index refused the second.
+            if (! str_contains($exception->getMessage(), 'national_id')) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages(['national_id' => 'رقم الهوية مسجل بالفعل. استخدم «إضافة اشتراك» من قائمة المشترك لإنشاء اشتراك آخر.']);
+        }
 
         return response()->json(['subscription' => $this->fields($subscription)], 201);
     }
