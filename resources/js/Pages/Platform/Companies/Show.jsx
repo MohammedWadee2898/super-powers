@@ -238,7 +238,7 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
     const first = plans.find((plan) => plan.id === company.plan?.id) ?? plans[0];
     // The form's own token: sent twice (a double press), it records one payment.
     const [operation] = useState(operationId);
-    // A plan with no end date yet: the months give it one, unless «بلا انتهاء» is ticked.
+    // A company agreed open-ended (no end, not on trial) starts with «بلا انتهاء» ticked; a trial company or one with an end gets its months counted.
     const hasNoEnd = Boolean(company.plan) && !company.endsAt;
     const form = useForm({
         plan_id: first ? String(first.id) : '',
@@ -248,7 +248,7 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
         method: paymentMethods[0]?.value ?? 'bank_transfer',
         paid_on: today,
         reference: '',
-        open_ended: false,
+        open_ended: Boolean(company.openEnded),
         operation_id: operation,
     });
     const openEnded = form.data.open_ended;
@@ -301,7 +301,8 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
                 <CheckBox id="pay-open_ended" checked={form.data.open_ended} onChange={(event) => form.setData('open_ended', event.target.checked)}>
                     بلا انتهاء (يبقى الاشتراك مفتوحاً ولا تُحتسب المدة)
                 </CheckBox>
-                {openEnded && <Notice tone="warn" title="بلا انتهاء">لن يُحدَّد تاريخ انتهاء للاشتراك: لن تصل الشركة إلى التذكير ولا فترة السماح ولا الإيقاف. استخدمه فقط لشركة متفق على إبقائها مفتوحة.</Notice>}
+                {openEnded && company.openEnded && <Notice tone="info" title="شركة بلا انتهاء متفق عليه">اشتراك هذه الشركة مفتوح بلا تاريخ انتهاء، فتبقى الدفعة مفتوحة. ألغِ العلامة إن أردت أن تُحسب المدة (<bdi dir="ltr">{form.data.months || 0}</bdi> شهر) ويُحدَّد تاريخ انتهاء.</Notice>}
+                {openEnded && !company.openEnded && <Notice tone="warn" title="بلا انتهاء">لن يُحدَّد تاريخ انتهاء للاشتراك: لن تصل الشركة إلى التذكير ولا فترة السماح ولا الإيقاف. استخدمه فقط لشركة متفق على إبقائها مفتوحة.</Notice>}
                 {!openEnded && hasNoEnd && <Notice tone="info">اشتراك الشركة الحالي بلا تاريخ انتهاء: ستُحسب المدة (<bdi dir="ltr">{form.data.months || 0}</bdi> شهر) من اليوم <bdi dir="ltr">{today}</bdi> ويُحدَّد تاريخ انتهاء، فتدخل الشركة في دورة التذكير والسماح والإيقاف.</Notice>}
                 {!openEnded && !hasNoEnd && changesPlan && (
                     <Notice tone="warn" title="تغيير الخطة">

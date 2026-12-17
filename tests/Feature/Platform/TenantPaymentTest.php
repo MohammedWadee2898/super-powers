@@ -168,6 +168,18 @@ class TenantPaymentTest extends TestCase
         $this->assertSame('2026-04-15', TenantPlan::query()->where('tenant_id', 'lapsed')->sole()->ends_at->toDateString());
     }
 
+    public function test_the_payment_form_starts_open_ended_only_for_a_company_agreed_open_ended(): void
+    {
+        $this->company('agreed', TenantStatus::Active, ['ends_at' => null]);
+        $this->company('trial', TenantStatus::Trial, ['ends_at' => null, 'trial_ends_at' => today()->addDays(5)]);
+        $this->company('dated', TenantStatus::Active, ['ends_at' => today()->addMonth()]);
+        $this->signInToThePanel();
+
+        foreach (['agreed' => true, 'trial' => false, 'dated' => false] as $id => $openEnded) {
+            $this->get($this->panel("/companies/{$id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('company.openEnded', $openEnded));
+        }
+    }
+
     public function test_the_same_form_sent_twice_records_one_payment(): void
     {
         $this->company('north', TenantStatus::Active, ['ends_at' => today()]);
