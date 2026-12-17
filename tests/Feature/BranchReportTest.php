@@ -23,6 +23,8 @@ use App\Support\Ledger\RecordCharge;
 use App\Support\Ledger\RecordDiscount;
 use App\Support\Ledger\RecordPayment;
 use App\Support\Ledger\TransactionActions;
+use App\Support\Reports\BranchReport;
+use App\Support\Reports\FinancialReportPage;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -344,6 +346,27 @@ class BranchReportTest extends TestCase
         $others->skip(1)->each($record);
 
         $this->assertSame($few, array_map($queries, $pages));
+    }
+
+    public function test_the_csv_builds_every_kind_of_line_exactly_as_the_report_rows_do(): void
+    {
+        $this->at('2026-09-30 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', 'late'));
+        $this->at('2026-09-30 08:10', fn () => $this->pay('40'));
+        $this->at('2026-09-30 08:20', fn () => $this->pay('25.5', ['payment_method' => 'bank_transfer', 'bank_name' => 'Bank of Palestine', 'sender_name' => 'Sender', 'reference_number' => 'T-9']));
+        $this->at('2026-09-30 08:30', fn () => RecordDiscount::handle($this->subscription, $this->collector, DiscountMethod::Shekel, '5', null));
+        $mistake = $this->at('2026-09-30 08:40', fn () => $this->pay('15'));
+        $this->at('2026-10-01 08:45', fn () => CancelLine::cancel($mistake, $this->collector, CorrectionReason::Duplicate, null));
+        foreach ([null, '12.50'] as $index => $billed) {
+            $reading = MeterReading::factory()->create(['subscription_id' => $this->subscription->id, 'recorded_by' => $this->collector->id, 'week_start' => '2026-09-'.(20 + $index), 'week_end' => '2026-09-'.(26 + $index)]);
+            SubscriptionTransaction::factory()->for($this->subscription)->create(['type' => SubscriptionTransaction::TYPE_METER_READING, 'amount' => '30', 'meter_reading_id' => $reading->id, 'billed_consumption' => $billed, 'source_key' => 'meter-reading:'.$reading->id, 'created_at' => Carbon::parse('2026-09-30 09:0'.$index, 'Asia/Gaza')]);
+        }
+        $lines = (new BranchReport(collect([$this->north]), Carbon::parse('2026-09-30')->toImmutable(), Carbon::parse('2026-10-01')->toImmutable()))->lines();
+
+        $expected = (clone $lines)->with(FinancialReportPage::rowRelations())->orderBy('subscription_transactions.created_at')->orderBy('subscription_transactions.id')->get()
+            ->map(fn (SubscriptionTransaction $line): array => FinancialReportPage::row($line))->all();
+
+        $this->assertCount(8, $expected);
+        $this->assertSame($expected, FinancialReportPage::exportRows($lines)->all());
     }
 
     public function test_the_excel_editor_gets_every_line_oldest_first_with_the_pages_filters(): void

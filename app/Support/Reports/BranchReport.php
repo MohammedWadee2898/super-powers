@@ -140,16 +140,16 @@ class BranchReport
 
             if ($this->isCorrection($row)) {
                 // Counted once, by the line that takes another back: a cancellation, refund or reversal.
-                $corrections['count'] += $row->reverses_id !== null ? 1 : 0;
+                $corrections['count'] += $row->reversals;
                 $corrections['total'] += $cents;
 
                 continue;
             }
 
-            if (SubscriptionTransaction::isCreditLine($row->type, $row->amount)) {
-                $credits[$row->type] = ['count' => ($credits[$row->type]['count'] ?? 0) + 1, 'total' => ($credits[$row->type]['total'] ?? 0) - $cents];
+            if (SubscriptionTransaction::isCreditLine($row->type, $row->sign)) {
+                $credits[$row->type] = ['count' => ($credits[$row->type]['count'] ?? 0) + $row->lines, 'total' => ($credits[$row->type]['total'] ?? 0) - $cents];
             } else {
-                $charges[$row->type] = ['count' => ($charges[$row->type]['count'] ?? 0) + 1, 'total' => ($charges[$row->type]['total'] ?? 0) + $cents];
+                $charges[$row->type] = ['count' => ($charges[$row->type]['count'] ?? 0) + $row->lines, 'total' => ($charges[$row->type]['total'] ?? 0) + $cents];
             }
         }
 
@@ -186,10 +186,10 @@ class BranchReport
         $payments = $this->rows()
             ->filter(fn (object $row): bool => $row->type === SubscriptionTransaction::TYPE_PAYMENT && ! $row->isCorrection);
         $collectors = User::query()->whereKey($payments->pluck('recorded_by')->filter()->unique()->values())->pluck('name', 'id');
-        $group = fn (Collection $rows): array => ['count' => $rows->count(), 'total' => Closing::money($rows->sum('paid'))];
+        $group = fn (Collection $rows): array => ['count' => $rows->sum('lines'), 'total' => Closing::money($rows->sum('paid'))];
 
         return [
-            'count' => $payments->count(),
+            'count' => $payments->sum('lines'),
             ...($includeReceipts ? ['receipts' => $this->receipts()] : []),
             'total' => Closing::money($payments->sum('paid')),
             'cash' => Closing::money($payments->where('isCash', true)->sum('paid')),
@@ -206,7 +206,7 @@ class BranchReport
                     'currency' => $currency,
                     'label' => __(Currency::tryFrom($currency)?->label() ?? $currency),
                     ...$group($rows),
-                    'amount' => Closing::money($rows->sum(fn (object $row): int => $row->currency_amount === null ? $row->paid : self::cents($row->currency_amount))),
+                    'amount' => Closing::money($rows->sum('currencyCents')),
                 ])
                 ->sortByDesc(fn (array $currency): int => Closing::cents($currency['total']))
                 ->values()
@@ -325,9 +325,9 @@ class BranchReport
                 $key = match (true) {
                     $this->isCorrection($row) => 'corrections',
                     $row->type === SubscriptionTransaction::TYPE_PAYMENT
-                        || ($row->type === SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT && SubscriptionTransaction::isCreditLine($row->type, $row->amount)) => 'payments',
+                        || ($row->type === SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT && SubscriptionTransaction::isCreditLine($row->type, $row->sign)) => 'payments',
                     // Any other credit, such as an opening balance in the subscription's favour, is given off what they owe as a discount is.
-                    in_array($row->type, self::DISCOUNT_TYPES, true) || SubscriptionTransaction::isCreditLine($row->type, $row->amount) => 'discounts',
+                    in_array($row->type, self::DISCOUNT_TYPES, true) || SubscriptionTransaction::isCreditLine($row->type, $row->sign) => 'discounts',
                     default => 'charges',
                 };
                 $totals[$key] += $key === 'payments' || $key === 'discounts' ? -$cents : $cents;
@@ -337,7 +337,7 @@ class BranchReport
             $days[] = [
                 'day' => $day,
                 ...array_map(fn (int $cents): string => Closing::money($cents), $totals),
-                'lines' => $byDay->get($day, collect())->count(),
+                'lines' => $byDay->get($day, collect())->sum('lines'),
                 'balance' => Closing::money($balance),
             ];
         }
@@ -378,31 +378,82 @@ class BranchReport
     }
 
     /**
-     * The period's lines, each with the business day it counts on (`day`,
-     * by its branch's cut-off) and whether it counts as a correction, worked
-     * out once by comparing the UTC moments as text with the ends of the
-     * period's days, so the sections that walk the lines do no date maths.
+     * The period's lines summed in the database by branch, business day (by
+     * the branch's cut-off), type, whether they count as a correction, side,
+     * payment method, bank, currency and who recorded them: a few thousand
+     * groups for a quarter, however many lines it holds, so the report's
+     * memory does not grow with the company. Each group carries how many
+     * lines it sums (`lines`), their total in cents (`cents`; `paid` for a
+     * payment, which is stored negative), the amount in their own currency
+     * (`currencyCents`) and how many of them reverse another (`reversals`).
      *
      * @return Collection<int, object>
      */
     private function rows(): Collection
     {
-        return $this->rows ??= $this->lines()->toBase()
-            ->select([
-                'subscription_transactions.id', 'subscription_transactions.type', 'subscription_transactions.amount', 'payment_method', 'bank_name', 'currency', 'currency_amount',
-                'recorded_by', 'reverses_id', 'subscription_transactions.cancelled_at', 'subscription_transactions.created_at', 'subscription_transactions.branch_id',
-            ])
+        if ($this->rows !== null) {
+            return $this->rows;
+        }
+
+        [$day, $dayBindings] = $this->byDayEnd('subscription_transactions.created_at', fn (string $day, string $end): string => $day);
+        [$end, $endBindings] = $this->byDayEnd('subscription_transactions.created_at', fn (string $day, string $end): string => $end);
+        $lines = $this->lines()->toBase()
+            ->select(['subscription_transactions.branch_id', 'subscription_transactions.type', 'payment_method', 'bank_name', 'currency', 'recorded_by', 'subscription_transactions.amount', 'currency_amount', 'reverses_id'])
+            ->selectRaw("{$day} as business_day", $dayBindings)
+            ->selectRaw("case when reverses_id is not null then 1 when subscription_transactions.cancelled_at is not null and subscription_transactions.cancelled_at < {$end} then 1 else 0 end as is_correction", $endBindings)
+            ->selectRaw('case when subscription_transactions.amount < 0 then 1 else 0 end as is_negative');
+        $groups = ['branch_id', 'business_day', 'type', 'is_correction', 'is_negative', 'payment_method', 'bank_name', 'currency', 'recorded_by'];
+
+        return $this->rows = DB::query()->fromSub($lines, 'period_lines')
+            ->select($groups)
+            ->selectRaw('count(*) as line_count, sum(amount) as total, sum(coalesce(currency_amount, -amount)) as currency_total, sum(case when reverses_id is not null then 1 else 0 end) as reversal_count')
+            ->groupBy($groups)
             ->get()
-            ->each(function (object $row): void {
-                $ends = $this->dayEnds((int) $row->branch_id);
-                $row->cents = self::cents($row->amount);
+            ->map(fn (object $group): object => (object) [
+                'branch_id' => (int) $group->branch_id,
+                'day' => $group->business_day,
+                'type' => $group->type,
+                'isCorrection' => (bool) $group->is_correction,
+                // The sign the group's lines share, for the types whose side it decides.
+                'sign' => $group->is_negative ? '-1' : '1',
+                'payment_method' => $group->payment_method,
+                'bank_name' => $group->bank_name,
+                'currency' => $group->currency,
+                'recorded_by' => $group->recorded_by,
+                'lines' => (int) $group->line_count,
+                'cents' => self::cents($group->total),
                 // A payment's amount is stored negative (له); `paid` is what came in.
-                $row->paid = -$row->cents;
-                $row->isCash = $row->payment_method === PaymentMethod::Cash->value;
-                $row->day = self::dayEndingAfter($ends, self::moment($row->created_at));
-                $row->isCorrection = $row->reverses_id !== null
-                    || ($row->cancelled_at !== null && self::moment($row->cancelled_at) < $ends[$row->day]);
-            });
+                'paid' => -self::cents($group->total),
+                'currencyCents' => self::cents($group->currency_total),
+                'reversals' => (int) $group->reversal_count,
+                'isCash' => $group->payment_method === PaymentMethod::Cash->value,
+            ]);
+    }
+
+    /**
+     * A SQL expression that picks, for a stored UTC moment, the value of the
+     * first day of the period that ends after it, by each branch's cut-off:
+     * `$value` gives that day's value from the day and its end (UTC text).
+     *
+     * @param  Closure(string, string): string  $value
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private function byDayEnd(string $column, Closure $value): array
+    {
+        $sql = 'case';
+        $bindings = [];
+        foreach ($this->windows() as $window) {
+            $ends = $this->dayEnds((int) $window['branchIds'][0]);
+            $sql .= ' when subscription_transactions.branch_id in ('.implode(', ', array_fill(0, count($window['branchIds']), '?')).') then case';
+            array_push($bindings, ...$window['branchIds']);
+            foreach ($ends as $day => $end) {
+                $sql .= " when {$column} < ? then ?";
+                array_push($bindings, $end, $value($day, $end));
+            }
+            $sql .= ' end';
+        }
+
+        return [$sql.' end', $bindings];
     }
 
     /**
@@ -438,27 +489,6 @@ class BranchReport
     }
 
     /**
-     * The first day that ends after the moment: the day it belongs to.
-     *
-     * @param  array<string, string>  $ends
-     */
-    private static function dayEndingAfter(array $ends, string $moment): string
-    {
-        $days = array_keys($ends);
-        [$low, $high] = [0, count($days) - 1];
-        while ($low < $high) {
-            $middle = intdiv($low + $high, 2);
-            if ($ends[$days[$middle]] > $moment) {
-                $high = $middle;
-            } else {
-                $low = $middle + 1;
-            }
-        }
-
-        return $days[$low];
-    }
-
-    /**
      * A stored amount (at most two decimals, well inside a float's exact
      * range) in cents, without the decimal library Closing::cents uses: the
      * report converts every line of the period.
@@ -466,11 +496,6 @@ class BranchReport
     private static function cents(string|int|float $amount): int
     {
         return (int) round((float) $amount * 100);
-    }
-
-    private static function moment(string $stored): string
-    {
-        return substr($stored, 0, 19);
     }
 
     /**

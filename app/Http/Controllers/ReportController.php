@@ -10,7 +10,6 @@ use App\Models\SubscriptionTransaction;
 use App\Support\Branches\BranchScope;
 use App\Support\Closing\ClosingPeriods;
 use App\Support\Exports\CsvCells;
-use App\Support\Exports\ExportRows;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Reports\BranchReport;
 use App\Support\Reports\DebtAging;
@@ -175,8 +174,7 @@ class ReportController extends Controller
             fputcsv($file, []);
             fputcsv($file, $columns);
 
-            foreach (ExportRows::lazy($lines, prepare: FinancialReportPage::loadDescriptionDetails(...)) as $line) {
-                $row = FinancialReportPage::row($line);
+            foreach (FinancialReportPage::exportRows($lines) as $row) {
                 fputcsv($file, CsvCells::safe([
                     $row['day'], $row['time'], $row['branchName'], $row['voucherNumber'], $row['subscriptionName'], $row['accountNumber'], $row['meterBoxNumber'],
                     $row['typeLabel'], $row['description'], $row['methodLabel'], $row['account'], $row['currency'], $row['currencyAmount'],

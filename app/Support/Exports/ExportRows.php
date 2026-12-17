@@ -2,9 +2,7 @@
 
 namespace App\Support\Exports;
 
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\LazyCollection;
 
@@ -23,23 +21,18 @@ class ExportRows
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
-     * @param  (Closure(EloquentCollection<int, TModel>): void)|null  $prepare  loads more for each chunk once it is read
      * @return LazyCollection<int, TModel>
      */
-    public static function lazy(Builder $query, int $chunk = self::CHUNK, ?Closure $prepare = null): LazyCollection
+    public static function lazy(Builder $query, int $chunk = self::CHUNK): LazyCollection
     {
         $model = $query->getModel();
         $eagerLoads = $query->getEagerLoads();
 
-        return LazyCollection::make(function () use ($query, $model, $eagerLoads, $chunk, $prepare) {
+        return LazyCollection::make(function () use ($query, $model, $eagerLoads, $chunk) {
             $ids = (clone $query)->setEagerLoads([])->pluck($model->getQualifiedKeyName());
 
             foreach ($ids->chunk($chunk) as $part) {
-                $read = $model->newQuery()->with($eagerLoads)->whereKey($part->all())->get();
-                if ($prepare !== null) {
-                    $prepare($read);
-                }
-                $rows = $read->keyBy($model->getKeyName());
+                $rows = $model->newQuery()->with($eagerLoads)->whereKey($part->all())->get()->keyBy($model->getKeyName());
 
                 foreach ($part as $id) {
                     if ($rows->has($id)) {
