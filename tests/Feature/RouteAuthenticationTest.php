@@ -39,6 +39,8 @@ class RouteAuthenticationTest extends TestCase
         'GET health',
         // The field app's web build (WebAppController): static files and the page; its data stays behind the API's token.
         'GET app/{path?}',
+        // The browser's icon request, sent to the platform icon (a public file).
+        'GET favicon.ico',
     ];
 
     /**

@@ -81,6 +81,10 @@ class LoginRequest extends FormRequest
         });
 
         if (! $signedIn) {
+            // An unknown username takes as long as a wrong password (the guard checks no hash for it).
+            if (! $isStopped && ! User::query()->where('username', (string) $this->string('username'))->exists()) {
+                SignInThrottle::passwordMatches(null, (string) $this->string('password'));
+            }
             SignInThrottle::failed((string) $this->string('username'), (string) $this->ip());
 
             throw ValidationException::withMessages([

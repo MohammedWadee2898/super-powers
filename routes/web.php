@@ -78,6 +78,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+// Browsers ask for /favicon.ico on any response without its own icon link (a JSON lookup opened in a tab, a download).
+Route::redirect('/favicon.ico', '/images/platform/icon.svg', 301)->name('favicon');
+
 Route::get('/', function (Request $request): RedirectResponse {
     return redirect()->route($request->user() ? 'dashboard' : 'login');
 });

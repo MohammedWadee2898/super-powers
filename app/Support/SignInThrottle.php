@@ -2,6 +2,11 @@
 
 namespace App\Support;
 
+use App\Enums\UserRole;
+use App\Models\User;
+use App\Notifications\ActionCompleted;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -11,7 +16,9 @@ use Illuminate\Support\Str;
  * - 5 failures a minute for a username from one address (as before);
  * - 30 a minute from one address across all usernames, so one password
  *   cannot be tried on many accounts (GAPS S2);
- * - 20 in 15 minutes for a username from any address.
+ * - 20 in 15 minutes for a username from any address. Anyone can reach
+ *   it for someone else's username, so the first attempt it refuses in a
+ *   window tells the company's active Super Admins under the bell.
  *
  * The username limits count each attempt before its password is checked
  * (an atomic increment, so parallel attempts cannot slip past a check made
@@ -41,8 +48,13 @@ class SignInThrottle
         $wait = null;
 
         foreach ([$pair, $name] as [$key, $max, $seconds]) {
-            if (RateLimiter::increment($key, $seconds) > $max) {
+            $count = RateLimiter::increment($key, $seconds);
+            if ($count > $max) {
                 $wait = max($wait ?? 0, RateLimiter::availableIn($key));
+            }
+            if ($key === $name[0] && $count === $max + 1) {
+                // After the response, so the attempt that locks a real username takes no longer than any other.
+                defer(fn () => rescue(fn () => self::notifyLockedOut($username)))->always();
             }
         }
 
@@ -51,6 +63,63 @@ class SignInThrottle
         }
 
         return $wait;
+    }
+
+    /**
+     * Whether the password is the user's, for an active user. An unknown or
+     * stopped account is checked against a stand-in hash, so it takes as
+     * long as a wrong password and the time does not tell which usernames
+     * exist.
+     */
+    public static function passwordMatches(?User $user, string $password): bool
+    {
+        if ($user === null || ! $user->is_active) {
+            Hash::check($password, self::standInHash());
+
+            return false;
+        }
+
+        return Hash::check($password, $user->password);
+    }
+
+    /**
+     * A bcrypt hash of a random password at the default cost (12), so the
+     * stand-in check does the same work as a real one without reading
+     * anything first.
+     */
+    private const STAND_IN_HASH = '$2y$12$s5OoiujlmX0NhM88lZ1YTuNW3yQ2i7PNHgUwtU8UnP6ga1W/b8sqS';
+
+    private static ?string $standIn = null;
+
+    /**
+     * The precomputed stand-in hash, or, under another hashing setup (cost
+     * or algorithm), one made once at that setup's cost and kept.
+     */
+    private static function standInHash(): string
+    {
+        if (! Hash::needsRehash(self::STAND_IN_HASH)) {
+            return self::STAND_IN_HASH;
+        }
+
+        return self::$standIn ??= cache()->rememberForever('sign-in-stand-in-hash', fn (): string => Hash::make(bin2hex(random_bytes(20))));
+    }
+
+    /**
+     * The username was just stopped for the rest of its window: its
+     * company's active Super Admins are told once, if the account exists.
+     */
+    private static function notifyLockedOut(string $username): void
+    {
+        $user = User::query()->acrossBranches()->where('username', $username)->first();
+        if ($user === null) {
+            return;
+        }
+        $superAdmins = User::query()->acrossBranches()
+            ->where('role', UserRole::SuperAdmin->value)
+            ->where('is_active', true)
+            ->get();
+
+        Notification::send($superAdmins, new ActionCompleted('sign-in-locked', $user->username));
     }
 
     /**

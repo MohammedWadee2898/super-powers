@@ -1115,5 +1115,7 @@
     "the website and the app": "الموقع والتطبيق",
     "the website": "الموقع",
     "the app": "التطبيق",
-    "Your account was signed out of :what on another device, because it allows a limited number of devices.": "سُجّل خروج حسابك من :what على جهاز آخر لأن حسابك يسمح بعدد محدود من الأجهزة."
+    "Your account was signed out of :what on another device, because it allows a limited number of devices.": "سُجّل خروج حسابك من :what على جهاز آخر لأن حسابك يسمح بعدد محدود من الأجهزة.",
+    "The company is temporarily unavailable": "الشركة غير متاحة مؤقتاً",
+    "We are restoring the service. Try again shortly; if it continues, contact the company's management.": "نعمل على إعادة الخدمة. أعد المحاولة بعد قليل، وإن استمر ذلك فتواصل مع إدارة الشركة."
 }
