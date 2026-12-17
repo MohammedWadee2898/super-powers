@@ -1,0 +1,1998 @@
+{
+ "calls": 280,
+ "with_issues": 16,
+ "results": [
+  {
+   "op": "GET /tenants/resolve",
+   "role": "anon",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tenants/resolve",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tenants/resolve",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tenants/resolve",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /brand",
+   "role": "anon",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /brand",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /brand",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /brand",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /app/version",
+   "role": "anon",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /app/version",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /app/version",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /app/version",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /auth/login",
+   "role": "anon",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /auth/login",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /auth/login",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /auth/login",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /password",
+   "role": "anon",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /password",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /password",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /password",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /me",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.plan.limits: type list not in ['object']"
+   ]
+  },
+  {
+   "op": "GET /me",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.plan.limits: type list not in ['object']"
+   ]
+  },
+  {
+   "op": "GET /me",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.plan.limits: type list not in ['object']"
+   ]
+  },
+  {
+   "op": "GET /me",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /me/work-branch",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /me/work-branch",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /me/work-branch",
+   "role": "manager",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /me/work-branch",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /diagnostics",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /diagnostics",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /diagnostics",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /diagnostics",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-assignments",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-assignments",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-assignments",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-assignments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-assignments/sync",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-assignments/sync",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-assignments/sync",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-assignments/sync",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /readings",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /readings",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /readings",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /readings",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /readings",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /readings",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /readings",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /readings",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-distribution",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-distribution",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-distribution",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-distribution",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments/approve",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments/approve",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments/approve",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-cycles/{cycle}/assignments/approve",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-readings",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-readings",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-readings",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-readings",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /meter-readings/approve",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /meter-readings/approve",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /meter-readings/approve",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /meter-readings/approve",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/current",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/current",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/current",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/current",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/{cycle}/submissions",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/{cycle}/submissions",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/{cycle}/submissions",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reading-cycles/{cycle}/submissions",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-submissions/{submission}/review",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-submissions/{submission}/review",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-submissions/{submission}/review",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /reading-submissions/{submission}/review",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.subscription.circuit_breaker_ampere: type int not in ['string', 'null']"
+   ]
+  },
+  {
+   "op": "GET /subscriptions/{subscription}",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.subscription.circuit_breaker_ampere: type int not in ['string', 'null']"
+   ]
+  },
+  {
+   "op": "GET /subscriptions/{subscription}",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": [
+    "$.subscription.circuit_breaker_ampere: type int not in ['string', 'null']"
+   ]
+  },
+  {
+   "op": "GET /subscriptions/{subscription}",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /subscriptions/{subscription}",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /subscriptions/{subscription}",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /subscriptions/{subscription}",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /subscriptions/{subscription}",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/transactions",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/transactions",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/transactions",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/transactions",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/statement",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/statement",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/statement",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/statement",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PATCH /subscriptions/{subscription}/phone",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PATCH /subscriptions/{subscription}/phone",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PATCH /subscriptions/{subscription}/phone",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PATCH /subscriptions/{subscription}/phone",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/new",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/new",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/new",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/new",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/edit",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/edit",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/edit",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/edit",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-boxes/options",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-boxes/options",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-boxes/options",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /meter-boxes/options",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tariff-segments",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tariff-segments",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tariff-segments",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /tariff-segments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /tariff-segments",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /tariff-segments",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /tariff-segments",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /tariff-segments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /tariff-segments/{segment}",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /tariff-segments/{segment}",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /tariff-segments/{segment}",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "PUT /tariff-segments/{segment}",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/payments",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/payments",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/payments",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/payments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/payments/{transaction}/receipt",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/payments/{transaction}/receipt",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/payments/{transaction}/receipt",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/payments/{transaction}/receipt",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/charges",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/charges",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/charges",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/charges",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/discounts",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/discounts",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/discounts",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/discounts",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/clearings",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/clearings",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/clearings",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/clearings",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['201', '401', '403', '404', '409', '422', '423'])"
+   ]
+  },
+  {
+   "op": "GET /payments/reference-status",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /payments/reference-status",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /payments/reference-status",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /payments/reference-status",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /split-payments",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /split-payments",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /split-payments",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /split-payments",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['201', '401', '403', '409', '422', '423'])"
+   ]
+  },
+  {
+   "op": "GET /collections/today",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/today",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/today",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/today",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/summary",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/summary",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/summary",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /collections/summary",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /messages/subscribers",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /messages/subscribers",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /messages/subscribers",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /messages/subscribers",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/messages",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/messages",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/messages",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /subscriptions/{subscription}/messages",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/messages",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/messages",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/messages",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /subscriptions/{subscription}/messages",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-boxes/mine",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-boxes/mine",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-boxes/mine",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-boxes/mine",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/confirm",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/confirm",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/confirm",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/confirm",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422', '423'])"
+   ]
+  },
+  {
+   "op": "POST /audit-notes/{note}/reply",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /audit-notes/{note}/reply",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /audit-notes/{note}/reply",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /audit-notes/{note}/reply",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422'])"
+   ]
+  },
+  {
+   "op": "GET /branches/{branch}/cash-boxes",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branches/{branch}/cash-boxes",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branches/{branch}/cash-boxes",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branches/{branch}/cash-boxes",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /branches/{branch}/cash-boxes/actions/{action}",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /branches/{branch}/cash-boxes/actions/{action}",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /branches/{branch}/cash-boxes/actions/{action}",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /branches/{branch}/cash-boxes/actions/{action}",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422', '423'])"
+   ]
+  },
+  {
+   "op": "POST /cash-boxes/{box}/audit",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/audit",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/audit",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-boxes/{box}/audit",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422'])"
+   ]
+  },
+  {
+   "op": "POST /period-audits",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /period-audits",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /period-audits",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /period-audits",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422'])"
+   ]
+  },
+  {
+   "op": "GET /cash-box-entries/{entry}/bank-audit",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-box-entries/{entry}/bank-audit",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-box-entries/{entry}/bank-audit",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /cash-box-entries/{entry}/bank-audit",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-box-entries/{entry}/bank-audit",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-box-entries/{entry}/bank-audit",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-box-entries/{entry}/bank-audit",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /cash-box-entries/{entry}/bank-audit",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422'])"
+   ]
+  },
+  {
+   "op": "GET /dashboard",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/debts",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/debts",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/debts",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/debts",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/latest-payments",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/latest-payments",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/latest-payments",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /dashboard/latest-payments",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /ledger",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /ledger",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /ledger",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /ledger",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /receivables",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /receivables",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /receivables",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /receivables",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /transaction-audit",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /transaction-audit",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /transaction-audit",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /transaction-audit",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reports/summary",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reports/summary",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reports/summary",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /reports/summary",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance",
+   "role": "manager",
+   "status": 303,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance/{branch}",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance/{branch}",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance/{branch}",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /branch-performance/{branch}",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists",
+   "role": "collector",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists",
+   "role": "reader",
+   "status": 403,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists/{list}",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists/{list}",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists/{list}",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /disconnection-lists/{list}",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/preview",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/preview",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/preview",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/preview",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/warn",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/warn",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/warn",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/warn",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/confirm",
+   "role": "collector",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/confirm",
+   "role": "reader",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/confirm",
+   "role": "manager",
+   "status": 404,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /disconnection-lists/{list}/items/confirm",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['200', '401', '403', '404', '409', '422', '423'])"
+   ]
+  },
+  {
+   "op": "GET /notifications",
+   "role": "collector",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /notifications",
+   "role": "reader",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /notifications",
+   "role": "manager",
+   "status": 200,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "GET /notifications",
+   "role": "anon",
+   "status": 401,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /notifications/read",
+   "role": "collector",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /notifications/read",
+   "role": "reader",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /notifications/read",
+   "role": "manager",
+   "status": 422,
+   "documented": true,
+   "issues": []
+  },
+  {
+   "op": "POST /notifications/read",
+   "role": "anon",
+   "status": 429,
+   "documented": false,
+   "issues": [
+    "status 429 not documented (['204', '401', '409', '422'])"
+   ]
+  }
+ ]
+}
