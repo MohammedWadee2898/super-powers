@@ -83,7 +83,7 @@ class PermissionPresetTest extends TestCase
         $manager = User::factory()->collector()->create(['branch_id' => $branch->id]);
         $manager->permissions()->sync([]);
         $handOn = Permission::idsFor([PermissionKey::CreateUsers, PermissionKey::RecordCollections, PermissionKey::RecordCashPayments]);
-        $manager->permissions()->sync(collect($handOn)->mapWithKeys(fn (int $id): array => [$id => ['grantable' => true]])->all());
+        $manager->permissions()->sync(collect($handOn)->mapWithKeys(fn (int $id): array => [$id => ['grantable' => true]])->all() + [Permission::idsFor([PermissionKey::ManagePermissions])[0] => ['grantable' => false]]);
         $type = UserType::factory()->create(['name' => 'محصل']);
 
         $this->actingAs($manager)->post(route('users.store'), [
@@ -123,7 +123,7 @@ class PermissionPresetTest extends TestCase
         $this->assertNotContains('collections.payment', $reader);
     }
 
-    public function test_the_edit_screen_applies_the_types_preset_keeping_what_the_actor_cannot_touch_and_offers_the_choices(): void
+    public function test_the_edit_screen_adds_the_types_preset_to_what_the_employee_already_has(): void
     {
         $admin = User::factory()->superAdmin()->create();
         $type = UserType::factory()->create(['name' => 'قارئ']);
@@ -131,19 +131,111 @@ class PermissionPresetTest extends TestCase
         $employee->permissions()->sync(Permission::idsFor([PermissionKey::RecordCashPayments, PermissionKey::SendMessages]));
 
         $this->actingAs($admin)->get(route('users.edit', $employee))->assertInertia(fn ($page) => $page
-            ->where('typePreset', 'reader')->has('presetOptions', count(PermissionPreset::cases())));
+            ->where('typePreset', 'reader')->has('presetOptions', count(PermissionPreset::cases()))
+            ->where('presetRemovals.reader', fn ($labels): bool => count($labels) === 2));
 
         $this->actingAs($admin)->post(route('users.apply-preset', $employee))->assertSessionHasNoErrors();
 
         $this->assertEqualsCanonicalizing(
-            array_map(fn (PermissionKey $key): string => $key->value, PermissionPreset::Reader->permissions()),
+            [...array_map(fn (PermissionKey $key): string => $key->value, PermissionPreset::Reader->permissions()), PermissionKey::RecordCashPayments->value, PermissionKey::SendMessages->value],
             $employee->permissions()->pluck('key')->all(),
         );
+    }
+
+    public function test_replacing_removes_what_the_preset_lacks_and_what_staff_got_from_them_but_never_managing_or_audit(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $branch = Branch::factory()->create();
+        $employee = User::factory()->collector()->create(['branch_id' => $branch->id]);
+        $staff = User::factory()->collector()->create(['branch_id' => $branch->id]);
+        $handedOn = Permission::idsFor([PermissionKey::SendMessages]);
+        $protected = Permission::idsFor([PermissionKey::ManagePermissions, PermissionKey::AuditClosings]);
+        $employee->permissions()->sync(
+            collect([...Permission::idsFor([PermissionKey::RecordCashPayments]), ...$handedOn])->mapWithKeys(fn (int $id): array => [$id => ['grantable' => true]])->all()
+            + collect($protected)->mapWithKeys(fn (int $id): array => [$id => ['grantable' => false]])->all(),
+        );
+        $staff->permissions()->sync([$handedOn[0] => ['granted_by' => $employee->id]]);
+
+        $this->actingAs($admin)->post(route('users.apply-preset', $employee), ['preset' => 'reader', 'mode' => 'replace'])->assertSessionHasNoErrors();
+
+        $keys = $employee->permissions()->pluck('key')->all();
+        $this->assertNotContains(PermissionKey::SendMessages->value, $keys);
+        $this->assertNotContains(PermissionKey::RecordCashPayments->value, $keys);
+        $this->assertContains(PermissionKey::ManagePermissions->value, $keys);
+        $this->assertContains(PermissionKey::AuditClosings->value, $keys);
+        $this->assertContains(PermissionKey::RecordMeterReadings->value, $keys);
+        // The messages permission they had handed to a colleague goes with it.
+        $this->assertSame(0, $staff->permissions()->count());
+    }
+
+    public function test_merging_never_takes_anything_away_or_from_those_they_granted(): void
+    {
+        $employee = User::factory()->collector()->create();
+        $staff = User::factory()->collector()->create(['branch_id' => $employee->branch_id]);
+        $employee->permissions()->sync(Permission::idsFor([PermissionKey::SendMessages]));
+        $staff->permissions()->sync([Permission::idsFor([PermissionKey::SendMessages])[0] => ['granted_by' => $employee->id]]);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(route('users.apply-preset', $employee), ['preset' => 'collector'])->assertSessionHasNoErrors();
+
+        $this->assertTrue($employee->fresh()->hasPermission(PermissionKey::SendMessages));
+        $this->assertTrue($employee->fresh()->hasPermission(PermissionKey::RecordCollections));
+        $this->assertSame(1, $staff->permissions()->count());
+    }
+
+    public function test_an_unknown_preset_is_refused_not_replaced_by_the_types(): void
+    {
+        $type = UserType::factory()->create(['name' => 'قارئ']);
+        $employee = User::factory()->collector()->create(['user_type_id' => $type->id]);
+        $before = $employee->permissions()->pluck('key')->all();
+
+        $this->actingAs(User::factory()->superAdmin()->create())->post(route('users.apply-preset', $employee), ['preset' => 'nonsense'])->assertStatus(422);
+        $this->assertEqualsCanonicalizing($before, $employee->permissions()->pluck('key')->all());
+    }
+
+    #[DataProvider('otherJobs')]
+    public function test_a_name_that_only_contains_a_job_word_is_another_job_and_gets_nothing(string $name): void
+    {
+        $this->assertNull(PermissionPreset::forType(UserType::factory()->make(['name' => $name])));
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function otherJobs(): array
+    {
+        return ['reading supervisor' => ['مشرف قراءات'], 'finance manager' => ['مدير مالي'], 'assistant manager' => ['مساعد مدير']];
+    }
+
+    public function test_the_names_with_diacritics_or_the_article_still_match(): void
+    {
+        foreach (['محصِّل', 'المحصل', 'المحاسب'] as $name) {
+            $this->assertNotNull(PermissionPreset::forType(UserType::factory()->make(['name' => $name])), $name);
+        }
+    }
+
+    public function test_the_creator_must_manage_permissions_to_give_a_preset_and_may_leave_it_out(): void
+    {
+        $branch = Branch::factory()->create();
+        $type = UserType::factory()->create(['name' => 'محصل']);
+        $creator = User::factory()->collector()->create(['branch_id' => $branch->id]);
+        $creator->permissions()->sync(collect(Permission::idsFor([PermissionKey::CreateUsers, PermissionKey::RecordCollections]))->mapWithKeys(fn (int $id): array => [$id => ['grantable' => true]])->all());
+        $payload = ['user_type_id' => $type->id, 'password' => 'Tulip2026ab', 'password_confirmation' => 'Tulip2026ab'];
+
+        // Can create and even hand on, but does not manage permissions: nothing is given.
+        $this->actingAs($creator)->post(route('users.store'), [...$payload, 'name' => 'أ', 'username' => 'no.manage'])->assertSessionHasNoErrors();
+        $this->assertSame(0, User::query()->where('username', 'no.manage')->sole()->permissions()->count());
+
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->post(route('users.store'), [...$payload, 'name' => 'ب', 'username' => 'left.out', 'branch_id' => $branch->id, 'apply_preset' => false])->assertSessionHasNoErrors();
+        $this->assertSame(0, User::query()->where('username', 'left.out')->sole()->permissions()->count());
+
+        $this->actingAs($admin)->get(route('users.create'))->assertInertia(fn ($page) => $page
+            ->where("typePresets.{$type->id}.value", 'collector'));
+        $this->actingAs($creator)->get(route('users.create'))->assertInertia(fn ($page) => $page->where('typePresets', []));
     }
 
     public function test_the_edit_screen_can_apply_another_chosen_preset(): void
     {
         $employee = User::factory()->collector()->create(['user_type_id' => null]);
+        $employee->permissions()->sync([]);
 
         $this->actingAs(User::factory()->superAdmin()->create())->post(route('users.apply-preset', $employee), ['preset' => 'accountant'])->assertSessionHasNoErrors();
 

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * The built-in permission sets a new employee starts with, by user type.
  *
  * A user type is a free label the company names itself («محصّل», «قارئ»…), so
- * a type is matched to a preset by the words in its name (see matchingWords());
+ * a type is matched to a preset by its whole name (see names());
  * a type with no match starts with nothing, and any preset can still be applied
  * by hand from the employee's edit screen. Each set is the least an employee of
  * that kind needs to use the website and the app screens (ScreenCatalog), and
@@ -41,17 +41,19 @@ enum PermissionPreset: string
     }
 
     /**
-     * Words that make a user type's name this preset (compared after normalise()).
+     * The whole names (compared after normalise()) that make a user type this
+     * preset. Only a whole name counts: «مدير مالي», «مساعد مدير» or
+     * «مشرف قراءات» are other jobs and start with nothing.
      *
      * @return list<string>
      */
-    private function matchingWords(): array
+    private function names(): array
     {
         return match ($this) {
-            self::Manager => ['مدير', 'مشرف', 'manager'],
-            self::Collector => ['محصل', 'تحصيل', 'collector'],
-            self::Reader => ['قارئ', 'قراءة', 'كهربائي', 'reader', 'electrician'],
-            self::DataEntry => ['مدخل', 'إدخال', 'data entry'],
+            self::Manager => ['مدير', 'مدير فرع', 'مدير الفرع', 'manager', 'branch manager'],
+            self::Collector => ['محصل', 'محصل ميداني', 'collector'],
+            self::Reader => ['قارئ', 'قارئ عدادات', 'قارئ العدادات', 'كهربائي', 'reader', 'meter reader'],
+            self::DataEntry => ['مدخل بيانات', 'مدخل', 'data entry'],
             self::Accountant => ['محاسب', 'accountant'],
         };
     }
@@ -105,7 +107,7 @@ enum PermissionPreset: string
         };
     }
 
-    /** The preset a user type's name stands for, or none. */
+    /** The preset a user type's whole name stands for, or none. */
     public static function forType(?UserType $type): ?self
     {
         if ($type === null) {
@@ -115,10 +117,8 @@ enum PermissionPreset: string
         $name = self::normalise($type->name);
 
         foreach (self::cases() as $preset) {
-            foreach ($preset->matchingWords() as $word) {
-                if (str_contains($name, self::normalise($word))) {
-                    return $preset;
-                }
+            if (in_array($name, array_map(self::normalise(...), $preset->names()), true)) {
+                return $preset;
             }
         }
 
@@ -136,29 +136,33 @@ enum PermissionPreset: string
     }
 
     /**
-     * Gives the user this preset. Only the permissions the actor may hand on
-     * change: the preset replaces the ones the user held among them, and
-     * anything beyond the actor's reach stays as it was.
+     * Gives the user this preset. By default it only adds the preset's
+     * permissions the actor may hand on (merge: nothing is taken away). With
+     * `$replace` the permissions the actor may hand on that the preset does
+     * not include are removed too, and whoever got them from this user loses
+     * them (see removedByReplacing()); permissions beyond the actor's reach,
+     * managing permissions and audit access are never touched.
      *
      * @return list<int> the ids of the preset's permissions the actor could grant
      */
-    public function applyTo(User $user, User $actor): array
+    public function applyTo(User $user, User $actor, bool $replace = false): array
     {
         // The rows first (a company seeded before a permission was added lacks it), then what the actor may hand on.
         $ids = Permission::idsFor($this->permissions());
         $grantable = PermissionPage::grantablePermissionIds($actor);
         $wanted = array_values(array_intersect($ids, $grantable));
 
-        DB::transaction(function () use ($user, $actor, $grantable, $wanted): void {
+        DB::transaction(function () use ($user, $actor, $replace, $wanted): void {
             $held = $user->permissions()->get()->keyBy('id');
-            $final = array_values(array_unique([...$wanted, ...array_diff($held->keys()->all(), $grantable)]));
+            $removed = $replace ? $this->removedByReplacing($user, $actor, $wanted) : [];
+            $final = array_values(array_unique([...array_diff($held->keys()->all(), $removed), ...$wanted]));
 
             $user->permissions()->sync(collect($final)->mapWithKeys(fn (int $id): array => [$id => [
                 'grantable' => (bool) $held->get($id)?->pivot->grantable,
                 'granted_by' => $held->has($id) ? $held->get($id)->pivot->granted_by : ($actor->isSuperAdmin() ? null : $actor->id),
             ]])->all());
 
-            $user->withdrawGrantsOf(array_values(array_diff($held->keys()->all(), $final)));
+            $user->withdrawGrantsOf($removed);
         });
 
         $user->unsetRelation('permissions');
@@ -166,11 +170,41 @@ enum PermissionPreset: string
         return $wanted;
     }
 
-    /** Lower case, without diacritics, and with the alef, ya and ta-marbuta forms written one way, so «محصِّل» matches «محصل». */
+    /**
+     * The permission ids replacing would take from the user: what they hold
+     * that the actor may hand on and the preset lacks, except managing
+     * permissions and audit access.
+     *
+     * @param  list<int>|null  $wanted  the preset's ids the actor may grant (worked out when null)
+     * @return list<int>
+     */
+    public function removedByReplacing(User $user, User $actor, ?array $wanted = null): array
+    {
+        $wanted ??= array_values(array_intersect(Permission::idsFor($this->permissions()), PermissionPage::grantablePermissionIds($actor)));
+        $kept = Permission::query()->whereIn('key', array_map(fn (PermissionKey $key): string => $key->value, self::neverRemoved()))->pluck('id')->all();
+        $mine = array_intersect($user->permissions()->pluck('permissions.id')->all(), PermissionPage::grantablePermissionIds($actor));
+
+        return array_values(array_diff($mine, $wanted, $kept));
+    }
+
+    /**
+     * What a preset never takes away.
+     *
+     * @return list<PermissionKey>
+     */
+    public static function neverRemoved(): array
+    {
+        return [PermissionKey::ManagePermissions, PermissionKey::AuditClosings, PermissionKey::ViewAllClosings];
+    }
+
+    /** Lower case, without diacritics, and with the alef, ya and ta-marbuta forms written one way, so «محصِّل» matches «محصل», and a leading «ال» is dropped. */
     private static function normalise(string $text): string
     {
         $text = preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text) ?? $text;
 
-        return mb_strtolower(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ى' => 'ي', 'ة' => 'ه', 'ئ' => 'ي', 'ؤ' => 'و', 'ء' => '']));
+        $text = mb_strtolower(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ى' => 'ي', 'ة' => 'ه', 'ئ' => 'ي', 'ؤ' => 'و', 'ء' => '']));
+        $words = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return implode(' ', array_map(fn (string $word): string => mb_strlen($word) > 3 && str_starts_with($word, 'ال') ? mb_substr($word, 2) : $word, $words));
     }
 }
