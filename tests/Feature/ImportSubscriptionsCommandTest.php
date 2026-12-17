@@ -6,6 +6,7 @@ use App\Enums\AccountingType;
 use App\Models\Area;
 use App\Models\Branch;
 use App\Models\MeterBox;
+use App\Models\MeterReading;
 use App\Models\SubArea;
 use App\Models\Subscription;
 use App\Models\Tariff;
@@ -278,6 +279,30 @@ class ImportSubscriptionsCommandTest extends TestCase
             ->assertFailed();
 
         $this->assertSame(['5'], Subscription::query()->pluck('legacy_number')->all());
+    }
+
+    public function test_running_the_file_again_with_readings_sets_the_baseline_of_subscriptions_that_have_none_and_leaves_the_others(): void
+    {
+        // First run, from the old file without readings.
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n2,باسل,0599000008,0,منزلي - أسبوعي,20,\n3,سامي,0599000016,0,منزلي - أسبوعي,20,\n")->assertSuccessful();
+        $second = Subscription::query()->where('legacy_number', '2')->sole();
+        $second->update(['initial_reading' => 50]);
+        $third = Subscription::query()->where('legacy_number', '3')->sole();
+        $third->meterReadings()->create(MeterReading::factory()->make(['subscription_id' => $third->id])->getAttributes());
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,8425\n2,باسل,0599000008,0,منزلي - أسبوعي,20,,900\n3,سامي,0599000016,0,منزلي - أسبوعي,20,,700\n", ['--dry-run' => true], self::HEADER_WITH_READING)
+            ->expectsOutputToContain('baseline set 1')->assertSuccessful();
+        $this->assertNull(Subscription::query()->where('legacy_number', '1')->sole()->initial_reading);
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,8425\n2,باسل,0599000008,0,منزلي - أسبوعي,20,,900\n3,سامي,0599000016,0,منزلي - أسبوعي,20,,700\n", header: self::HEADER_WITH_READING)
+            ->expectsOutputToContain('Line 3 (2): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->expectsOutputToContain('Line 4 (3): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->assertSuccessful();
+
+        $this->assertEquals(8425, Subscription::query()->where('legacy_number', '1')->sole()->initial_reading);
+        $this->assertEquals(50, $second->fresh()->initial_reading);
+        $this->assertNull($third->fresh()->initial_reading);
+        $this->assertSame(3, Subscription::query()->count());
     }
 
     public function test_a_file_without_the_reading_column_is_refused_unless_told_otherwise(): void

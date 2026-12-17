@@ -83,9 +83,10 @@ class ImportSubscriptions extends Command
         }
 
         $boxes = MeterBox::query()->get(['id', 'box_number', 'branch_id'])->keyBy('box_number');
-        $alreadyImported = Subscription::query()->whereNotNull('legacy_number')->pluck('legacy_number')->flip();
+        $alreadyImported = Subscription::query()->whereNotNull('legacy_number')->pluck('id', 'legacy_number');
         $dryRun = (bool) $this->option('dry-run');
-        $imported = $skipped = 0;
+        $imported = $skipped = $baselined = 0;
+        $notes = [];
         $failures = [];
         $seen = [];
 
@@ -109,6 +110,7 @@ class ImportSubscriptions extends Command
 
                 if ($alreadyImported->has($legacyNumber)) {
                     $skipped++;
+                    $this->baselineOfImported($row, (int) $alreadyImported->get($legacyNumber), $line, $legacyNumber, $withReadings, $dryRun, $baselined, $notes);
 
                     continue;
                 }
@@ -127,10 +129,45 @@ class ImportSubscriptions extends Command
 
         fclose($handle);
 
-        $this->info(($dryRun ? 'Checked' : 'Imported')." {$imported} · already imported {$skipped} · failed ".count($failures));
+        $this->info(($dryRun ? 'Checked' : 'Imported')." {$imported} · already imported {$skipped} · failed ".count($failures).($baselined > 0 ? " · baseline set {$baselined}" : ''));
         array_map(fn (string $failure) => $this->warn($failure), $failures);
+        array_map(fn (string $note) => $this->line($note), $notes);
 
         return $failures === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * A row already imported, run again with a file that now has the reading:
+     * a subscription that still has no baseline and no readings gets it;
+     * any other keeps what it has and the row says so.
+     *
+     * @param  array<string, ?string>  $row
+     * @param  list<string>  $notes
+     */
+    private function baselineOfImported(array $row, int $subscriptionId, int $line, string $legacyNumber, bool $withReadings, bool $dryRun, int &$baselined, array &$notes): void
+    {
+        if (! $withReadings || trim((string) ($row[self::READING_COLUMN] ?? '')) === '') {
+            return;
+        }
+
+        try {
+            $reading = $this->readingOf($row);
+        } catch (RuntimeException) {
+            return;
+        }
+
+        $subscription = Subscription::query()->find($subscriptionId);
+
+        if ($subscription !== null && $subscription->initial_reading === null && ! $subscription->meterReadings()->exists()) {
+            if (! $dryRun) {
+                $subscription->update(['initial_reading' => $reading]);
+            }
+            $baselined++;
+
+            return;
+        }
+
+        $notes[] = "Line {$line} ({$legacyNumber}): موجود مسبقاً، لم تُحدَّث القراءة";
     }
 
     /** @param array<string, ?string> $row */
