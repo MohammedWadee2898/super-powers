@@ -8,11 +8,12 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
 /**
  * The owners' digest of one day (platform:daily-digest): kept for the
- * panel's overview, and its day claimed so it is sent once.
+ * panel's overview, and its day claimed so it is made once; mailed to the
+ * owners once (`emailed_at`), tried again each hour until it is.
  *
  * @property array<string, mixed> $summary
  */
-#[Fillable(['day', 'summary'])]
+#[Fillable(['day', 'summary', 'emailed_at'])]
 class DailyDigest extends Model
 {
     use CentralConnection;
@@ -21,6 +22,6 @@ class DailyDigest extends Model
 
     protected function casts(): array
     {
-        return ['day' => 'date', 'summary' => 'array'];
+        return ['day' => 'date', 'summary' => 'array', 'emailed_at' => 'datetime'];
     }
 }
