@@ -23,6 +23,13 @@ return new class extends Migration
 
     public function down(): void
     {
+        // MySQL serves the reverses_id foreign key from this index, so the key gets its own first.
+        if (! Schema::hasIndex('subscription_transactions', ['reverses_id'])) {
+            Schema::table('subscription_transactions', function (Blueprint $table): void {
+                $table->index('reverses_id');
+            });
+        }
+
         Schema::table('subscription_transactions', function (Blueprint $table): void {
             $table->dropIndex('subscription_transactions_period_totals_index');
         });

@@ -356,7 +356,8 @@ class BranchReport
         return array_sum(array_map(
             fn (array $window): int => ReportCache::remember(
                 ReportCache::HISTORY,
-                'opening:'.implode(',', $window['branchIds']).':'.$window['start']->toIso8601String(),
+                // "by-recorded-branch": balances cached before lines followed their recorded branch are never read again.
+                'opening-by-recorded-branch:'.implode(',', $window['branchIds']).':'.$window['start']->toIso8601String(),
                 null,
                 fn (): int => Closing::cents((string) SubscriptionTransaction::query()
                     ->whereIn('subscription_transactions.branch_id', $window['branchIds'])
