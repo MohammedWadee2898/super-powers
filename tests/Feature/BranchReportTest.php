@@ -25,6 +25,7 @@ use App\Support\Ledger\RecordPayment;
 use App\Support\Ledger\TransactionActions;
 use App\Support\Reports\BranchReport;
 use App\Support\Reports\FinancialReportPage;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -199,6 +200,27 @@ class BranchReportTest extends TestCase
             ->where('collections.total', '10.00')
             ->where('flow.closing', '-10.00')
             ->has('transactions.data', 1));
+    }
+
+    public function test_cancelling_refunding_or_reversing_after_a_move_books_the_correction_where_the_line_was_recorded(): void
+    {
+        $penalty = $this->at('2026-09-29 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', null));
+        $refunded = $this->at('2026-09-29 08:10', fn () => $this->pay('40'));
+        $reversed = $this->at('2026-09-29 08:20', fn () => $this->pay('15'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $southHead = User::factory()->branchAdmin()->create(['branch_id' => $this->south->id]);
+
+        $corrections = $this->at('2026-10-01 08:00', fn () => [
+            TransactionActions::applyAction($penalty, $southHead, TransactionAction::Cancel, ['correction_reason' => 'other']),
+            TransactionActions::applyAction($refunded, $southHead, TransactionAction::Refund, []),
+            CancelLine::cancel($reversed, $southHead, CorrectionReason::Duplicate, null),
+        ]);
+
+        $this->assertSame([$this->north->id, $this->north->id, $this->north->id], array_map(fn (SubscriptionTransaction $line): int => $line->fresh()->branch_id, $corrections));
+        $north = new BranchReport(collect([$this->north]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-10-01'));
+        $south = new BranchReport(collect([$this->south]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-10-01'));
+        $this->assertSame(['3', '-45.00', '0.00'], [(string) $north->flow()['corrections']['count'], $north->flow()['corrections']['total'], $north->flow()['closing']]);
+        $this->assertSame(['0', '0.00', '0.00', 0], [(string) $south->flow()['corrections']['count'], $south->flow()['corrections']['total'], $south->flow()['closing'], $south->lines()->count()]);
     }
 
     public function test_a_report_across_branches_counts_each_branchs_payments_by_its_own_cutoff(): void
