@@ -41,3 +41,18 @@ Method: read the money, readings, closing, platform-billing and scheduled-comman
 - Same mix in `app/Http/Controllers/Mobile/MobileCollectionController.php:75` (`ClosingPeriods::for($request->user()->branch_id)`): "today's collections" is cut by the home branch's closing cut-off, not the work branch's.
 - Fix: use `$reader->workBranchId()` in both places (the authorization token already binds the assignment to the reader); add a test with a reader whose work branch differs from `branch_id`.
 
+
+### L2. Opposite lock order between reading approval/correction and cancelling a reading's charge line
+- `ApproveReading::handle` (`app/Support/Readings/ApproveReading.php:27` then `:42`) and `RepriceReading::recalculate` (`app/Support/Readings/RepriceReading.php` → `CancelLine::reverse` → `withMutationLock`) lock the **reading row, then the branch row**.
+- `TransactionActions::applySingleAction` (`app/Support/Ledger/TransactionActions.php:209`) locks the **branch, then the line**, then `reopenReading()` (`:347`) locks the **reading**.
+- Case (code-certain, deadlock not reproduced): an admin corrects an approved reading on the readings page while another cancels that reading's charge line in the ledger at the same moment → InnoDB deadlock (1213). Data stays consistent (one transaction rolls back), but the loser gets a 500, and because both run inside an outer transaction the `BranchLock::run(..., 3)` retry does not apply.
+- Fix: take the branch lock first in `ApproveReading`/`RepriceReading` (wrap them in `BranchLock::run`, then lock the reading), so every path locks branch → reading.
+
+### L3. The app's "my reading assignments" GET writes and takes the branch's write lock on every call
+- `app/Http/Controllers/Mobile/MobileReadingAssignmentController.php:59` calls `RecurringReadingDistribution::prepare($branch)`, which opens a transaction and `lockForUpdate()`s the branch row (`RecurringReadingDistribution.php`, `prepare()`), and then updates `downloaded_at` rows.
+- The branch row is the same lock every payment, charge and approval of the branch takes (`BranchLock`). Each reader's pull-to-refresh therefore queues behind, and blocks, the branch's collectors. With the hourly `readings:prepare-distributions` already preparing cycles, the GET only needs to prepare when today's cycle is missing.
+- Fix: check for the cycle without a lock first and call `prepare()` only when it is missing (or leave it to the scheduler).
+
+### L4. Test harness on MySQL creates a database named after a file path
+- `tests/TestCase.php:173` names the test company's database `<central database>_tenant`; with `DB_URL=mysql://…` and the `sqlite` connection from `phpunit.xml` (what CI does, `.github/workflows/tests.yml:113`), the central name is the SQLite path, so MySQL gets a schema literally called `/home/user/super-powers/database/powercollect_testing_tenant` (seen locally in `SHOW DATABASES`). It works, but breaks on hosts that forbid `/` in names and leaves odd schemas behind.
+- Fix: derive it from the parsed URL's database name (`basename()`), or set `DB_CONNECTION=mysql` in the CI job.
