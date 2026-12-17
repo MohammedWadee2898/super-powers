@@ -181,6 +181,7 @@ php artisan platform:admin owner@your-domain "اسمك" --role=owner
    - يتحقق من التوقيع واسم الحزمة `com.abuzayed.powercollect`؛
    - ينشر إصداراً على GitHub فيه `powercollect.apk` و`release.json`، من `main` أو من وسم `mobile-v*` فقط: التشغيل اليدوي من فرع آخر يبني ولا ينشر.
 4. ليظهر الإصدار في زر التحميل في الموقع: استبدل محتوى `resources/mobile/release.json` بملف `release.json` المرفق بالإصدار (أو المعروض في ملخص سير العمل)، وادمجه في `main`.
+5. لم يُشغَّل البناء والنشر فعلياً لأنهما يحتاجان الأسرار، لكن منطق الخطة وفحوص ما قبل البناء جُرّبت تجريبياً في فحص العمليات، و`actionlint` لا يجد أخطاء.
 
 ### تطبيق المتصفح (`/app`)
 
@@ -258,6 +259,11 @@ php artisan backup:restore ma --only=files --force      # الملفات فقط 
 ```
 gunzip -c powercollect-<الوقت>-database.sql.gz | mysql -h <الخادم> -u <المستخدم> -p <القاعدة_المركزية>
 ```
+
+### اختبار التحمّل
+
+- الأمر `node tests/Load/run.mjs --mysql=mysql://user:password@host:3306 --users=10` (أو 50) يقيس دخول API v2 و`/me` والدفعات ورفع القرّاء لخمسين قراءة، على منصة تجريبية تُرمى بعده.
+- يحتاج اعتماديات PHP التطويرية (`composer install` دون `--no-dev`)، فشغّله على جهاز تطوير أو CI لا من بناء النشر. النتائج في `storage/logs/load-tests/`.
 
 ## 14. قائمة التحقق قبل الإطلاق
 
