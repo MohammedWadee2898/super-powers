@@ -514,7 +514,7 @@
     "Cancellations": "الإلغاءات",
     "Unknown": "غير معروف",
     "Confirmed cash receipts": "المقبوضات النقدية المؤكدة",
-    "Cash in boxes not yet confirmed as closed": "نقد في صناديق لم يُؤكد إغلاقها",
+    "Cash in boxes not yet received": "نقد في صناديق لم تُستلم بعد",
     "Bank transfers recorded": "الحوالات البنكية المسجّلة",
     "Bank amounts under audit": "مبالغ بنكية قيد التدقيق",
     "Approved bank shortfalls": "فروق نقص بنكي معتمدة",

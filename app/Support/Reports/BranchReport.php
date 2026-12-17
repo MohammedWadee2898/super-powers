@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What moved through one branch, or several, between two business days
@@ -82,12 +83,12 @@ class BranchReport
             'subscription_transactions.created_at',
             fn (Builder $query, array $branchIds): Builder => $query->whereIn('subscription_transactions.branch_id', $branchIds),
         )
-            ->when($kind === 'payments', fn (Builder $query) => $query->where('type', SubscriptionTransaction::TYPE_PAYMENT))
+            ->when($kind === 'payments', fn (Builder $query) => $query->where('subscription_transactions.type', SubscriptionTransaction::TYPE_PAYMENT))
             ->when($kind === 'charges', fn (Builder $query) => $query
-                ->whereNotIn('type', [...SubscriptionTransaction::CREDIT_TYPES, ...SubscriptionTransaction::REVERSAL_TYPES])
-                ->where(fn (Builder $side): Builder => $side->where('type', '!=', SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT)->orWhere('amount', '>=', 0)))
-            ->when($kind === 'discounts', fn (Builder $query) => $query->whereIn('type', self::DISCOUNT_TYPES))
-            ->when($kind === 'corrections', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner->whereNotNull('cancelled_at')->orWhereNotNull('reverses_id')));
+                ->whereNotIn('subscription_transactions.type', [...SubscriptionTransaction::CREDIT_TYPES, ...SubscriptionTransaction::REVERSAL_TYPES])
+                ->where(fn (Builder $side): Builder => $side->where('subscription_transactions.type', '!=', SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT)->orWhere('subscription_transactions.amount', '>=', 0)))
+            ->when($kind === 'discounts', fn (Builder $query) => $query->whereIn('subscription_transactions.type', self::DISCOUNT_TYPES))
+            ->when($kind === 'corrections', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner->whereNotNull('subscription_transactions.cancelled_at')->orWhereNotNull('subscription_transactions.reverses_id')));
     }
 
     /**
@@ -211,40 +212,54 @@ class BranchReport
         ];
     }
 
-    /** Latest settlement of the period's surviving payments, independent of the historical ledger. @return array<string, mixed> */
+    /**
+     * Latest settlement of the period's surviving payments, independent of the
+     * historical ledger, summed in one query. Cash counts as confirmed only
+     * once a person received its box (`received_at`), as the boxes section
+     * reads it: a box sealed automatically at the end of its week is closed,
+     * not received.
+     *
+     * @return array<string, mixed>
+     */
     private function receipts(): array
     {
+        $refunds = DB::table('subscription_transactions as refunds')
+            ->where('refunds.status', SubscriptionTransaction::STATUS_ACTIVE)
+            ->where('refunds.type', SubscriptionTransaction::TYPE_REFUND)
+            ->whereNotNull('refunds.reference_transaction_id')
+            ->groupBy('refunds.reference_transaction_id')
+            ->selectRaw('refunds.reference_transaction_id as payment_id, sum(refunds.amount) as refunded');
+        $net = '(-subscription_transactions.amount - coalesce(refunded.refunded, 0))';
+        $kept = "(case when {$net} > 0 then {$net} else 0 end)";
+        $cash = "coalesce(subscription_transactions.payment_method, '') = ?";
+        $posted = '(audits.id is not null and (audits.posted_at is not null or audits.adjustment_transaction_id is not null))';
+        $sums = [
+            'cashConfirmed' => ["{$cash} and boxes.received_at is not null", $kept],
+            'cashPending' => ["{$cash} and boxes.received_at is null", $kept],
+            'bankRecorded' => ["not ({$cash})", $kept],
+            'bankPending' => ["not ({$cash}) and not {$posted}", $kept],
+            'bankVerified' => ["not ({$cash}) and {$posted}", "{$kept} - audits.difference"],
+            'shortage' => ["not ({$cash}) and {$posted} and audits.difference > 0", 'audits.difference'],
+            'excess' => ["not ({$cash}) and {$posted} and audits.difference < 0", '-audits.difference'],
+        ];
+        $query = $this->lines('payments')->where('subscription_transactions.status', SubscriptionTransaction::STATUS_ACTIVE)->toBase()
+            ->leftJoin('cash_box_payments as entries', 'entries.subscription_transaction_id', '=', 'subscription_transactions.id')
+            ->leftJoin('cash_boxes as boxes', 'boxes.id', '=', 'entries.cash_box_id')
+            ->leftJoin('bank_transfer_audits as audits', 'audits.cash_box_payment_id', '=', 'entries.id')
+            ->leftJoinSub($refunds, 'refunded', 'refunded.payment_id', '=', 'subscription_transactions.id');
+        foreach ($sums as $key => [$when, $amount]) {
+            $query->selectRaw("coalesce(sum(case when {$when} then {$amount} else 0 end), 0) as {$key}", array_fill(0, substr_count($when, '?'), PaymentMethod::Cash->value));
+        }
+        $row = (array) $query->first();
         $totals = array_fill_keys(['cashConfirmed', 'cashPending', 'bankRecorded', 'bankPending', 'bankVerified', 'shortage', 'excess', 'confirmed', 'adjusted'], 0);
-        $lines = $this->lines('payments')->where('status', SubscriptionTransaction::STATUS_ACTIVE)
-            ->with(['boxEntry.box', 'boxEntry.audit', 'linkedReversals'])->lazyById(500);
-        foreach ($lines as $payment) {
-            $amount = max(0, -Closing::cents($payment->amount) - $payment->linkedReversals
-                ->where('status', SubscriptionTransaction::STATUS_ACTIVE)->where('type', SubscriptionTransaction::TYPE_REFUND)
-                ->sum(fn (SubscriptionTransaction $line): int => Closing::cents($line->amount)));
-            $entry = $payment->boxEntry;
-            if ($payment->payment_method === PaymentMethod::Cash) {
-                $key = $entry?->box?->status === 'received' ? 'cashConfirmed' : 'cashPending';
-                $totals[$key] += $amount;
-
-                continue;
-            }
-            $totals['bankRecorded'] += $amount;
-            $audit = $entry?->audit;
-            if ($audit === null || ! $audit->isPosted()) {
-                $totals['bankPending'] += $amount;
-
-                continue;
-            }
-            $difference = Closing::cents($audit->difference);
-            $totals['bankVerified'] += $amount - $difference;
-            $totals['shortage'] += max(0, $difference);
-            $totals['excess'] += max(0, -$difference);
+        foreach (array_keys($sums) as $key) {
+            $totals[$key] = Closing::cents((string) ($row[$key] ?? $row[strtolower($key)] ?? 0));
         }
         $totals['confirmed'] = $totals['cashConfirmed'] + $totals['bankVerified'];
         $totals['adjusted'] = $totals['confirmed'] + $totals['cashPending'] + $totals['bankPending'];
         $labels = [
             'cashConfirmed' => __('Confirmed cash receipts'),
-            'cashPending' => __('Cash in boxes not yet confirmed as closed'),
+            'cashPending' => __('Cash in boxes not yet received'),
             'bankRecorded' => __('Bank transfers recorded'),
             'bankPending' => __('Bank amounts under audit'),
             'shortage' => __('Approved bank shortfalls'),
