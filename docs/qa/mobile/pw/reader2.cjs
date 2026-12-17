@@ -1,0 +1,20 @@
+const { open, shot, signIn, go, text } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('se');
+  await signIn(page, 'reader1');
+  await go(page, 'readings/box/1');
+  console.log('ARIA', await page.evaluate(() => [...document.querySelectorAll('input')].map(i => i.getAttribute('aria-label') + '|' + i.value)));
+  const inp = page.locator('input').first();
+  await inp.fill('121');
+  await shot(page, 'reader-entry-se');
+  await page.getByRole('button', { name: 'التالي' }).click(); await page.waitForTimeout(600);
+  console.log(await text(page, 330));
+  await page.locator('input').first().fill('125');
+  await page.getByRole('button', { name: 'التالي' }).click(); await page.waitForTimeout(600);
+  console.log(await text(page, 120));
+  await page.getByRole('button', { name: /حفظ القراءات الجاهزة/ }).click(); await page.waitForTimeout(1200);
+  console.log('AFTER SAVE', page.url(), await text(page, 300));
+  await shot(page, 'reader-after-save-se');
+  console.log(logs.slice(-5).join('\n'));
+  await browser.close();
+})();
