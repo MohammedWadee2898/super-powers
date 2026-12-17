@@ -444,16 +444,33 @@ class BranchReport
         $bindings = [];
         foreach ($this->windows() as $window) {
             $ends = $this->dayEnds((int) $window['branchIds'][0]);
-            $sql .= ' when subscription_transactions.branch_id in ('.implode(', ', array_fill(0, count($window['branchIds']), '?')).') then case';
-            array_push($bindings, ...$window['branchIds']);
-            foreach ($ends as $day => $end) {
-                $sql .= " when {$column} < ? then ?";
-                array_push($bindings, $end, $value($day, $end));
-            }
-            $sql .= ' end';
+            [$search, $searchBindings] = self::firstEndAfter($column, array_keys($ends), array_values($ends), $value);
+            $sql .= ' when subscription_transactions.branch_id in ('.implode(', ', array_fill(0, count($window['branchIds']), '?')).') then '.$search;
+            array_push($bindings, ...$window['branchIds'], ...$searchBindings);
         }
 
         return [$sql.' end', $bindings];
+    }
+
+    /**
+     * A binary search over the days' ends, as nested CASEs, so each line is
+     * compared with about seven ends rather than with every day of a quarter.
+     *
+     * @param  array<int, string>  $days
+     * @param  array<int, string>  $ends
+     * @param  Closure(string, string): string  $value
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private static function firstEndAfter(string $column, array $days, array $ends, Closure $value): array
+    {
+        if (count($days) === 1) {
+            return ['?', [$value($days[0], $ends[0])]];
+        }
+        $middle = intdiv(count($days) - 1, 2);
+        [$before, $beforeBindings] = self::firstEndAfter($column, array_slice($days, 0, $middle + 1), array_slice($ends, 0, $middle + 1), $value);
+        [$after, $afterBindings] = self::firstEndAfter($column, array_slice($days, $middle + 1), array_slice($ends, $middle + 1), $value);
+
+        return ["(case when {$column} < ? then {$before} else {$after} end)", [$ends[$middle], ...$beforeBindings, ...$afterBindings]];
     }
 
     /**

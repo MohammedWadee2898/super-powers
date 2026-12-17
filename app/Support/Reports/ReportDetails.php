@@ -11,6 +11,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Support\Closing\ClosingPeriods;
 use Carbon\CarbonImmutable;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -37,22 +38,28 @@ class ReportDetails
      */
     public function debts(): array
     {
-        $rows = collect();
+        $rows = [];
         $credit = 0;
         $creditCount = 0;
         foreach ($this->branches as $branch) {
             $periods = ClosingPeriods::for($branch);
             $end = $periods->dayEnd($this->to)->utc();
-            $endText = $end->format('Y-m-d H:i:s');
-            Subscription::query()->where('branch_id', $branch->id)->orderBy('id')->chunkById(500, function (Collection $subscriptions) use (&$rows, &$credit, &$creditCount, $branch, $periods, $end, $endText): void {
+            $standing = fn (Builder $lines): Builder => $lines->where('created_at', '<', $end)
+                ->where(fn (Builder $kept): Builder => $kept->whereNull('cancelled_at')->orWhere('cancelled_at', '>=', $end));
+            Subscription::query()->where('branch_id', $branch->id)->orderBy('id')->chunkById(500, function (Collection $subscriptions) use (&$rows, &$credit, &$creditCount, $branch, $periods, $end, $standing): void {
                 $balances = SubscriptionTransaction::query()->whereIn('subscription_id', $subscriptions->pluck('id')->all())
                     ->where('created_at', '<', $end)->groupBy('subscription_id')
                     ->selectRaw('subscription_id, SUM(amount) as balance')->pluck('balance', 'subscription_id')
-                    ->map(fn (mixed $sum): int => Closing::cents((string) $sum));
-                // Plain rows, not models: a quarter's lines of every debtor are read here.
-                $lines = SubscriptionTransaction::query()->whereIn('subscription_id', $balances->filter(fn (int $balance): bool => $balance > 0)->keys()->all())
-                    ->where('created_at', '<', $end)->orderByDesc('created_at')->orderByDesc('id')->toBase()
-                    ->get(['subscription_id', 'type', 'amount', 'created_at', 'cancelled_at', 'reverses_id'])->groupBy('subscription_id');
+                    ->map(fn (mixed $sum): int => (int) round((float) $sum * 100));
+                $owing = $balances->filter(fn (int $balance): bool => $balance > 0)->keys()->all();
+                // Only what the aging reads, as plain rows: the standing charges, newest first, and each debtor's last standing payment.
+                $charges = $standing(SubscriptionTransaction::query()->whereIn('subscription_id', $owing))
+                    ->whereNull('reverses_id')->whereNotIn('type', SubscriptionTransaction::REVERSAL_TYPES)->where('amount', '>', 0)
+                    ->orderByDesc('created_at')->orderByDesc('id')->toBase()
+                    ->get(['subscription_id', 'amount', 'created_at'])->groupBy('subscription_id');
+                $lastPayments = $standing(SubscriptionTransaction::query()->whereIn('subscription_id', $owing))
+                    ->where('type', SubscriptionTransaction::TYPE_PAYMENT)->groupBy('subscription_id')->toBase()
+                    ->selectRaw('subscription_id, max(created_at) as paid_at')->pluck('paid_at', 'subscription_id');
                 foreach ($subscriptions as $subscription) {
                     $balance = $balances->get($subscription->id, 0);
                     if ($balance <= 0) {
@@ -61,36 +68,38 @@ class ReportDetails
 
                         continue;
                     }
-                    $standing = $lines->get($subscription->id, collect())
-                        ->filter(fn (object $line): bool => $line->cancelled_at === null || substr($line->cancelled_at, 0, 19) >= $endText);
-                    $lastPayment = $standing->first(fn (object $line): bool => $line->type === SubscriptionTransaction::TYPE_PAYMENT);
-                    $lastPayment = $lastPayment ? $periods->dayOf($lastPayment->created_at) : null;
                     ['buckets' => $buckets, 'oldestDays' => $oldestDays] = DebtAging::split(
                         $balance,
-                        $standing->lazy()
-                            ->filter(fn (object $line): bool => $line->reverses_id === null && ! in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true) && (float) $line->amount > 0)
-                            ->map(fn (object $line): array => ['day' => $periods->dayOf($line->created_at), 'cents' => (int) round((float) $line->amount * 100)]),
+                        (function () use ($charges, $subscription, $periods): Generator {
+                            foreach ($charges->get($subscription->id, []) as $line) {
+                                yield ['day' => $periods->dayOf($line->created_at), 'cents' => (int) round((float) $line->amount * 100)];
+                            }
+                        })(),
                         fn (string $day): int => $this->daysOld[$day] ??= max(0, (int) ClosingPeriods::date($day)->diffInDays($this->to)),
                     );
-                    $rows->push([
+                    $paidAt = $lastPayments->get($subscription->id);
+                    $rows[] = [
                         'id' => $subscription->id, 'name' => $subscription->displayName(), 'accountNumber' => $subscription->account_number,
-                        'branchName' => $branch->name, 'balance' => Closing::money($balance),
-                        'buckets' => array_map(fn (int $amount): string => Closing::money($amount), $buckets),
-                        'oldestDays' => $oldestDays, 'lastPaymentDate' => $lastPayment,
-                    ]);
+                        'branchName' => $branch->name, 'balance' => $balance, 'buckets' => $buckets,
+                        'oldestDays' => $oldestDays, 'lastPaymentDate' => $paidAt ? $periods->dayOf($paidAt) : null,
+                    ];
                 }
             });
         }
-        $rows = $rows->sortByDesc(fn (array $row): int => Closing::cents($row['balance']))->values();
-        $owed = $rows->sum(fn (array $row): int => Closing::cents($row['balance']));
+        // Summed as whole cents, then written as money once.
+        usort($rows, fn (array $first, array $second): int => $second['balance'] <=> $first['balance']);
+        $owed = array_sum(array_column($rows, 'balance'));
+        $bucketTotals = array_map(fn (string $key): int => array_sum(array_column(array_column($rows, 'buckets'), $key)), array_combine(array_keys(DebtAging::BUCKET_LABELS), array_keys(DebtAging::BUCKET_LABELS)));
+        $topTen = array_sum(array_column(array_slice($rows, 0, 10), 'balance'));
+        $rows = collect($rows)->map(fn (array $row): array => [...$row, 'balance' => Closing::money($row['balance']), 'buckets' => array_map(fn (int $amount): string => Closing::money($amount), $row['buckets'])]);
 
         return [
             'rows' => $rows, 'asOf' => $this->to->toDateString(), 'count' => $rows->count(), 'bucketLabels' => array_map(fn (string $label): string => __($label), DebtAging::BUCKET_LABELS),
-            'total' => Closing::money($rows->sum(fn (array $row): int => Closing::cents($row['balance']))),
+            'total' => Closing::money($owed),
             'credit' => Closing::money($credit), 'creditCount' => $creditCount,
             // How much of what is owed sits with the ten largest debtors.
-            'topTenShare' => $owed > 0 ? (int) round($rows->take(10)->sum(fn (array $row): int => Closing::cents($row['balance'])) / $owed * 100) : 0,
-            'buckets' => collect(DebtAging::BUCKET_LABELS)->map(fn (string $label, string $key): array => ['key' => $key, 'label' => __($label), 'total' => Closing::money($rows->sum(fn (array $row): int => Closing::cents($row['buckets'][$key])))])->values(),
+            'topTenShare' => $owed > 0 ? (int) round($topTen / $owed * 100) : 0,
+            'buckets' => collect(DebtAging::BUCKET_LABELS)->map(fn (string $label, string $key): array => ['key' => $key, 'label' => __($label), 'total' => Closing::money($bucketTotals[$key])])->values(),
         ];
     }
 
