@@ -29,6 +29,7 @@ Method: read the money, readings, closing, platform-billing and scheduled-comman
 - `app/Console/Commands/ProcessBranchClosings.php` `handle()` loops `$workflow->refresh(...)` over every branch with no per-branch `try`.
 - `BranchClosingWorkflow::refresh()` (`app/Support/Closing/BranchClosingWorkflow.php:109`) calls `firstOrFail()` on the branch's latest workflow period, and `closeExpiredBoxes()` another `firstOrFail()`; any exception (or a lock wait timeout on a busy branch) leaves `handle()`.
 - Reproduction (code path): company with branches 1, 2, 3 in the workflow; branch 1 has `workflow_started_at` set but no `closings` row with `workflow_settings` (e.g. deleted by hand or a half-finished start) → `ModelNotFoundException` → branches 2 and 3 are never refreshed; their weekly boxes do not close and missed payments are not attached, every run, until someone fixes branch 1. `RunsInEveryTenant` reports one failure for the whole company, so the alert does not name the branch.
+- **Reproduced**: `docs/qa/code/ClosingsProcessIsolationRepro.php` (copy into `tests/Feature/`): with branch A's periods missing, `closings:process` throws `No query results for model [App\Models\Closing]` and branch B keeps 1 period instead of rolling to its next week. Output: `docs/qa/code/m1-repro-output.txt`.
 - Same shape: `app/Console/Commands/PrepareReadingDistributions.php` (`eachById` with no per-branch catch).
 - Fix: wrap each branch in `try { ... } catch (Throwable $e) { report($e); $failed = true; }`, carry on, and return FAILURE at the end.
 
