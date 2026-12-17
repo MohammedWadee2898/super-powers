@@ -66,7 +66,7 @@ class BranchPerformancePage
     {
         $branch = self::withFigures(Branch::query())->with(['governorate', 'area'])->findOrFail($branch->id);
         $entries = self::entriesPerDay([$branch->id], $days)[$branch->id] ?? [];
-        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id));
+        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->where('subscription_transactions.branch_id', $branch->id);
         $statusCounts = $branch->subscriptions()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return [
@@ -114,16 +114,27 @@ class BranchPerformancePage
      */
     public static function withFigures(Builder $query): Builder
     {
+        // One grouped pass over each table, joined to the branches, rather than a sub-select per branch and figure.
+        $subscriptions = Subscription::query()->toBase()->groupBy('branch_id')
+            ->selectRaw('branch_id, count(*) as subscriptions_count, sum(case when status = ? then 1 else 0 end) as active_subscriptions_count, max(created_at) as last_registration_at', [SubscriptionStatus::Active->value]);
+        $staff = User::query()->where('is_active', true)->toBase()->groupBy('branch_id')->selectRaw('branch_id, count(*) as staff_count');
+        $charges = SubscriptionTransaction::query()->charges()->toBase()->groupBy('branch_id')->selectRaw('branch_id, sum(amount) as charges_total');
+        $collected = SubscriptionTransaction::query()->counted()->where('type', SubscriptionTransaction::TYPE_PAYMENT)->toBase()->groupBy('branch_id')->selectRaw('branch_id, sum(amount) as collected_total');
+        $readings = MeterReading::query()->toBase()->groupBy('branch_id')->selectRaw('branch_id, max(created_at) as last_reading_at');
+
         return $query
-            ->withCount([
-                'subscriptions',
-                'subscriptions as active_subscriptions_count' => fn (Builder $subscriptions) => $subscriptions->where('status', SubscriptionStatus::Active),
-                'users as staff_count' => fn (Builder $users) => $users->where('is_active', true),
-            ])
-            ->withSum(['transactions as charges_total' => fn (Builder $lines) => $lines->charges()], 'amount')
-            ->withSum(['transactions as collected_total' => fn (Builder $lines) => $lines->counted()->where('type', SubscriptionTransaction::TYPE_PAYMENT)], 'amount')
-            ->withMax('subscriptions as last_registration_at', 'created_at')
-            ->withMax('meterReadings as last_reading_at', 'created_at');
+            ->select('branches.*')
+            ->leftJoinSub($subscriptions, 'branch_subscriptions', 'branch_subscriptions.branch_id', '=', 'branches.id')
+            ->leftJoinSub($staff, 'branch_staff', 'branch_staff.branch_id', '=', 'branches.id')
+            ->leftJoinSub($charges, 'branch_charges', 'branch_charges.branch_id', '=', 'branches.id')
+            ->leftJoinSub($collected, 'branch_collected', 'branch_collected.branch_id', '=', 'branches.id')
+            ->leftJoinSub($readings, 'branch_readings', 'branch_readings.branch_id', '=', 'branches.id')
+            ->selectRaw('coalesce(branch_subscriptions.subscriptions_count, 0) as subscriptions_count')
+            ->selectRaw('coalesce(branch_subscriptions.active_subscriptions_count, 0) as active_subscriptions_count')
+            ->selectRaw('coalesce(branch_staff.staff_count, 0) as staff_count')
+            ->addSelect(['branch_charges.charges_total', 'branch_collected.collected_total', 'branch_subscriptions.last_registration_at', 'branch_readings.last_reading_at'])
+            // Counts as withCount() gives them: MySQL returns a sum as a decimal string.
+            ->withCasts(['subscriptions_count' => 'integer', 'active_subscriptions_count' => 'integer', 'staff_count' => 'integer']);
     }
 
     /**
@@ -217,7 +228,7 @@ class BranchPerformancePage
         $recorded = SubscriptionTransaction::query()
             ->counted()
             ->whereIn('recorded_by', $members->modelKeys())
-            ->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id))
+            ->where('branch_id', $branch->id)
             ->toBase()
             ->selectRaw(
                 "recorded_by as user_id, count(*) as entries, max(created_at) as last_at,

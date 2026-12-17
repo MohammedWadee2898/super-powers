@@ -70,7 +70,8 @@ function RecentDays({ days }) {
             <Card.Content>
                 <ol className="gl-week-days">
                     {days.map((day, index) => (
-                        <li key={day.date} aria-label={`${dayName(day.date)}: ${formatMoney(totals[index])} شيكل، منها نقدًا ${formatMoney(day.cash)}`}>
+                        <li key={day.date} aria-label={`${dayName(day.date)}: ${formatMoney(totals[index])} شيكل، منها نقدًا ${formatMoney(day.cash)}${Number(day.refunds) > 0 ? `، ومُرجَع من أيام سابقة ${formatMoney(day.refunds)}` : ''}`}>
+                            {Number(day.refunds) > 0 && <small className="gl-week-refund" title="مُرجَع اليوم من دفعات أيام سابقة">−<bdi dir="ltr">{formatMoney(day.refunds)}</bdi></small>}
                             <b><bdi dir="ltr">{formatMoney(totals[index])}</bdi></b>
                             <span className="gl-week-col" style={{ height: `${Math.max(2, (totals[index] / largest) * 100)}%` }}>
                                 {Number(day.transfers) > 0 && <span style={{ flex: Number(day.transfers), background: 'var(--ma-clr)' }} />}

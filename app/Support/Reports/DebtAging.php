@@ -2,13 +2,13 @@
 
 namespace App\Support\Reports;
 
-use App\Models\Closing;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * How old each subscription's debt is (أعمار الديون). Payments, discounts and
@@ -50,6 +50,13 @@ class DebtAging
      */
     private const CHUNK = 500;
 
+    /**
+     * How many days ago each business date was, worked out once per date.
+     *
+     * @var array<string, int>
+     */
+    private array $daysSince = [];
+
     public function __construct(private CarbonImmutable $today) {}
 
     /**
@@ -62,12 +69,18 @@ class DebtAging
      */
     public function debtors(Builder $subscriptions): Collection
     {
-        $balance = '(select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id)';
+        // Every balance of the subscriptions the query finds, summed in one grouped pass rather than a sub-select per subscription.
+        $balances = DB::table('subscription_transactions as owed')
+            ->whereIn('owed.subscription_id', (clone $subscriptions)->setEagerLoads([])->reorder()->select('subscriptions.id'))
+            ->groupBy('owed.subscription_id')
+            ->havingRaw('sum(owed.amount) > 0.004')
+            ->selectRaw('owed.subscription_id, sum(owed.amount) as balance');
 
         $debtors = $subscriptions
-            ->select('subscriptions.*')
-            ->selectRaw("{$balance} as balance")
-            ->whereRaw("{$balance} > 0.004")
+            ->joinSub($balances, 'owed', 'owed.subscription_id', '=', 'subscriptions.id')
+            // What a debtor's row, sort and figures read, not every column of every debtor.
+            ->select(['subscriptions.id', 'subscriptions.branch_id', 'subscriptions.full_name', 'subscriptions.subscription_name', 'subscriptions.account_number', 'subscriptions.phone', 'subscriptions.subscription_phone', 'subscriptions.status'])
+            ->addSelect('owed.balance')
             ->get();
 
         return $debtors
@@ -208,13 +221,16 @@ class DebtAging
      */
     private function daysSince(string $date): int
     {
-        $day = CarbonImmutable::parse($date, $this->today->getTimezone())->startOfDay();
-
-        return max(0, (int) round($day->diffInDays($this->today)));
+        return $this->daysSince[$date] ??= max(0, (int) round(CarbonImmutable::parse($date, $this->today->getTimezone())->startOfDay()->diffInDays($this->today)));
     }
 
-    private static function cents(string $amount): int
+    /**
+     * A stored amount (two decimals) in cents. Plain arithmetic, exact at
+     * these sizes, rather than the decimal library: every charge of every
+     * debtor is converted.
+     */
+    private static function cents(string|int|float $amount): int
     {
-        return Closing::cents($amount);
+        return (int) round((float) $amount * 100);
     }
 }

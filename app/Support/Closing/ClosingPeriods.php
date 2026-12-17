@@ -4,6 +4,7 @@ namespace App\Support\Closing;
 
 use App\Models\Branch;
 use App\Models\ClosingSetting;
+use App\Support\Reports\DailySeries;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -109,6 +110,12 @@ class ClosingPeriods
      */
     public function dayOf(CarbonInterface|string $moment): string
     {
+        // With the day closing at midnight, a moment's business day is its local date: worked out without Carbon,
+        // since the reports and their downloads ask this of every line.
+        if ($this->setting->cutoffMinutes() === 24 * 60) {
+            return DailySeries::localDate($moment);
+        }
+
         $local = CarbonImmutable::parse($moment, 'UTC')->setTimezone(config('app.business_timezone'));
         $day = self::date($local->toDateString());
 

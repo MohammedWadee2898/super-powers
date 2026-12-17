@@ -7,6 +7,7 @@ use App\Enums\CorrectionReason;
 use App\Enums\Currency;
 use App\Enums\DiscountMethod;
 use App\Enums\PaymentMethod;
+use App\Support\Branches\BranchDomainScope;
 use App\Support\Closing\BranchLock;
 use App\Support\Ledger\LineHistory;
 use App\Support\Ledger\Money;
@@ -289,9 +290,26 @@ class SubscriptionTransaction extends Model
             ->orWhere(fn (Builder $audit): Builder => $audit->where($query->qualifyColumn('type'), self::TYPE_BANK_AUDIT_ADJUSTMENT)->where($query->qualifyColumn('amount'), '<', 0)));
     }
 
+    /**
+     * The subscription the line is on. Read across the branch view and
+     * branch host: a line the user may see always names its subscriber,
+     * even after they moved to another branch (the line stays with the
+     * branch that recorded it). Saving still checks the branch host.
+     */
     public function subscription(): BelongsTo
     {
-        return $this->belongsTo(Subscription::class);
+        $subscription = $this->belongsTo(Subscription::class);
+
+        return Subscription::hasGlobalScope(BranchDomainScope::class) ? $subscription->acrossBranches() : $subscription;
+    }
+
+    /**
+     * The branch the line was recorded in. It stays there when the
+     * subscription later moves to another branch.
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function recordedBy(): BelongsTo

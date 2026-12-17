@@ -355,7 +355,10 @@ class LedgerTest extends TestCase
         $response = $this->actingAs($this->branchAdmin)->get(route('ledger.index', ['format' => 'csv', 'per_page' => 15, 'filter' => ['payment_method' => 'cash']]));
         $response->assertOk()->assertDownload('ledger-2026-09-20.csv');
         $csv = $response->streamedContent();
-        $rows = array_map(fn (string $row): array => str_getcsv($row), explode("\n", trim(substr($csv, 3))));
+        $lines = array_map(fn (string $row): array => str_getcsv($row), explode("\n", trim(substr($csv, 3))));
+        $this->assertSame([$this->branch->name.' — السجل المالي'], $lines[0]);
+        $this->assertSame(['الفترة: 22/08/2026 – 20/09/2026'], $lines[1]);
+        $rows = array_slice($lines, 3);
         $this->assertCount(27, $rows);
         $this->assertSame("'=HYPERLINK(\"unsafe\")", $rows[1][2]);
         $this->assertSame('20.00', $rows[1][12]);

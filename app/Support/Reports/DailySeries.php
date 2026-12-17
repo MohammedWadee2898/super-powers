@@ -5,6 +5,8 @@ namespace App\Support\Reports;
 use App\Support\Ledger\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -38,7 +40,7 @@ class DailySeries
      */
     public static function localDate(CarbonInterface|string $timestamp): string
     {
-        return CarbonImmutable::parse($timestamp, 'UTC')->setTimezone(config('app.business_timezone'))->toDateString();
+        return self::local($timestamp)->format('Y-m-d');
     }
 
     /**
@@ -46,7 +48,20 @@ class DailySeries
      */
     public static function localTime(CarbonInterface|string $timestamp): string
     {
-        return CarbonImmutable::parse($timestamp, 'UTC')->setTimezone(config('app.business_timezone'))->format('H:i');
+        return self::local($timestamp)->format('H:i');
+    }
+
+    /**
+     * A stored UTC timestamp on the business-time wall clock. Plain PHP
+     * dates, not Carbon: the reports and downloads ask this of every line.
+     */
+    private static function local(CarbonInterface|string $timestamp): DateTimeImmutable
+    {
+        static $zones = [];
+        $moment = $timestamp instanceof CarbonInterface ? $timestamp->toDateTimeImmutable() : new DateTimeImmutable($timestamp, $zones['UTC'] ??= new DateTimeZone('UTC'));
+        $zone = config('app.business_timezone');
+
+        return $moment->setTimezone($zones[$zone] ??= new DateTimeZone($zone));
     }
 
     /**

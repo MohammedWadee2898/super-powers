@@ -69,6 +69,7 @@ export function OverviewView({ flow, collections, comparison = null, branchSumma
                 <span className="gl-eq-op" aria-hidden="true">=</span>
                 <Card className="gl-eq-term is-total"><small>الرصيد الختامي</small><b><Shekels value={flow.closing} /></b><p>نسبة التحصيل {collectionRate}%</p></Card>
             </section>
+            <p className="gl-eq-note">تبقى كل حركة في يوم تسجيلها وفي الفرع الذي سُجّلت فيه، ولو أُلغيت لاحقًا أو نُقل المشترك إلى فرع آخر؛ ويظهر الإلغاء في يومه ضمن الإلغاءات. أما السجل المالي فيستبعد الحركة الملغاة وقيدها العكسي من مجاميعه، لذا قد تختلف مجاميع الفترة بينهما مع أن الرصيد الختامي واحد.</p>
 
             {comparison && <section aria-label="المقارنة بالفترة السابقة" className="gl-rp-compare">
                 <span className="gl-set-ico" data-tone={cents(comparison.difference) >= 0 ? 'pay' : 'owe'} aria-hidden="true"><Icon name="trend" /></span>

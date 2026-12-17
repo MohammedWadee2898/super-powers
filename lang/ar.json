@@ -514,7 +514,7 @@
     "Cancellations": "الإلغاءات",
     "Unknown": "غير معروف",
     "Confirmed cash receipts": "المقبوضات النقدية المؤكدة",
-    "Cash in boxes not yet confirmed as closed": "نقد في صناديق لم يُؤكد إغلاقها",
+    "Cash in boxes not yet received": "نقد في صناديق لم تُستلم بعد",
     "Bank transfers recorded": "الحوالات البنكية المسجّلة",
     "Bank amounts under audit": "مبالغ بنكية قيد التدقيق",
     "Approved bank shortfalls": "فروق نقص بنكي معتمدة",
@@ -1095,5 +1095,9 @@
     "The time to change the password ran out. Sign in again.": "انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.",
     "The company is being deleted for good: no payment can be recorded.": "الشركة قيد الحذف النهائي: لا تُسجَّل لها دفعة.",
     "This request became a company, or one is being prepared from it.": "هذا الطلب أصبح شركة أو قيد التجهيز.",
-    "This company is being prepared already. Open the companies to follow it.": "هذه الشركة قيد التجهيز بالفعل. افتح قائمة الشركات لمتابعتها."
+    "This company is being prepared already. Open the companies to follow it.": "هذه الشركة قيد التجهيز بالفعل. افتح قائمة الشركات لمتابعتها.",
+    "From the beginning": "من البداية",
+    "By the actual payment date": "حسب تاريخ الدفع الفعلي",
+    ":scope — Ledger": ":scope — السجل المالي",
+    "Period: :period": "الفترة: :period"
 }
