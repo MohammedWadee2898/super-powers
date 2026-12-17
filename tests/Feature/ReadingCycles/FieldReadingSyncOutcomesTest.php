@@ -79,6 +79,18 @@ class FieldReadingSyncOutcomesTest extends TestCase
         $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
     }
 
+    public function test_the_same_operation_id_with_another_reading_is_a_conflict_not_the_first_answer(): void
+    {
+        $reading = ['operation_id' => (string) Str::uuid(), 'assignment_id' => $this->download['id'], 'authorization' => $this->download['authorization'],
+            'subscription_id' => $this->subscription->id, 'current_reading' => 150, 'captured_at' => now()->toIso8601String()];
+
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$reading]])->assertOk();
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$reading]])->assertOk()->assertJsonPath('results.0.status', 'accepted');
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [[...$reading, 'current_reading' => 160]]])->assertStatus(409);
+
+        $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
+    }
+
     /**
      * @return array<string, array{0: Closure(self): void, 1: float|(Closure(): float), 2: string, 3: string}>
      */

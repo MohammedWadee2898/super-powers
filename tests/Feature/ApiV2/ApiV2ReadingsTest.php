@@ -116,6 +116,8 @@ class ApiV2ReadingsTest extends TestCase
             ->assertJsonPath('results.0.status', 'accepted')->assertJsonPath('results.0.operation_id', $reading['operation_id']);
         $this->postJson('/api/v2/reading-assignments/sync', ['readings' => [$reading]])->assertOk()->assertJsonPath('results.0.status', 'accepted');
         $this->postJson('/api/v2/reading-assignments/sync', ['readings' => []])->assertUnprocessable()->assertJsonValidationErrors('readings');
+        $this->postJson('/api/v2/reading-assignments/sync', ['readings' => [[...$reading, 'current_reading' => '160']]])
+            ->assertStatus(409)->assertJsonPath('code', 'operation_conflict');
 
         $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
         $this->asApp($this->manager)->getJson('/api/v2/reading-assignments')->assertOk()->assertJsonCount(0, 'assignments');

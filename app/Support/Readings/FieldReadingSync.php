@@ -14,6 +14,7 @@ use App\Models\StandingDiscount;
 use App\Models\Subscription;
 use App\Models\Tariff;
 use App\Models\User;
+use App\Support\Api\ApiError;
 use App\Support\Reports\ReportCache;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -82,6 +83,10 @@ class FieldReadingSync
     private function submitOne(User $reader, array $reading, ?ReadingSubmission $existing): array
     {
         if ($existing !== null) {
+            if ($existing->user_id === $reader->id) {
+                $this->ensureSameReading($existing, $reading);
+            }
+
             return $existing->user_id === $reader->id ? $this->result($existing)
                 : ['operation_id' => $reading['operation_id'], 'status' => ReadingSubmissionStatus::Rejected->value, 'issue' => 'not_your_assignment', 'message' => __(ReadingSubmission::ISSUES['not_your_assignment']), 'meter_reading_id' => null];
         }
@@ -91,6 +96,9 @@ class FieldReadingSync
         } catch (UniqueConstraintViolationException) {
             // The same upload arrived twice at once: answer with what the other one decided.
             $submission = ReadingSubmission::query()->where('operation_id', $reading['operation_id'])->firstOrFail();
+            if ($submission->user_id === $reader->id) {
+                $this->ensureSameReading($submission, $reading);
+            }
             if ($submission->user_id !== $reader->id) {
                 return ['operation_id' => $reading['operation_id'], 'status' => ReadingSubmissionStatus::Rejected->value, 'issue' => 'not_your_assignment', 'message' => __(ReadingSubmission::ISSUES['not_your_assignment']), 'meter_reading_id' => null];
             }
@@ -100,6 +108,26 @@ class FieldReadingSync
         return $submission === null
             ? ['operation_id' => $reading['operation_id'], 'status' => ReadingSubmissionStatus::Rejected->value, 'issue' => 'not_your_assignment', 'message' => __(ReadingSubmission::ISSUES['not_your_assignment']), 'meter_reading_id' => null]
             : $this->result($submission);
+    }
+
+    /**
+     * The same operation id may only be retried with the same reading: other
+     * content under a known id is refused (409 `operation_conflict`), as for
+     * payments, instead of being answered as the first one.
+     *
+     * @param  array<string, mixed>  $reading
+     *
+     * @throws ApiError
+     */
+    private function ensureSameReading(ReadingSubmission $existing, array $reading): void
+    {
+        $same = $existing->subscription_id === (int) $reading['subscription_id']
+            && $existing->reading_assignment_id === (int) $reading['assignment_id']
+            && round((float) $existing->current_reading, 2) === round((float) $reading['current_reading'], 2);
+
+        if (! $same) {
+            throw new ApiError(409, 'operation_conflict', __('This operation was already sent with different data. Start a new one.'));
+        }
     }
 
     /**

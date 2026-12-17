@@ -19,6 +19,7 @@ use App\Models\ReadingEntrySetting;
 use App\Models\ReadingSubmission;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Api\ApiError;
 use App\Support\Readings\FieldReadingSync;
 use App\Support\Readings\RecurringReadingDistribution;
 use App\Support\Reports\DailySeries;
@@ -134,9 +135,18 @@ class MobileReadingAssignmentController extends Controller
 
         $validated = $request->validated();
 
-        return response()->json([
-            'results' => $this->sync->submit($reader, $validated['readings']),
-        ]);
+        try {
+            $results = $this->sync->submit($reader, $validated['readings']);
+        } catch (ApiError $error) {
+            // API v2 renders it; the legacy v1 endpoint answers the same status with a plain message.
+            if ($request->is('api/v2/*')) {
+                throw $error;
+            }
+
+            return response()->json(['message' => $error->getMessage()], $error->status);
+        }
+
+        return response()->json(['results' => $results]);
     }
 
     /**
