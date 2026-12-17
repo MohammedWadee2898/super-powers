@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Tenancy;
 
+use App\Enums\TenantStatus;
+use App\Models\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use PDOException;
+use Stancl\Tenancy\Bootstrappers\FilesystemTenancyBootstrapper;
 use Tests\TestCase;
 
 /**
@@ -71,5 +74,38 @@ class MissingCompanyDatabaseTest extends TestCase
         $this->getJson('/api/mobile/__missing-company')
             ->assertStatus(503)
             ->assertExactJson(['message' => 'الشركة غير متاحة مؤقتاً']);
+    }
+
+    /**
+     * The database is already gone when the company is opened (the local environment checks it): the first
+     * bootstrapper throws, the others never run, and leaving the company must not fail in turn.
+     */
+    public function test_a_company_whose_database_is_gone_before_it_is_opened_answers_503_on_the_website_and_in_the_api(): void
+    {
+        $ghost = Tenant::query()->create([
+            'id' => 'ghost',
+            'name' => 'شركة بلا قاعدة',
+            'status' => TenantStatus::Active,
+            'tenancy_db_name' => 'ghost_missing_database',
+            'install_defaults' => true,
+        ]);
+        $ghost->createDomain('ghost.company.test');
+        tenancy()->end();
+        // A request starts a fresh process: the paths this test's own opening of the test company saved are not there.
+        $this->app->forgetInstance(FilesystemTenancyBootstrapper::class);
+        $this->app['env'] = 'local';
+        config(['session.driver' => 'database', 'cache.default' => 'database']);
+
+        $this->get('http://ghost.company.test/login')
+            ->assertStatus(503)
+            ->assertHeader('Retry-After', '300')
+            ->assertSee('الشركة غير متاحة مؤقتاً');
+        $this->assertFalse(tenancy()->initialized);
+
+        $this->getJson('http://ghost.company.test/api/v2/brand')
+            ->assertStatus(503)
+            ->assertJsonPath('code', 'server_error')
+            ->assertJsonPath('message', 'الشركة غير متاحة مؤقتاً');
+        $this->assertFalse(tenancy()->initialized);
     }
 }

@@ -7,6 +7,7 @@ use App\Support\Api\ApiErrors;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use PDOException;
+use Stancl\Tenancy\Events\RevertedToCentralContext;
 use Stancl\Tenancy\Exceptions\TenantDatabaseDoesNotExistException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -64,7 +65,7 @@ class MissingCompanyDatabase
      */
     public static function render(Request $request): Response
     {
-        tenancy()->end();
+        self::leaveTheCompany();
         $message = __('The company is temporarily unavailable');
         $headers = ['Retry-After' => '300'];
 
@@ -76,5 +77,40 @@ class MissingCompanyDatabase
         }
 
         return response()->view('errors.company-unavailable', ['message' => $message], 503, $headers);
+    }
+
+    /**
+     * Back to the central context, whatever stage opening the company reached.
+     *
+     * Opening can fail halfway: with the database missing the first bootstrapper throws, the company is already marked
+     * as opened, yet none of the others ran. `end()` then reverts all of them, and a bootstrapper that never ran has
+     * nothing to revert to (the filesystem one reads paths it saved on the way in and throws "Undefined array key").
+     * So after a clean `end()` nothing more is done; when it throws, each bootstrapper is reverted on its own and a
+     * failure of one is ignored (it is not a second error worth reporting, the missing database already is), then the
+     * company is marked as closed so the answer, the session and the cache use the central connection only.
+     */
+    private static function leaveTheCompany(): void
+    {
+        $tenancy = tenancy();
+
+        try {
+            $tenancy->end();
+
+            return;
+        } catch (Throwable) {
+            // Fall through: end what can be ended.
+        }
+
+        foreach ($tenancy->getBootstrappers() as $bootstrapper) {
+            try {
+                $bootstrapper->revert();
+            } catch (Throwable) {
+                // This one never ran, there is nothing of it to undo.
+            }
+        }
+
+        $tenancy->initialized = false;
+        $tenancy->tenant = null;
+        event(new RevertedToCentralContext($tenancy));
     }
 }
