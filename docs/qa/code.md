@@ -54,6 +54,12 @@ Method: read the money, readings, closing, platform-billing and scheduled-comman
 - The branch row is the same lock every payment, charge and approval of the branch takes (`BranchLock`). Each reader's pull-to-refresh therefore queues behind, and blocks, the branch's collectors. With the hourly `readings:prepare-distributions` already preparing cycles, the GET only needs to prepare when today's cycle is missing.
 - Fix: check for the cycle without a lock first and call `prepare()` only when it is missing (or leave it to the scheduler).
 
+### L4. A failed provisioning into a database made beforehand leaves it half-migrated, and the retry gives the wrong advice
+- `app/Support/Tenancy/TenantProvisioner.php` `create()`: when the panel names an existing empty database (`$createDatabase = false`), a failure in `migrate` or the seeder only deletes the tenant record (the `catch` at `:77`); the tables already created stay (MySQL DDL is not transactional).
+- Retrying the same company then stops at `Schema::hasTable('users')` (`:62`) with "This database already holds a company; bring it in with tenants:adopt instead" — but adopting a half-migrated database is wrong; the operator has to empty it by hand on the hosting panel.
+- Case (code-certain, not run): a pre-made database on a host where one tenant migration fails (e.g. a privilege missing for a `CREATE INDEX`, or a lock timeout) → company marked Failed → "Prepare again" fails with the adopt message every time.
+- Fix: on failure with a pre-made database, drop the tables this run created (`Schema::dropAllTables()` on the tenant connection, since the database was checked empty first), or make the retry message say the database must be emptied.
+
 ## Test run on MySQL
 
 Local: MySQL **8.0.46** (Ubuntu package; CI uses 8.4), PHP 8.3.6, pcov for coverage.
