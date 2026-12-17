@@ -12,6 +12,7 @@ use App\Models\TenantPayment;
 use App\Models\TenantPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -138,7 +139,7 @@ class TenantPaymentTest extends TestCase
 
     public function test_renewals_keep_the_day_of_the_month_instead_of_drifting_after_a_short_month(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31 12:00:00'));
+        $this->travelTo(Carbon::parse('2026-01-31 12:00:00'));
         $this->company('anchor', TenantStatus::Active, ['ends_at' => null]);
         $this->signInToThePanel();
         $ends = [];
@@ -148,7 +149,7 @@ class TenantPaymentTest extends TestCase
             $ends[] = TenantPlan::query()->where('tenant_id', 'anchor')->value('ends_at');
         }
 
-        $this->assertSame(['2026-02-28', '2026-03-31', '2026-04-30'], array_map(fn ($end): string => \Illuminate\Support\Carbon::parse($end)->toDateString(), $ends));
+        $this->assertSame(['2026-02-28', '2026-03-31', '2026-04-30'], array_map(fn ($end): string => Carbon::parse($end)->toDateString(), $ends));
         $this->assertSame([31, 31, 31], TenantPayment::query()->orderBy('id')->pluck('anchor_day')->map(fn ($day): int => (int) $day)->all());
 
         // Undoing the last one puts the company back on the previous period's end.
@@ -158,7 +159,7 @@ class TenantPaymentTest extends TestCase
 
     public function test_a_lapsed_company_counts_its_new_period_from_the_day_it_pays(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-15 12:00:00'));
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
         $this->company('lapsed', TenantStatus::Suspended, ['ends_at' => '2026-01-31']);
         TenantPayment::query()->create(['tenant_id' => 'lapsed', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-01', 'months' => 1, 'period_starts_on' => '2026-01-01', 'period_ends_on' => '2026-01-31', 'anchor_day' => 31, 'previous' => ['status' => 'active', 'plan' => null]]);
         $this->signInToThePanel();
