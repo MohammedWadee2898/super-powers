@@ -8,9 +8,11 @@ use App\Models\ReadingCycle;
 use App\Models\ReadingEntrySetting;
 use App\Models\Subscription;
 use App\Models\User;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 /**
@@ -97,10 +99,18 @@ class ApiV2QueryBudgetTest extends TestCase
                 'subscription_id' => $subscription['id'], 'current_reading' => '150', 'captured_at' => now()->toIso8601String(),
             ], $assignment['subscriptions']))->all();
 
+        $versionWrites = 0;
+        Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$versionWrites): void {
+            $versionWrites += (int) str_starts_with($event->key, 'report-version:');
+        });
+
         $queries = $this->queriesDuring(fn () => $this->postJson('/api/v2/reading-assignments/sync', ['readings' => $readings])
             ->assertOk()->assertJsonPath('results.19.status', 'accepted'));
 
         $this->assertCount(20, $readings);
-        $this->assertLessThanOrEqual(20 * 20, $queries, "{$queries} queries for 20 readings");
+        // What the readings share (their cycle, tariff, discounts) is read once per upload, not per reading.
+        $this->assertLessThanOrEqual(20 * 9, $queries, "{$queries} queries for 20 readings");
+        // The report figures are marked out of date once for the upload, not once per reading.
+        $this->assertSame(1, $versionWrites);
     }
 }

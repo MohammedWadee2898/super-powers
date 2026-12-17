@@ -23,6 +23,9 @@ class ReportCache
 
     public const ACTIVITY = 'activity';
 
+    /** @var array<string, true>|null the scopes touched while touchOnceAfter() runs */
+    private static ?array $deferred = null;
+
     /**
      * The cached value for `key` at the current version of `scope`,
      * computed and kept for `seconds` (for good when null) when missing.
@@ -47,7 +50,43 @@ class ReportCache
      */
     public static function touch(string $scope): void
     {
+        if (self::$deferred !== null) {
+            self::$deferred[$scope] = true;
+
+            return;
+        }
+
         DB::afterCommit(fn () => Cache::forever("report-version:{$scope}", (string) Str::ulid()));
+    }
+
+    /**
+     * Runs work that changes many records one by one (a reader's upload of
+     * fifty readings) and touches each scope it changed once, at its end,
+     * instead of once per record: one cache write, not fifty on the same
+     * row from every reader at once.
+     *
+     * @template TValue
+     *
+     * @param  Closure(): TValue  $work
+     * @return TValue
+     */
+    public static function touchOnceAfter(Closure $work): mixed
+    {
+        if (self::$deferred !== null) {
+            return $work();
+        }
+
+        self::$deferred = [];
+
+        try {
+            return $work();
+        } finally {
+            $scopes = array_keys(self::$deferred);
+            self::$deferred = null;
+            foreach ($scopes as $scope) {
+                self::touch($scope);
+            }
+        }
     }
 
     private static function version(string $scope): string
