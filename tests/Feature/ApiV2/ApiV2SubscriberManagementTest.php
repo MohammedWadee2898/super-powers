@@ -15,11 +15,11 @@ use App\Models\Tenant;
 use App\Models\TenantPlan;
 use App\Models\User;
 use App\Support\Subscriptions\SubscriptionRegistration;
-use Exception;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Event;
+use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -76,12 +76,31 @@ class ApiV2SubscriberManagementTest extends TestCase
         $box = MeterBox::factory()->create(['branch_id' => $clerk->branch_id]);
         // The other registration commits between this one's validation and its insert: the unique index refuses it.
         $this->mock(SubscriptionRegistration::class)->shouldReceive('register')->once()->andThrow(
-            new UniqueConstraintViolationException('mysql', 'insert into `subscriber_profiles`', [], new Exception("Duplicate entry '012345678' for key 'subscriber_profiles.subscriber_profiles_national_id_unique'")),
+            $this->uniqueViolation("Duplicate entry '012345678' for key 'subscriber_profiles.subscriber_profiles_national_id_unique'"),
         );
 
         $this->asApp($clerk)->postJson('/api/v2/subscriptions', $this->newSubscriber(['meter_box_id' => $box->id]))
             ->assertUnprocessable()->assertJsonPath('code', 'validation_failed')
             ->assertJsonPath('errors.national_id.0', 'رقم الهوية مسجل بالفعل. استخدم «إضافة اشتراك» من قائمة المشترك لإنشاء اشتراك آخر.');
+    }
+
+    public function test_another_unique_violation_is_not_taken_for_the_national_id(): void
+    {
+        $clerk = $this->userWith([PermissionKey::ViewSubscriptions, PermissionKey::CreateSubscriptions]);
+        $box = MeterBox::factory()->create(['branch_id' => $clerk->branch_id]);
+        $this->mock(SubscriptionRegistration::class)->shouldReceive('register')->once()->andThrow(
+            $this->uniqueViolation("Duplicate entry 'x' for key 'subscriptions.subscriptions_account_number_unique'"),
+        );
+
+        $this->asApp($clerk)->postJson('/api/v2/subscriptions', $this->newSubscriber(['meter_box_id' => $box->id]))->assertStatus(500);
+    }
+
+    private function uniqueViolation(string $detail): UniqueConstraintViolationException
+    {
+        $driver = new PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 {$detail}");
+        $driver->errorInfo = ['23000', 1062, $detail];
+
+        return new UniqueConstraintViolationException('mysql', 'insert into `subscriber_profiles`', [], $driver);
     }
 
     public function test_registering_keeps_the_websites_rules_and_permissions(): void
