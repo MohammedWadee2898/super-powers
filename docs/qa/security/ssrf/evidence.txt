@@ -1,0 +1,8 @@
+# internal listener log
+127.0.0.1 - - [17/Dec/2026 12:09:58] "GET /secret.txt?to=0590000000&message=qa HTTP/1.1" 200 -
+127.0.0.1 - - [17/Dec/2026 12:10:14] "GET /secret.txt?to=0590000000&message=qa HTTP/1.1" 200 -
+# laravel.log
+[2026-12-17 12:10:14] production.WARNING: SMS test failed {"user_id":1,"error":"رفضت بوابة الرسائل الإرسال (200): INTERNAL-ONLY-SECRET db_password=not-a-real-secret-qa
+
+# flash.smsTestResult shown to the company Super Admin: null
+# what the company Super Admin gets back (Inertia flash): {"smsTestResult": {"ok": false, "phone": "0590000000", "error": "رفضت بوابة الرسائل الإرسال (200): INTERNAL-ONLY-SECRET db_password=not-a-real-secret-qa\n"}}

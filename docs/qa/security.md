@@ -12,7 +12,16 @@ Status: **in progress** (see "Progress / not yet checked" at the end). Audit onl
 
 ## Findings
 
-Severity counts so far: Critical 0, High 0, Medium 2, Low 6.
+Severity counts so far: Critical 0, High 1, Medium 2, Low 8.
+
+### High
+
+#### H1. SSRF: a company's Super Admin makes the server call any internal URL and reads the answer
+
+- Where: `app/Http/Requests/UpdateSmsSettingRequest.php` (`'url' => ['nullable', 'required_if:enabled,true', 'url:http,https', 'max:500']`), `app/Support/Messaging/HttpSmsGateway.php:52-61` (the request, redirects followed) and `:72-76` (the first 150 characters of the answer go into the error), `app/Http/Controllers/SmsSettingController.php:88-111` (`POST /settings/sms/test`, the error is flashed back to the page and logged).
+- Reproduction (done, `docs/qa/security/ssrf/`): a listener on `127.0.0.1:9911` serving `secret.txt`. Signed in as company `alpha`'s Super Admin, `POST /settings/sms/test` with `url=http://127.0.0.1:9911/secret.txt`, `method=get`, `success_match=NEVER-MATCHES`. The listener logs the server's request, and the next page carries `flash.smsTestResult.error = "رفضت بوابة الرسائل الإرسال (200): INTERNAL-ONLY-SECRET db_password=not-a-real-secret-qa"`.
+- Impact: every company (a customer, including one on trial) can reach whatever the application server can: loopback services, the private network, the cloud metadata address (`169.254.169.254`), other companies' internal endpoints. It reads 150 characters per request, maps open ports from the error text ("could not reach" against a status code), and can send GET or form POST with fields it chooses (`extra_params`, a bearer `token`). Saving the same URL makes every queued message a request too. Six tests a minute per session.
+- Fix: before any request, resolve the host and refuse loopback, private, link-local and reserved ranges (IPv4 and IPv6), refuse redirects (`Http::withoutRedirecting()`), allow only ports 80/443 unless the platform owner allows another, and never show the provider's raw answer to the company (log it for the platform instead, or show only the status code). Better still: let the platform owner approve provider hosts in the panel.
 
 ### Medium
 
@@ -75,12 +84,25 @@ Severity counts so far: Critical 0, High 0, Medium 2, Low 6.
 - `apps/mobile`: 26 moderate, all in the Jest/Expo toolchain or `css-what` under `react-native-svg`. Raw: `docs/qa/security/deps-ci/npm-audit-mobile.json`.
 - Fix: `npm update vite`; never run `npm run dev` with `--host` on a shared network; follow Expo's updates.
 
+#### L7. API routes answer any origin (`Access-Control-Allow-Origin: *`)
+
+- Where: no `config/cors.php`, so the framework default applies to `api/*`. Reproduction: `curl -X OPTIONS -H 'Origin: https://evil.test' -H 'Access-Control-Request-Method: POST' http://alpha.superpowers.test:8000/api/v2/auth/login` answers `Access-Control-Allow-Origin: *`.
+- Impact: no data leak by itself (tokens are bearer headers; the web app's cookie is `SameSite=Strict` and the wildcard never allows credentials). But any website can drive sign-in guesses through its visitors' browsers, each from a different address, which weakens the per-address limits. The native app needs no CORS and the web app is same-origin.
+- Fix: publish `config/cors.php` with `allowed_origins => []` (or only the company's own origin).
+
+#### L8. No request limit on exports, heavy reports and message retries (website)
+
+- Where: `routes/web.php:136` (`/reports/lines.csv`), the ledger and cash-box CSV, the print pages, and `routes/web.php:224` (`POST /messages/{batch}/retry`, which re-sends SMS) carry no `throttle`. API v2 has limits on all of them.
+- Impact: a signed-in user (or a stolen session) can loop exports to load the database, or re-queue a failed batch repeatedly. Signed-in only.
+- Fix: `throttle:20,1` on exports and prints, `throttle:6,1` on retry.
+
 ## Checked and found sound
 
 Tenant isolation
 - A company session cookie is refused on another company (302 to its sign-in), with `Host` swapped on the same address, and on the central panel. A panel session is refused on a company.
 - `X-Forwarded-Host` does not change the company (not trusted).
 - A company's remember-me cookie does not sign in to another company.
+- Branch to branch inside one company: a branch-2 admin, collector and accountant asked for branch-1 records by ID on all 34 GET and 79 write routes that take an ID: 403 or 404 every time (`docs/qa/security/authz/branch-idor.txt`).
 - An API token of `alpha` answers 401 on `beta` (v1 and v2) and 404 on the central domain. Tokens are stored hashed (`mobile_access_tokens.token_hash`).
 - A v2 password change ticket of `gamma` is refused on `beta` (the ticket carries the company).
 - Unknown hosts answer 404; nothing is served outside a known company or the central domains.
@@ -96,24 +118,35 @@ Authentication
 
 Authorization
 - Every company GET route was opened as each of the six roles (`docs/qa/security/authz/web-get-by-role.txt`), every write route was posted to as the four lower roles (`web-write-by-role.txt`), and the same for API v1 and v2 (`api-by-role.txt`). No role reached a page or write outside its role.
+- Privilege escalation tries, all refused: a collector sending `role`, `branch_id`, `max_devices` to `PATCH /profile`; a branch admin sending `company_wide`/`role` on user create and update, editing the Super Admin (403), and granting all 95 permissions to themselves, the Super Admin, another branch's admin and a collector (nothing changed).
 - Platform panel: every route as owner, support, finance and signed-out. Support and finance get 403 outside their areas; signed-out gets 401, or 419 on writes.
 
 Input
 - Raw SQL (92 uses): every interpolated part is an allow-listed direction, operator or column; values are bound.
 - No `dangerouslySetInnerHTML` on user data; the one `document.write` (permission guide) escapes its text; Blade has no `{!! !!}`.
+- Payment amount: negative, zero, `1e3`, three decimals, over the maximum, text, arrays, Arabic digits, hex, null and booleans are all refused (422); extra fields (`balance_after`, `branch_id`, `voucher_number`, `created_at`, `status`) are ignored or prohibited.
+- Mass assignment: no model is unguarded, 72 of 74 declare their fillable fields, and no controller passes `$request->all()` to a model.
+- Uploads: logo is `File::image()` PNG/JPG/WebP only (no SVG) with size and dimension limits; company forms and documents are `mimes:pdf,png,jpg,jpeg,webp`, 10 MB, stored under a random name on the private disk and served with `nosniff`.
+- Path traversal on `/app/{path}` (five encodings): 404. `/.env`, `/.git/config`, `/storage/logs/laravel.log`, `/composer.json`: 404.
 - CSV exports pass cells through `CsvCells::safe` (formula characters are quoted); `.xlsx` cells are written as typed text.
+
+Browser and transport
+- CSRF: a signed-in POST without a token, with a wrong token, or from another origin answers 419; `GET /logout` is 405.
+- Web app cookie `sp_app_session`: `HttpOnly`, `Secure`, `SameSite=Strict`, path `/api/v2`. Sign-in with `client=web` is refused without the company's own HTTPS `Origin`; a write with the cookie is refused without `Origin`, from another origin, or from another port; the cookie does not work on API v1 or on another company; the token never appears in the body.
+- Headers on every answer (pages, API, errors): CSP with a per-request script nonce, `frame-ancestors 'self'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; HSTS when the request is HTTPS. Session cookie `HttpOnly`, `SameSite=Lax`, host-only.
+- No source maps in `public/build` or `resources/web-app`.
+- `/health` shows only `{"status":"ok"}` without the token; the token is read from a header and compared with `hash_equals`.
+
+Rate limits
+- Landing request form: limited per address (the ninth post in a row was refused). Company-code resolver: 20 a minute (requests 21-25 answered 429). SMS test: 6 a minute. Message sending and disconnection warnings: 20 a minute.
 
 ## Progress / not yet checked
 
-Done: tenant isolation (sessions, tokens, cache, hosts), sign-in throttles, forced password change, token life cycle, role sweeps (company and platform), SQL/XSS/CSV sinks (static), dependency audits.
+Done: tenant isolation (sessions, tokens, cache, hosts), branch isolation, sign-in throttles, forced password change, token life cycle, role sweeps (company and platform), privilege escalation, money validation, mass assignment, SQL/XSS/CSV sinks (static), uploads, path traversal, CSRF, CORS, headers, cookies, the `/app` cookie, `/health`, source maps, rate limits, dependency audits, SSRF.
 
 Still to do:
-- Branch-to-branch access inside one company (IDOR by ID with real records of another branch).
-- Write routes whose record `1` did not exist in the sweep (404 before the permission check).
-- Money and quantity validation (negative, huge, decimals, strings), mass assignment.
-- Stored XSS live check in prints, SMS templates and the panel; file uploads (logo, imports).
-- CSRF, CORS, CSP, cookies, open redirects, host-header injection.
-- Secrets and PII: logs, audit logs, error pages, `/health`, `public/`, source maps.
-- Rate limits on resolve, signup requests, SMS, exports.
 - GitHub workflows.
-- The `/app` web cookie, queue jobs, storage paths, backups.
+- Secrets and PII in the repository, logs, audit logs, provisioning passwords, backups, tenant database credentials.
+- Stored XSS live check in the panel (company names, landing requests) and SMS templates.
+- Queue jobs and storage paths per company; open redirects; host-header handling behind a proxy.
+- Platform sign-in throttle; max devices; write routes whose record did not exist in the sweep.

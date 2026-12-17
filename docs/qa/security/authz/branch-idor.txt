@@ -1,0 +1,115 @@
+# Branch-2 users requesting branch-1 records (id 1). GET cols: b1-admin(session expired=401) b2-admin b2-collector b2-accountant
+200 200 200 200 GET app/{path?}
+401 403 403 403 GET areas/{area}/edit
+401 403 403 403 GET branch-performance/{branch}
+401 403 403 403 GET branches/{branch}/edit
+401 403 403 403 GET circuit-breakers/{circuit_breaker}/edit
+401 404 404 404 GET company-documents/{company_document}
+401 404 404 404 GET company-documents/{company_document}/source
+401 404 404 404 GET company-forms/{company_form}
+401 404 404 404 GET company-forms/{company_form}/edit
+401 404 404 404 GET company-forms/{company_form}/source
+401 404 404 404 GET disconnection-lists/{disconnectionList}
+401 404 404 404 GET disconnection-lists/{disconnectionList}/candidates
+401 422 422 422 GET excel-templates/{kind}
+401 403 403 403 GET governorates/{governorate}/edit
+401 404 404 404 GET messages/{batch}
+401 403 403 403 GET meter-boxes/{meter_box}/edit
+401 404 403 403 GET meter-boxes/{meter_box}/subscriptions
+401 404 404 404 GET paper-sheets/{paperSheet}
+401 404 404 404 GET payments/cash-boxes/entries/{entry}/audit
+401 404 404 404 GET payments/cash-boxes/{cashBox}
+401 403 403 403 GET reading-cycles/{readingCycle}
+401 403 403 403 GET reading-cycles/{readingCycle}/submissions
+401 404 404 404 GET split-payments/{splitPayment}
+401 404 404 404 GET split-payments/{splitPayment}/edit
+401 403 403 403 GET sub-areas/{sub_area}/edit
+401 403 403 403 GET subscriptions/{subscription}/edit
+401 404 403 403 GET subscriptions/{subscription}/messages
+401 403 403 403 GET subscriptions/{subscription}/payments/reference-status
+401 404 404 404 GET subscriptions/{subscription}/payments/{transaction}/receipt
+401 403 403 403 GET subscriptions/{subscription}/personal-details/history
+401 403 403 403 GET subscriptions/{subscription}/statement
+401 403 403 403 GET tariffs/{tariff}/edit
+401 403 403 403 GET users/{user}/edit
+404 404 404 404 GET {fallbackPlaceholder}
+# write cols: b2-admin b2-collector b2-accountant
+403 403 403 DELETE areas/{area}
+403 403 403 PUT areas/{area}
+403 403 403 PUT branch-domains/{branch}
+403 403 403 DELETE branches/{branch}
+403 403 403 PUT branches/{branch}
+403 403 403 DELETE circuit-breakers/{circuit_breaker}
+403 403 403 PUT circuit-breakers/{circuit_breaker}
+404 404 404 DELETE company-forms/{company_form}
+404 404 404 POST company-forms/{company_form}
+404 404 404 PATCH disconnection-lists/{disconnectionList}
+404 404 404 POST disconnection-lists/{disconnectionList}/items
+404 404 404 POST disconnection-lists/{disconnectionList}/items/confirm
+404 404 404 POST disconnection-lists/{disconnectionList}/items/preview
+404 404 404 POST disconnection-lists/{disconnectionList}/items/remove
+404 404 404 POST disconnection-lists/{disconnectionList}/items/reschedule
+404 404 404 POST disconnection-lists/{disconnectionList}/items/warn
+404 404 404 DELETE excel-templates/{excel_template}
+404 404 404 PUT excel-templates/{excel_template}
+403 403 403 DELETE governorates/{governorate}
+403 403 403 PUT governorates/{governorate}
+403 403 403 DELETE message-templates/{message_template}
+403 403 403 PUT message-templates/{message_template}
+404 404 404 PUT messages/{batch}/messages/{message}/sent
+404 404 404 PUT messages/{batch}/messages/{message}/unconfirmed
+404 404 404 POST messages/{batch}/retry
+403 403 403 DELETE meter-boxes/{meter_box}
+403 403 403 PUT meter-boxes/{meter_box}
+404 404 404 PUT meter-readings/{meter_reading}
+404 404 404 POST meter-readings/{meter_reading}/adjustment-preview
+404 404 404 PUT meter-readings/{meter_reading}/last-reading
+404 404 404 POST meter-readings/{meter_reading}/last-reading-preview
+404 404 404 PUT meter-readings/{meter_reading}/pricing
+404 404 404 POST paper-sheets/{paperSheet}/printed
+422 422 422 POST payments/audit-notes/{auditNote}/reply
+422 422 422 POST payments/cash-boxes/actions/{action}/{record?}
+404 404 404 POST payments/cash-boxes/entries/{entry}/audit
+404 404 404 POST payments/cash-boxes/{cashBox}/audit
+404 404 404 DELETE print-templates/{print_template}
+404 404 404 PUT print-templates/{print_template}
+404 404 404 POST print-templates/{print_template}/duplicate
+403 403 403 PATCH reading-cycles/{readingCycle}
+403 403 403 POST reading-cycles/{readingCycle}/assignments
+403 403 403 POST reading-cycles/{readingCycle}/assignments/approve
+403 403 403 POST reading-cycles/{readingCycle}/copy-previous
+403 403 403 POST reading-cycles/{readingCycle}/paper-sheets
+404 404 404 POST reading-submissions/{readingSubmission}/review
+403 403 403 PUT settings/banks/{bank}
+403 403 403 PUT settings/currencies/{currencyRate}
+404 404 404 PATCH split-payments/{splitPayment}
+403 403 403 DELETE sub-areas/{sub_area}
+403 403 403 PUT sub-areas/{sub_area}
+404 404 404 POST subscriptions/bulk-changes/{change}/undo
+403 403 403 DELETE subscriptions/{subscription}
+403 403 403 PUT subscriptions/{subscription}
+403 403 403 DELETE subscriptions/{subscription}/archive
+403 403 403 POST subscriptions/{subscription}/archive
+403 403 403 POST subscriptions/{subscription}/charges
+403 403 403 POST subscriptions/{subscription}/clearings
+403 403 403 POST subscriptions/{subscription}/discounts
+403 403 403 POST subscriptions/{subscription}/payments
+403 403 403 PATCH subscriptions/{subscription}/personal-details
+403 403 403 PATCH subscriptions/{subscription}/phone
+403 403 403 PUT subscriptions/{subscription}/reading-baseline
+403 403 403 POST subscriptions/{subscription}/reading-baseline/preview
+403 403 403 DELETE subscriptions/{subscription}/standing-discount
+403 403 403 PUT subscriptions/{subscription}/standing-discount
+404 404 404 DELETE subscriptions/{subscription}/transactions/{transaction}
+404 404 404 PUT subscriptions/{subscription}/transactions/{transaction}
+404 404 404 POST subscriptions/{subscription}/transactions/{transaction}/actions
+404 404 404 PATCH subscriptions/{subscription}/transactions/{transaction}/details
+404 404 404 DELETE subscriptions/{subscription}/transactions/{transaction}/permanent
+403 403 403 DELETE tariff-segments/{tariff_segment}
+403 403 403 PUT tariff-segments/{tariff_segment}
+403 403 403 DELETE tariffs/{tariff}
+403 403 403 PUT tariffs/{tariff}
+403 403 403 DELETE user-types/{user_type}
+403 403 403 PUT user-types/{user_type}
+403 403 403 DELETE users/{user}
+403 403 403 PUT users/{user}
