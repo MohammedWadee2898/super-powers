@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  * that kind needs to use the website and the app screens (ScreenCatalog), and
  * stays editable afterwards in Settings → Permissions. Only what the person
  * creating the account may hand on is granted (User::canGrantPermission).
+ * There is no auditor preset: financial audit access and its branch scope are
+ * a Super Admin's separate decision (Settings → Permissions).
  */
 enum PermissionPreset: string
 {
@@ -26,17 +28,15 @@ enum PermissionPreset: string
     case Reader = 'reader';
     case DataEntry = 'data_entry';
     case Accountant = 'accountant';
-    case Auditor = 'auditor';
 
     public function label(): string
     {
         return match ($this) {
-            self::Manager => 'مدير فرع',
-            self::Collector => 'محصّل',
-            self::Reader => 'قارئ عدادات',
-            self::DataEntry => 'مدخل بيانات',
-            self::Accountant => 'محاسب',
-            self::Auditor => 'مدقّق مالي',
+            self::Manager => __('Branch manager'),
+            self::Collector => __('Collector'),
+            self::Reader => __('Meter reader'),
+            self::DataEntry => __('Data entry clerk'),
+            self::Accountant => __('Accountant'),
         };
     }
 
@@ -53,7 +53,6 @@ enum PermissionPreset: string
             self::Reader => ['قارئ', 'قراءة', 'كهربائي', 'reader', 'electrician'],
             self::DataEntry => ['مدخل', 'إدخال', 'data entry'],
             self::Accountant => ['محاسب', 'accountant'],
-            self::Auditor => ['مدقق', 'مراجع', 'auditor'],
         };
     }
 
@@ -77,7 +76,7 @@ enum PermissionPreset: string
                 PermissionKey::ViewReadingAssignments, PermissionKey::ManageReadingAssignments, PermissionKey::ApproveReadingAssignments,
                 PermissionKey::PrintReadingSheets, PermissionKey::ReviewReadingSubmissions,
                 PermissionKey::ViewCollections, PermissionKey::RecordCollections, PermissionKey::RecordCashPayments, PermissionKey::RecordTransferPayments,
-                PermissionKey::CloseCashBoxes, PermissionKey::AddCharges, PermissionKey::AddDiscounts, PermissionKey::AddClearings,
+                PermissionKey::CloseCashBoxes, PermissionKey::ManageBranchClosings, PermissionKey::AddCharges, PermissionKey::AddDiscounts, PermissionKey::AddClearings,
                 PermissionKey::ViewFinancialReports, PermissionKey::ViewBranchPerformance, PermissionKey::ViewDebtAging, PermissionKey::ExportFinancialReports,
                 PermissionKey::ViewDisconnections, PermissionKey::ManageDisconnections, PermissionKey::WarnDisconnections, PermissionKey::ExecuteDisconnections,
                 PermissionKey::ViewMessages, PermissionKey::SendMessages,
@@ -103,7 +102,6 @@ enum PermissionPreset: string
                 PermissionKey::ViewFinancialReports, PermissionKey::ExportFinancialReports,
                 PermissionKey::CustomizePrintouts,
             ],
-            self::Auditor => [PermissionKey::AuditClosings, PermissionKey::ViewAllClosings],
         };
     }
 
@@ -146,8 +144,10 @@ enum PermissionPreset: string
      */
     public function applyTo(User $user, User $actor): array
     {
+        // The rows first (a company seeded before a permission was added lacks it), then what the actor may hand on.
+        $ids = Permission::idsFor($this->permissions());
         $grantable = PermissionPage::grantablePermissionIds($actor);
-        $wanted = array_values(array_intersect(Permission::idsFor($this->permissions()), $grantable));
+        $wanted = array_values(array_intersect($ids, $grantable));
 
         DB::transaction(function () use ($user, $actor, $grantable, $wanted): void {
             $held = $user->permissions()->get()->keyBy('id');

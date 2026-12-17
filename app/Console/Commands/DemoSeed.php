@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\AccountingType;
 use App\Enums\PaymentMethod;
+use App\Enums\PermissionKey;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TariffCategory;
 use App\Enums\UserRole;
@@ -22,6 +23,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserType;
 use App\Support\Ledger\RecordPayment;
+use App\Support\Permissions\PermissionPreset;
 use App\Support\Readings\ApproveReading;
 use App\Support\Readings\ReadingWeeks;
 use App\Support\Readings\RecordReading;
@@ -52,14 +54,8 @@ class DemoSeed extends Command
     /** @var list<string> */
     private const FAMILY_NAMES = ['الريس', 'الشاعر', 'أبو سالم', 'النجار', 'الحداد', 'العلي', 'حمدان', 'الخطيب', 'مصطفى', 'الكفارنة', 'أبو زيد', 'البطش', 'الأغا', 'عيد', 'سلامة', 'شحادة', 'قديح', 'ياسين', 'المصري', 'دغمش'];
 
-    /** What each demo user may do, by the user's name in the company. */
-    private const STAFF_PERMISSIONS = [
-        'manager' => ['subscriptions.view', 'subscriptions.create', 'subscriptions.update', 'meter_boxes.view', 'meter_readings.view', 'meter_readings.record', 'meter_readings.approve', 'meter_readings.correct', 'meter_readings.browse_weeks', 'reading_assignments.view', 'reading_assignments.manage', 'reading_assignments.approve', 'reading_assignments.review', 'collections.view', 'collections.record', 'collections.record_cash', 'collections.record_transfer', 'collections.close_boxes', 'collections.send_boxes', 'collections.manage_branch_closings', 'collections.charge', 'collections.discount', 'collections.clearing', 'reports.view', 'reports.export', 'messages.view', 'messages.send', 'branches.view', 'tariffs.view', 'circuit_breakers.view', 'users.view'],
-        'collector' => ['subscriptions.view', 'collections.view', 'collections.record', 'collections.record_cash', 'collections.record_transfer', 'collections.close_boxes', 'collections.send_boxes'],
-        'reader' => ['subscriptions.view', 'meter_readings.view', 'meter_readings.record', 'reading_assignments.view'],
-        'accountant' => ['subscriptions.view', 'collections.view', 'collections.record', 'collections.record_cash', 'collections.record_transfer', 'collections.charge', 'collections.discount', 'collections.clearing', 'collections.correct', 'closings.audit', 'reports.view', 'reports.view_all', 'reports.export', 'reports.debt_aging', 'messages.view', 'messages.send'],
-        'auditor' => ['subscriptions.view', 'collections.view', 'closings.audit', 'closings.view_all', 'reports.view', 'reports.view_all', 'reports.transaction_audit', 'reports.export'],
-    ];
+    /** The demo's financial auditor: no preset exists for it, audit access is the owner's own decision. */
+    private const AUDITOR_PERMISSIONS = [PermissionKey::ViewSubscriptions, PermissionKey::ViewCollections, PermissionKey::AuditClosings, PermissionKey::ViewAllClosings, PermissionKey::ViewFinancialReports, PermissionKey::ViewAllFinancialReports, PermissionKey::ViewTransactionAudit, PermissionKey::ExportFinancialReports];
 
     public function handle(): int
     {
@@ -167,7 +163,8 @@ class DemoSeed extends Command
         foreach ($definitions as $username => [$name, $kind, $typeIndex, $branchKey]) {
             $user = new User(['name' => $name, 'username' => $username, 'password' => Hash::make($password), 'role' => UserRole::Collector, 'branch_id' => $branches[$branchKey]->id, 'user_type_id' => $types[$typeIndex]->id, 'is_active' => true, 'max_devices' => 3]);
             $user->save();
-            $user->permissions()->sync(Permission::query()->whereIn('key', self::STAFF_PERMISSIONS[$kind])->pluck('id'));
+            // The same built-in sets a new employee of that kind gets (PermissionPreset), so the demo shows what a real company starts with.
+            $user->permissions()->sync(Permission::idsFor($kind === 'auditor' ? self::AUDITOR_PERMISSIONS : PermissionPreset::from($kind)->permissions()));
             $staff[$username] = $user;
         }
 

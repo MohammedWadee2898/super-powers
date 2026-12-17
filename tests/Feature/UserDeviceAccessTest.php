@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\UserDeviceAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -106,11 +107,20 @@ class UserDeviceAccessTest extends TestCase
         $this->post(route('login'), $this->credentials($user))->assertSessionHasNoErrors();
         Auth::forgetGuards();
 
-        $this->withCookie(config('session.cookie'), $firstId)->get(route('login'))
-            ->assertInertia(fn ($page) => $page->component('Auth/Login')->where('deviceEndedMessage', __(UserDeviceAccess::LIMIT_MESSAGE)));
+        $this->assertTrue(UserDeviceAccess::pullWebEndedNote($firstId));
+        // Told once.
+        $this->assertFalse(UserDeviceAccess::pullWebEndedNote($firstId));
         $this->assertStringContainsString('تم تسجيل الدخول', __(UserDeviceAccess::LIMIT_MESSAGE));
-        // Told once: a later visit shows the plain page.
-        $this->withCookie(config('session.cookie'), $firstId)->get(route('login'))
+    }
+
+    public function test_the_login_page_tells_a_signed_out_browser_why_once(): void
+    {
+        $id = Str::random(40);
+        Cache::put('device-ended:web:'.hash('sha256', $id), true, now()->addDay());
+
+        $this->withCookie(config('session.cookie'), $id)->get(route('login'))
+            ->assertInertia(fn ($page) => $page->component('Auth/Login')->where('deviceEndedMessage', __(UserDeviceAccess::LIMIT_MESSAGE)));
+        $this->withCookie(config('session.cookie'), $id)->get(route('login'))
             ->assertInertia(fn ($page) => $page->where('deviceEndedMessage', null));
     }
 

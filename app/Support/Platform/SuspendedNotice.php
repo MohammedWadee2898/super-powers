@@ -21,27 +21,27 @@ class SuspendedNotice
         $ended = $endsOn !== null && $endsOn->lt(CompanyLifecycle::today());
 
         $reason = match (true) {
-            $tenant->status === TenantStatus::Cancelled => 'أُلغي اشتراك الشركة.',
-            $tenant->status === TenantStatus::Archived => 'أُرشف حساب الشركة بعد توقفه مدة طويلة؛ بياناتها محفوظة.',
-            $ended => 'انتهى اشتراك الشركة بتاريخ '.$endsOn->toDateString().' وانتهت فترة السماح.',
-            default => 'أوقفت إدارة المنصة حساب الشركة.',
+            $tenant->status === TenantStatus::Cancelled => __("The company's subscription was cancelled."),
+            $tenant->status === TenantStatus::Archived => __("The company's account was archived after a long suspension; its data is kept."),
+            $ended => __("The company's subscription ended on :date and its grace period is over.", ['date' => $endsOn->toDateString()]),
+            default => __("The platform's administration suspended the company's account."),
         };
 
         return [
             'company' => (string) $tenant->name,
             'reason' => $reason,
-            'headline' => 'حساب الشركة موقوف',
+            'headline' => __('Company account suspended'),
             'steps' => [
-                'تواصل مع إدارة المنصة وأرسل لها اسم شركتك.',
-                'سجّل دفعة التجديد عند الإدارة؛ يعود الحساب للعمل فور تسجيلها، في الموقع والتطبيق معاً.',
-                'بياناتك كلها محفوظة ولم يُحذف منها شيء.',
+                __("Contact the platform's administration and send them your company's name."),
+                __('Have the renewal payment recorded by the administration; the account works again the moment it is, on the website and in the app.'),
+                __('All your data is kept; nothing was deleted.'),
             ],
             'contact' => [
                 'phone' => self::contact('phone'),
                 'whatsapp' => self::contact('whatsapp'),
                 'email' => self::contact('email'),
             ],
-            'message' => 'حساب الشركة موقوف. تواصل مع إدارة المنصة.',
+            'message' => __("The company's account is suspended. Contact the platform's administration."),
         ];
     }
 

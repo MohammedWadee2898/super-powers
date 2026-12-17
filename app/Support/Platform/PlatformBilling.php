@@ -98,7 +98,7 @@ class PlatformBilling
                 'amount' => $payment->amount.' '.$payment->currency,
                 'plan' => $plan->name,
                 'months' => $months,
-                'open_ended' => $openEnded,
+                ...($openEnded ? ['open_ended' => true] : []),
                 'ends_at' => $newEnd?->toDateString(),
                 'from' => $from->value,
                 'to' => TenantStatus::Active->value,

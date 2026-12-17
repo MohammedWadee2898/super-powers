@@ -1099,5 +1099,21 @@
     "From the beginning": "من البداية",
     "By the actual payment date": "حسب تاريخ الدفع الفعلي",
     ":scope — Ledger": ":scope — السجل المالي",
-    "Period: :period": "الفترة: :period"
+    "Period: :period": "الفترة: :period",
+    "The company's subscription was cancelled.": "أُلغي اشتراك الشركة.",
+    "The company's account was archived after a long suspension; its data is kept.": "أُرشف حساب الشركة بعد توقفه مدة طويلة؛ بياناتها محفوظة.",
+    "The company's subscription ended on :date and its grace period is over.": "انتهى اشتراك الشركة بتاريخ :date وانتهت فترة السماح.",
+    "The platform's administration suspended the company's account.": "أوقفت إدارة المنصة حساب الشركة.",
+    "Company account suspended": "حساب الشركة موقوف",
+    "Contact the platform's administration and send them your company's name.": "تواصل مع إدارة المنصة وأرسل لها اسم شركتك.",
+    "Have the renewal payment recorded by the administration; the account works again the moment it is, on the website and in the app.": "سجّل دفعة التجديد عند الإدارة؛ يعود الحساب للعمل فور تسجيلها، في الموقع والتطبيق معاً.",
+    "All your data is kept; nothing was deleted.": "بياناتك كلها محفوظة ولم يُحذف منها شيء.",
+    "The company's account is suspended. Contact the platform's administration.": "حساب الشركة موقوف. تواصل مع إدارة المنصة.",
+    "Branch manager": "مدير فرع",
+    "Meter reader": "قارئ عدادات",
+    "Data entry clerk": "مدخل بيانات",
+    "the website and the app": "الموقع والتطبيق",
+    "the website": "الموقع",
+    "the app": "التطبيق",
+    "Your account was signed out of :what on another device, because it allows a limited number of devices.": "سُجّل خروج حسابك من :what على جهاز آخر لأن حسابك يسمح بعدد محدود من الأجهزة."
 }

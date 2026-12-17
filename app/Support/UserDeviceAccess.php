@@ -44,9 +44,9 @@ class UserDeviceAccess
             return null;
         }
 
-        $what = in_array('web', $kinds, true) && in_array('app', $kinds, true) ? 'الموقع والتطبيق' : (in_array('web', $kinds, true) ? 'الموقع' : 'التطبيق');
+        $what = in_array('web', $kinds, true) && in_array('app', $kinds, true) ? __('the website and the app') : (in_array('web', $kinds, true) ? __('the website') : __('the app'));
 
-        return "سُجّل خروج حسابك من {$what} على جهاز آخر لأن حسابك يسمح بعدد محدود من الأجهزة.";
+        return __('Your account was signed out of :what on another device, because it allows a limited number of devices.', ['what' => $what]);
     }
 
     /** Whether this browser session (by its id) was signed out by a sign-in elsewhere; told once. */
