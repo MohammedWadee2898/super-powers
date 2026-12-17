@@ -17,7 +17,7 @@ Method: read the money, readings, closing, platform-billing, provisioning and sc
 
 Overall: the money core (decimal `Money`, `BranchLock` around every ledger write, voucher claims, idempotent web and API operations, lazy loading blocked outside production, streamed exports, per-company cache/files/backups) is in good shape; no money-rounding, double-payment or N+1 problem was found in the paths read. The bugs found sit at the edges: platform billing, the per-minute scheduler loop, and code that asks `workBranchId()` of a user who is not the request's actor.
 
-Not covered: the Concurrency suite (see below), JS test suites (see below), browser suites, deep review of every report page and of `resources/js` components (only money totals and API types were checked).
+Not covered: the Concurrency suite, the mobile Jest suite, browser suites, deep review of every report page and of `resources/js` components (only money totals and API types were checked).
 
 ## High
 
@@ -79,7 +79,11 @@ Local: MySQL **8.0.46** (Ubuntu package; CI uses 8.4), PHP 8.3.6, pcov for cover
 
 - **Run 1** (`--testsuite Unit,Feature`, with coverage, 24 min): 2,805 tests, 2,744 passed, 61 errored/failed. All 61 were in 11 tenancy files (`tests/Feature/Tenancy/*`, `Platform/CompanyManagementTest`, `Platform/CompanyArchiveTest`, `ApiV2/ApiV2TenancyTest`, `ApiV2/ApiOperationPruningTest`) and came from **my** environment, not the code: I set only `DB_URL`, while CI also exports `DB_CONNECTION=mysql` and `DB_DATABASE` (`.github/workflows/tests.yml:78-84`). With `DB_CONNECTION=sqlite` from `phpunit.xml`, `tests/TestCase.php:173` and the provisioner name company databases after the SQLite file path, which MySQL refuses (`1059 Identifier name … is too long`). Re-running those 11 files with CI's variables: **all pass** (91 tests).
 - Conclusion: the PHP suite is green on MySQL 8.0 with CI's settings. Note for maintainers: running the suite with `DB_URL` alone silently produces those errors; `tests/TestCase.php` could derive the test database names from the parsed URL to make that setup work too.
-- Flakiness: see "Run 2" below (second full run, CI variables).
+- **Run 2** (same suites, CI's variables, no coverage, 31 min): **2,805 / 2,805 passed**, 204,960 assertions.
+- **Flaky tests: none seen.** Every test that failed in run 1 failed for the environment reason above and passed on re-run; no test changed result between the two runs. (Two runs only; a test that fails one time in many would not show.)
+- An earlier attempt at run 2 with coverage was stopped by this session's 30-minute background limit, not by a test.
+- **Vitest** (`npx vitest run`, `resources/js`): 30 files, 105 tests, all pass.
+- **Not run**: the `Concurrency` suite (two PHP processes racing on MySQL; CI runs it), the Expo app's Jest suite (`apps/mobile`), the browser suites, `npm run lint`.
 
 ## Coverage (pcov, run 1)
 
