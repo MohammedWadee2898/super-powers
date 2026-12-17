@@ -36,4 +36,18 @@ class PlatformAdminCommandTest extends TestCase
 
         $this->assertSame(1, PlatformAdmin::query()->count());
     }
+
+    public function test_a_panel_password_is_replaced_and_its_remember_me_revoked(): void
+    {
+        $admin = PlatformAdmin::factory()->create(['email' => 'support@superpowers.test', 'password' => 'Old-Pass-2026', 'remember_token' => 'old-token']);
+
+        $this->artisan('platform:password', ['email' => 'Support@SuperPowers.test'])
+            ->expectsOutputToContain('Password (shown once)')
+            ->assertSuccessful();
+
+        $admin->refresh();
+        $this->assertFalse(Hash::check('Old-Pass-2026', $admin->password));
+        $this->assertNotSame('old-token', $admin->remember_token);
+        $this->artisan('platform:password', ['email' => 'nobody@superpowers.test'])->assertFailed();
+    }
 }
