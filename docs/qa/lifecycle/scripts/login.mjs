@@ -1,0 +1,11 @@
+import { start, T } from './lib.mjs';
+const [,, user, pass, out] = process.argv;
+const { browser, ctx, page } = await start();
+await page.goto(T + '/login');
+await page.locator('input').first().fill(user);
+await page.locator('input[type=password]').fill(pass);
+await page.getByRole('button', { name: 'تسجيل الدخول' }).click();
+await page.waitForLoadState('networkidle'); await page.waitForTimeout(800);
+console.log(user, '->', page.url());
+await ctx.storageState({ path: out });
+await browser.close();
