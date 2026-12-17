@@ -81,6 +81,8 @@ class LoginRequest extends FormRequest
         });
 
         if (! $signedIn) {
+            SignInThrottle::failed((string) $this->string('username'), (string) $this->ip());
+
             throw ValidationException::withMessages([
                 'username' => trans($isStopped ? 'auth.inactive' : 'auth.failed'),
             ]);

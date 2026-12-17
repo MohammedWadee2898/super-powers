@@ -84,7 +84,7 @@ export default function UserForm({ data, setData, errors, isEdit, branches, canC
                             label={isEdit ? 'كلمة مرور جديدة' : 'كلمة المرور'}
                             required={!isEdit}
                             error={errors.password}
-                            hint={isEdit ? 'اتركها فارغة للاحتفاظ بالحالية. عند تغييرها: 8 خانات على الأقل، ويمكن استخدام حروف فقط أو أرقام فقط.' : '8 خانات على الأقل، ويمكن استخدام حروف فقط أو أرقام فقط.'}
+                            hint={isEdit ? 'اتركها فارغة للاحتفاظ بالحالية. عند تغييرها: 10 خانات على الأقل، فيها حروف وأرقام، وليست كلمة شائعة ولا اسم المستخدم.' : '10 خانات على الأقل، فيها حروف وأرقام، وليست كلمة شائعة ولا اسم المستخدم.'}
                         >
                             <PasswordInput className="block w-full" value={data.password} onChange={(e) => setData('password', e.target.value)} />
                         </FormField>

@@ -20,7 +20,7 @@ class TestSmsSettingRequest extends UpdateSmsSettingRequest
         return [
             ...parent::rules(),
             'enabled' => ['sometimes', 'boolean'],
-            'url' => ['required', 'url:http,https', 'max:500'],
+            'url' => ['required', ...$this->urlRules()],
             'test_phone' => ['required', 'string', 'regex:/^\+?[0-9٠-٩\s\-]{7,20}$/u'],
             'test_message' => ['required', 'string', 'max:300'],
         ];

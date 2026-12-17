@@ -1,12 +1,51 @@
 name: dependabot-auto-merge
 
+# Dependabot's patch and minor updates are queued with `gh pr merge --auto`,
+# so GitHub merges them only after main's required checks pass. Nothing is
+# merged unless the repository allows auto-merge and main requires status
+# checks; otherwise the pull request gets one comment asking the owner to turn
+# them on. A major update is always left for a person.
+
 on: pull_request
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   dependabot:
-    if: ${{ github.actor == 'dependabot[bot]' }}
-    uses: laravel/.github/.github/workflows/dependabot-auto-merge.yml@c265c45c41ccb723befb7a2b807dffff4595bd39
+    if: ${{ github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Queue patch and minor updates to merge once the checks pass
+        if: ${{ contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          auto_merge=$(gh api "repos/$REPO" --jq '.allow_auto_merge')
+          # Required checks from classic branch protection or from rulesets on the base branch.
+          classic=$(gh api "repos/$REPO/branches/$BASE" --jq '(.protection.required_status_checks.contexts // []) | length' || echo 0)
+          rulesets=$(gh api "repos/$REPO/rules/branches/$BASE" --jq '[.[] | select(.type == "required_status_checks")] | length' || echo 0)
+
+          if [ "$auto_merge" != "true" ] || [ "$((classic + rulesets))" -eq 0 ]; then
+            marker='<!-- dependabot-auto-merge: needs owner -->'
+            if ! gh api "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[].body' | grep -qF "$marker"; then
+              gh api "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$marker
+          Needs owner: enable auto-merge in the repository settings and require the Tests checks on \`$BASE\`. Until then this update is not merged automatically."
+            fi
+            echo "Auto-merge or required checks are off: not merging."
+            exit 0
+          fi
+
+          gh pr merge --auto --squash "$PR_URL"

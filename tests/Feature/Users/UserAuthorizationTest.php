@@ -37,8 +37,8 @@ class UserAuthorizationTest extends TestCase
         $response = $this->actingAs($superAdmin)->post(route('users.store'), [
             'name' => 'Alice Admin',
             'username' => 'alice.admin',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $branch->id,
             'is_active' => '1',
         ]);
@@ -76,8 +76,8 @@ class UserAuthorizationTest extends TestCase
         $response = $this->actingAs($branchAdmin)->post(route('users.store'), [
             'name' => 'Dana Entry',
             'username' => 'dana.entry',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $otherBranch->id,
         ]);
 
@@ -97,8 +97,8 @@ class UserAuthorizationTest extends TestCase
         $response = $this->actingAs($branchAdmin)->post(route('users.store'), [
             'name' => 'Bob Admin',
             'username' => 'bob.admin',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'role' => UserRole::BranchAdmin->value,
         ]);
 
@@ -118,8 +118,8 @@ class UserAuthorizationTest extends TestCase
         $response = $this->actingAs($collector)->post(route('users.store'), [
             'name' => 'Dana Entry',
             'username' => 'dana.entry',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $otherBranch->id,
         ]);
 
@@ -141,8 +141,8 @@ class UserAuthorizationTest extends TestCase
         $response = $this->actingAs($collector)->post(route('users.store'), [
             'name' => 'Bob Admin',
             'username' => 'bob.admin',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'role' => UserRole::BranchAdmin->value,
         ]);
 
@@ -162,8 +162,8 @@ class UserAuthorizationTest extends TestCase
         $this->actingAs($collector)->post(route('users.store'), [
             'name' => 'Should Not Be Created',
             'username' => 'should.not',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
         ])->assertForbidden();
 
         $this->assertDatabaseMissing('users', ['username' => 'should.not']);

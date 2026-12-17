@@ -47,6 +47,8 @@ class SmsSettingController extends Controller
                 'isSaved' => $setting->exists,
                 'updatedByName' => $setting->updatedBy?->name,
                 'updatedAt' => $setting->updated_at?->timezone($timezone)->format('Y-m-d H:i'),
+                // A saved http:// address is refused when sending in production: say so before a message fails.
+                'insecureUrl' => app()->isProduction() && str_starts_with(strtolower((string) $setting->url), 'http://'),
                 'lastTest' => $setting->last_test_at ? [
                     'ok' => $setting->last_test_ok,
                     'at' => $setting->last_test_at->timezone($timezone)->format('Y-m-d H:i'),
@@ -82,7 +84,8 @@ class SmsSettingController extends Controller
 
     /**
      * Send a test message with the settings as they are on the page, saved
-     * or not, and say what the provider answered. The outcome is kept with
+     * or not, and say whether the provider accepted it (its status code, never
+     * its answer). The outcome is kept with
      * the saved settings, if any, as their last test.
      */
     public function test(TestSmsSettingRequest $request, SmsGatewayFactory $gateways): RedirectResponse
@@ -110,7 +113,7 @@ class SmsSettingController extends Controller
             'error' => $error,
         ]);
 
-        // A refused test is shown on the page with the provider's answer, not as a saved action.
+        // A refused test is shown on the page with its reason, not as a saved action.
         return $error === null ? back()->with('status', 'sms-test-sent') : back();
     }
 }

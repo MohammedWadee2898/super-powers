@@ -4,6 +4,7 @@ namespace Tests\Feature\ApiV2;
 
 use App\Enums\PermissionKey;
 use App\Models\MobileAccessToken;
+use App\Models\User;
 use App\Support\Api\WebAppSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -154,6 +155,21 @@ class ApiV2WebSessionTest extends TestCase
         $this->assertNotNull(MobileAccessToken::findByPlainText($second));
         $this->withCredentials()->withUnencryptedCookie(WebAppSession::COOKIE, $first)->withHeaders($this->ownPage())
             ->getJson(self::ORIGIN.'/api/v2/me')->assertUnauthorized();
+    }
+
+    public function test_another_site_gets_no_cors_permission_and_the_native_app_needs_none(): void
+    {
+        $user = User::factory()->collector()->create();
+        $preflight = ['HTTP_ORIGIN' => 'https://evil.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST'];
+
+        $this->call('OPTIONS', '/api/v2/auth/login', server: $preflight)->assertHeaderMissing('Access-Control-Allow-Origin');
+        $this->withHeaders(['Origin' => 'https://evil.test'])->postJson('/api/v2/auth/login', ['username' => 'nobody', 'password' => 'wrong'])
+            ->assertHeaderMissing('Access-Control-Allow-Origin');
+        $this->asApp()->postJson('/api/v2/auth/login', ['username' => $user->username, 'password' => 'password'])->assertOk();
+
+        config(['cors.allowed_origins' => ['http://localhost:8081']]);
+        $this->call('OPTIONS', '/api/v2/auth/login', server: [...$preflight, 'HTTP_ORIGIN' => 'http://localhost:8081'])
+            ->assertHeader('Access-Control-Allow-Origin', 'http://localhost:8081');
     }
 
     public function test_another_site_cannot_sign_a_visitor_in(): void
