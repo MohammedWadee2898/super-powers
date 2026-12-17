@@ -1,11 +1,11 @@
 # QA: final regression on main
 
-**Commit tested:** `134537d` (merge of #117). `origin/main` did not move during the run, so PR 119 ("Fix QA leftovers") was **not** part of it and the reruns of the default and `--reports` suites were not needed.
+**Commit tested:** `134537d` (merge of #117) for everything below the "Rerun on 07c28aa" section. PR 119 ("Fix QA leftovers") merged afterwards (main `07c28aa`); the default and `--reports` suites, the missing-DB check and a sign-in check were rerun on it, see that section.
 **Date:** 2026-12-17. **Environment:** Ubuntu 24.04 container, PHP 8.3.6, MySQL 8.0.46 (sandbox apt package; CI uses 8.4), Node 22, `composer install` + `npm ci` + `npm run build`. All data is fake (`example.test`, 059xxxxxxx).
 
 ## Verdict
 
-No Critical or High finding. Every browser suite passed, the whole lifecycle ran on MySQL without a 5xx, and the report numbers match independent SQL (9/9 and 60/60, the same as the earlier result). One Medium gap remains: a company whose database is missing answers 500, not 503 (the fix is PR 119, not merged).
+No Critical or High finding. Every browser suite passed, the whole lifecycle ran on MySQL without a 5xx, and the report numbers match independent SQL (9/9 and 60/60, the same as the earlier result). One Medium gap remains: a company whose database is missing still answers 500, not 503, **even after PR 119** (see "Rerun on 07c28aa").
 
 ## Results
 
@@ -33,12 +33,12 @@ No Critical or High finding. Every browser suite passed, the whole lifecycle ran
 | Reports verification `verify_statements.php` | PASS 60/60 | "all 60 statements match" |
 | API v2 smoke (mobile-style token) | PASS | `POST /auth/login` 200, `GET /brand` 200, `GET /reading-assignments` 200 (after the manager assigned and published a box), `POST /reading-assignments/sync` 200 `accepted` and an identical replay returns the same result, `GET /collections/today` 200 for the collector (403 `forbidden` for the reader, who has no collection permission), `POST /auth/logout` 204 and the token then gets 401 |
 | API v2 suspended company | PASS | After suspending: `/me`, `/collections/today`, `/reading-assignments` and login answer **423**; `/brand` still 200; **logout still 204**; the web app answers 403. Reactivating restores normal service |
-| API v2 missing company DB → 503 | NOT MERGED | PR 119 is not on main. Current behaviour on main: **500** (see F1) |
+| API v2 missing company DB → 503 | FAIL on 07c28aa | 134537d: 500 (PR 119 not yet merged). After PR 119 the answer is still **500** (see F1 and the rerun section) |
 
 ## Failures and open items
 
-### F1 — Medium: missing company database answers 500
-Expected 503 per PR 119; not merged, so this is the known gap, recorded for completeness.
+### F1 — Medium: missing company database answers 500 (still open after PR 119)
+Expected 503. On 134537d it was the known gap; **PR 119 does not close it** for a really dropped database (see "Rerun on 07c28aa").
 
 Reproduce: `php artisan tenants:create ghost "Ghost Co"`, then `mysql -e "DROP DATABASE tenantghost"`, then `curl -H 'Accept: application/json' http://ghost.localhost:8000/api/v2/brand` → **500** `{"message":"حدث خطأ في الخادم…"}`; `GET http://ghost.localhost:8000/login` → 500. Log: `TenantDatabaseDoesNotExistException: Database tenantghost does not exist.` Other companies were unaffected.
 
@@ -72,3 +72,24 @@ export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium
 node tests/Browser/run.mjs [--a11y|--print|--statement-actions|--reports|--platform|--branches|--readings|--access|--landing]
 php artisan tenants:create lifecycle "Name" && php artisan demo:seed lifecycle && php artisan serve
 ```
+
+## Rerun on 07c28aa (main after PR 119)
+
+Same container, `composer install`, `npm ci`, `npm run build`, tenants migrated (`tenants:migrate-all`: 2 of 3 companies migrated; the third is the deliberately broken `ghost`).
+
+| Check | Result | Notes |
+|---|---|---|
+| Browser suite: default | PASS | 135 s |
+| Browser suite: `--reports` | PASS | 22 s |
+| Missing DB: web `/login` | **FAIL** | **500** (JSON debug page `Undefined array key "local"`), expected 503 |
+| Missing DB: `GET /api/v2/brand` | **FAIL** | **500** `حدث خطأ في الخادم…`, expected 503; `/api/v2/me` also 500. A healthy company on the same server answers 200 |
+| Sign-in: wrong password vs unknown user | PASS | Web and API v2 give the identical message «بيانات الدخول هذه غير متطابقة مع سجلاتنا.» (API: 422 `invalid_credentials`, same `errors.username`) for an existing user with a wrong password and for a user that does not exist |
+
+### Why the 503 does not appear (reproduced, cause read from the log and code)
+Reproduce: `php artisan tenants:create ghost "Ghost Co"`, `mysql -e "DROP DATABASE tenantghost"`, then `curl -H 'Accept: application/json' http://ghost.localhost:8000/api/v2/brand` → 500.
+
+1. Opening the company fails in `DatabaseTenancyBootstrapper` (the first of the five bootstrappers) with `TenantDatabaseDoesNotExistException`. `MissingCompanyDatabase::matches()` recognises it: the log line carries `"company_problem":"database_missing"` and `tenant_id`.
+2. `MissingCompanyDatabase::render()` then calls `tenancy()->end()` "so no error page reads its database". That runs every bootstrapper's `revert()`, including `FilesystemTenancyBootstrapper::revert()`, which reads `$this->originalPaths['disks']['local']`. That value is only set in `bootstrap()`, which never ran because the database bootstrapper had already thrown, so it raises `ErrorException: Undefined array key "local"` (`vendor/stancl/tenancy/src/Bootstrappers/FilesystemTenancyBootstrapper.php:90`), and the visitor gets a 500. The log shows this second error right after each missing-database error.
+3. A missing database discovered **after** the company opened cleanly (for example a failing query on the `tenant` connection) would not hit this path, which is probably what the PR's test covers; I did not check its test.
+
+Suggested fix (not applied, as instructed): in `render()` do not call `tenancy()->end()` when opening failed halfway, or guard it with try/catch, or render the unavailable page without ending tenancy.
