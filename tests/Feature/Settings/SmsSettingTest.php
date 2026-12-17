@@ -7,12 +7,14 @@ use App\Jobs\SendSubscriptionMessage;
 use App\Models\SmsSetting;
 use App\Models\SubscriptionMessage;
 use App\Models\User;
+use App\Support\Messaging\ProviderUrlGuard;
 use App\Support\Messaging\SmsGateway;
 use App\Support\Messaging\SmsGatewayFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Vite;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -137,7 +139,7 @@ class SmsSettingTest extends TestCase
 
         $this->post(route('settings.sms.test'), $form)
             ->assertSessionMissing('status')
-            ->assertSessionHas('inertia.flash_data.smsTestResult', fn (array $result): bool => $result['ok'] === false && str_contains($result['error'], 'Insufficient balance'));
+            ->assertSessionHas('inertia.flash_data.smsTestResult', fn (array $result): bool => $result['ok'] === false && str_contains($result['error'], '402') && ! str_contains($result['error'], 'Insufficient balance'));
 
         $setting->refresh();
         $this->assertFalse($setting->last_test_ok);
@@ -187,6 +189,89 @@ class SmsSettingTest extends TestCase
         $this->assertSame('972', $factory->made[0][1]);
         $this->assertSame([['0599123456', 'تجربة']], $gateway->sent);
         Http::assertNothingSent();
+    }
+
+    /**
+     * Addresses on the server itself, a private network or the cloud's
+     * metadata service, written directly or behind a host name.
+     *
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function internalAddresses(): array
+    {
+        return [
+            'loopback' => ['http://127.0.0.1:9911/secret.txt', []],
+            'all interfaces' => ['http://0.0.0.0/', []],
+            'private 10/8' => ['https://10.1.2.3/send', []],
+            'private 172.16/12' => ['https://172.20.0.1/send', []],
+            'private 192.168/16' => ['https://192.168.1.1/send', []],
+            'shared 100.64/10 (Alibaba metadata)' => ['http://100.100.100.200/latest/meta-data', []],
+            'cloud metadata' => ['http://169.254.169.254/latest/meta-data/', []],
+            'reserved 240/4' => ['https://240.0.0.1/', []],
+            'IPv6 loopback' => ['http://[::1]/', []],
+            'IPv6 unique local (AWS metadata)' => ['http://[fd00:ec2::254]/', []],
+            'IPv6 link-local' => ['http://[fe80::1]/', []],
+            'IPv4-mapped IPv6' => ['http://[::ffff:127.0.0.1]/', []],
+            'NAT64 of metadata' => ['http://[64:ff9b::a9fe:a9fe]/', []],
+            'name for loopback' => ['https://sms.internal.test/send', ['127.0.0.1']],
+            'decimal loopback' => ['http://2130706433/', ['127.0.0.1']],
+            'name for a private address' => ['https://sms.internal.test/send', ['10.0.0.5']],
+            'name with one private address among public ones' => ['https://sms.internal.test/send', ['93.184.216.34', '192.168.0.10']],
+            'name for an IPv6 private address' => ['https://sms.internal.test/send', ['fd12:3456::1']],
+            'name that does not resolve' => ['https://sms.nowhere.test/send', []],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $resolvesTo
+     */
+    #[DataProvider('internalAddresses')]
+    public function test_an_internal_address_is_refused_when_saved_and_never_called_when_tested(string $url, array $resolvesTo): void
+    {
+        ProviderUrlGuard::resolveUsing(fn (string $host): array => $resolvesTo);
+        Http::fake();
+
+        $this->actingAs($this->superAdmin)->put(route('settings.sms.update'), $this->form(['url' => $url]))
+            ->assertSessionHasErrors('url');
+        $this->post(route('settings.sms.test'), $this->form(['url' => $url, 'test_phone' => '0599123456', 'test_message' => 'تجربة']))
+            ->assertSessionHasErrors('url');
+
+        $this->assertDatabaseCount('sms_settings', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_a_public_address_is_saved_and_called_without_following_redirects(): void
+    {
+        Http::fake(['https://sms.example.ps/*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/'])]);
+
+        $this->actingAs($this->superAdmin)->put(route('settings.sms.update'), $this->form())
+            ->assertSessionHasNoErrors();
+        $this->post(route('settings.sms.test'), $this->form(['test_phone' => '0599123456', 'test_message' => 'تجربة']))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('inertia.flash_data.smsTestResult', fn (array $result): bool => $result['ok'] === false && str_contains($result['error'], '302'));
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_saved_address_that_now_resolves_inside_is_refused_at_send_time(): void
+    {
+        SmsSetting::factory()->create();
+        ProviderUrlGuard::resolveUsing(fn (string $host): array => ['127.0.0.1']);
+        Http::fake();
+        $message = SubscriptionMessage::factory()->create(['phone' => '0599123456', 'body' => 'مرحبا']);
+
+        SendSubscriptionMessage::dispatchSync($message);
+
+        $this->assertSame(MessageStatus::Failed, $message->fresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_production_accepts_only_https(): void
+    {
+        $this->app['env'] = 'production';
+
+        $this->assertNotNull(ProviderUrlGuard::problem('http://sms.example.ps/api/send'));
+        $this->assertNull(ProviderUrlGuard::problem('https://sms.example.ps/api/send'));
     }
 
     /**

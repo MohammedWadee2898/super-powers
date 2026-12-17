@@ -340,7 +340,8 @@ class MessageTest extends TestCase
 
         $message->refresh();
         $this->assertSame(MessageStatus::Failed, $message->status);
-        $this->assertStringContainsString('Insufficient balance', $message->error);
+        $this->assertStringContainsString('402', $message->error);
+        $this->assertStringNotContainsString('Insufficient balance', $message->error);
     }
 
     public function test_a_queued_message_the_provider_refuses_is_marked_failed_without_another_try(): void

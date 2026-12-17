@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\SmsSetting;
+use App\Support\Messaging\ProviderUrlGuard;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -30,7 +32,7 @@ class UpdateSmsSettingRequest extends FormRequest
         return [
             'enabled' => ['required', 'boolean'],
             'provider_name' => ['nullable', 'string', 'max:100'],
-            'url' => ['nullable', 'required_if:enabled,true', 'url:http,https', 'max:500'],
+            'url' => ['nullable', 'required_if:enabled,true', ...$this->urlRules()],
             'method' => ['required', Rule::in(['get', 'post'])],
             'username_param' => ['nullable', 'required_with:username', 'string', 'max:50', self::FIELD_NAME],
             'username' => ['nullable', 'string', 'max:191'],
@@ -47,6 +49,26 @@ class UpdateSmsSettingRequest extends FormRequest
             'country_code' => ['required', 'digits_between:1,4'],
             'extra_params' => ['nullable', 'string', 'max:500'],
             'success_match' => ['nullable', 'string', 'max:100'],
+        ];
+    }
+
+    /**
+     * The provider's address: a web address on the public internet
+     * (ProviderUrlGuard), https only in production.
+     *
+     * @return list<mixed>
+     */
+    protected function urlRules(): array
+    {
+        return [
+            'bail',
+            app()->isProduction() ? 'url:https' : 'url:http,https',
+            'max:500',
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && ($problem = ProviderUrlGuard::problem($value)) !== null) {
+                    $fail($problem);
+                }
+            },
         ];
     }
 
@@ -79,7 +101,7 @@ class UpdateSmsSettingRequest extends FormRequest
     {
         return [
             'url.required_if' => 'أدخل رابط الإرسال قبل تفعيل البوابة.',
-            'url.url' => 'رابط الإرسال يجب أن يبدأ بـ https:// أو http://.',
+            'url.url' => app()->isProduction() ? 'رابط الإرسال يجب أن يبدأ بـ https://.' : 'رابط الإرسال يجب أن يبدأ بـ https:// أو http://.',
             '*.regex' => 'اسم الحقل يُكتب بحروف إنجليزية وأرقام فقط، كما في وثيقة المزود.',
             'username_param.required_with' => 'أدخل اسم حقل المستخدم كما في وثيقة المزود.',
             'sender_param.required_with' => 'أدخل اسم حقل المرسل كما في وثيقة المزود.',
