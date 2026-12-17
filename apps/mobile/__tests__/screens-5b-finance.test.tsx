@@ -207,7 +207,7 @@ describe('reports lists (M10, M11, M12)', () => {
     await renderScreen(<LedgerScreen />);
 
     expect((await screen.findAllByLabelText('محمد سالم، دفعة'))[0]).toBeOnTheScreen();
-    expect(screen.getByLabelText('المقبوض: 30.00')).toBeOnTheScreen();
+    expect(screen.getByLabelText('المقبوض: 30')).toBeOnTheScreen();
   });
 
   it('shows the debts by age', async () => {

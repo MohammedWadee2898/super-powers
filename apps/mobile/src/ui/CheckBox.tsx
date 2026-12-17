@@ -21,7 +21,7 @@ export function CheckBox({ label, checked, onChange, isDisabled = false }: { lab
       {/* The row is the one checkbox screen readers meet; the drawn box is only its picture. */}
       <View aria-hidden pointerEvents="none">
         {/* Until the app takes over a page rendered at build time, an empty box of HeroUI's own size and look. */}
-        {takenOver ? <Checkbox isSelected={checked} isDisabled={isDisabled} accessible={false} focusable={false} /> : <View className="checkbox__root checkbox__root--variant-primary" />}
+        {takenOver ? <Checkbox isSelected={checked} isDisabled={isDisabled} accessible={false} focusable={false} role="presentation" aria-checked={undefined} tabIndex={-1} /> : <View className="checkbox__root checkbox__root--variant-primary" />}
       </View>
       <View className="flex-1">
         <Phrase text={label} draw={(text, key) => <Text key={key} className={tokens.text.body}>{text}</Text>} />

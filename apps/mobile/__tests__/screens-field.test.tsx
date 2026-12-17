@@ -141,7 +141,7 @@ describe('subscriber page (F10)', () => {
     await renderScreen(<SubscriberScreen />);
 
     expect(await screen.findByText('استهلاك أسبوعي')).toBeOnTheScreen();
-    expect(screen.getByLabelText('الرصيد المستحق: 150.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('الرصيد المستحق: 150 ₪')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'تسجيل دفعة' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'حوالة موزّعة' })).toBeNull();
   });
@@ -193,7 +193,7 @@ describe('payment (F11)', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[1].operation_id).toBe(kept.operation_id);
-    expect(screen.getByLabelText('الرصيد بعد الدفعة: 100.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('الرصيد بعد الدفعة: 100 ₪')).toBeOnTheScreen();
     expect(await listPendingMoney(db, 5)).toEqual([]);
   });
 

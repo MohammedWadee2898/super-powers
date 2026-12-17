@@ -77,7 +77,7 @@ export default function BoxBreakdown({ type, entries, className = '' }) {
                 <GroupMark type={type} label={group.key} />
                 <span className="min-w-0 wrap-break-word font-semibold text-gray-700">{group.key}</span>
                 <span className="text-gray-500"><b className="font-display">{group.count}</b> حركة</span>
-                <span className="text-gray-900"><bdi dir="ltr" className="font-display font-bold">{formatMoney(group.total)}</bdi> شيكل</span>
+                <span className="text-gray-900"><bdi dir="ltr" className="font-display font-bold">{formatMoney(group.total)}</bdi> ₪</span>
                 {group.foreign && <span className="text-gray-500">دُفع <bdi dir="ltr" className="font-display">{formatMoney(group.paid)}</bdi></span>}
             </li>)}
         </ul>

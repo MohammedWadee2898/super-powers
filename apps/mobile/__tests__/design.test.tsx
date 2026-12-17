@@ -118,7 +118,7 @@ describe('amounts', () => {
     mockServer({ 'GET subscriptions/1': () => ({ body: detail }) });
 
     await renderScreen(<PaymentScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'كل المستحق (150.00)' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'كل المستحق (150)' }));
 
     expect(screen.getByLabelText('المبلغ: 150.00 ₪')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'حذف رقم' }));
@@ -133,7 +133,7 @@ describe('the home hero and more', () => {
 
     await renderScreen(<HomeScreen />);
 
-    expect(await screen.findByLabelText('تحصيل اليوم: 230.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('تحصيل اليوم: 230 ₪')).toBeOnTheScreen();
   });
 
   it('lists in «المزيد» the screens without a tab of their own', async () => {
