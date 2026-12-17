@@ -4,17 +4,19 @@ import { daysPhrase } from '@/lib/format';
 
 /**
  * The company's subscription to the platform, for its Super Admins
- * (`subscription`, shared by HandleInertiaRequests): a banner while it ends
+ * (`platformSubscription`, shared by HandleInertiaRequests): a banner while it ends
  * soon, and «انتهى الاشتراك — فترة سماح» after its end until it is suspended.
  */
 export default function SubscriptionBanner() {
-    const { subscription } = usePage().props;
+    const { platformSubscription: subscription } = usePage().props;
 
-    if (!subscription || subscription.state === 'active') {
+    const grace = subscription?.state === 'grace';
+
+    // Anything but a complete platform subscription (e.g. a page prop of another shape) shows nothing.
+    if (!grace && !(subscription?.state === 'ending_soon' && Number.isFinite(subscription.days_left))) {
         return null;
     }
 
-    const grace = subscription.state === 'grace';
     const what = subscription.on_trial ? 'الفترة التجريبية' : 'اشتراك الشركة';
 
     return (
