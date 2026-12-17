@@ -166,7 +166,7 @@ class ReportController extends Controller
         return response()->streamDownload(function () use ($lines, $columns, $scope, $from, $to): void {
             $file = fopen('php://output', 'w');
             fwrite($file, "\u{FEFF}");
-            fputcsv($file, ["{$scope} — التقارير المالية"]);
+            fputcsv($file, CsvCells::safe(["{$scope} — التقارير المالية"]));
             fputcsv($file, ['الفترة: '.$from->format('d/m/Y').' – '.$to->format('d/m/Y')]);
             fputcsv($file, []);
             fputcsv($file, $columns);
@@ -181,7 +181,7 @@ class ReportController extends Controller
             }
 
             fclose($file);
-        }, 'التقارير_'.str_replace(' ', '-', $scope)."_{$from->toDateString()}_{$to->toDateString()}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, 'التقارير_'.str_replace([' ', '/', '\\'], '-', $scope)."_{$from->toDateString()}_{$to->toDateString()}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**

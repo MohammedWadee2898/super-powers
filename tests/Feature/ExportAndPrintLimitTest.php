@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,17 @@ class ExportAndPrintLimitTest extends TestCase
 
         $this->actingAs($superAdmin)->get(route('reports.export'))->assertTooManyRequests();
         $this->actingAs($other)->get(route('reports.export'))->assertOk();
+    }
+
+    public function test_the_reports_csv_title_row_cannot_start_a_formula(): void
+    {
+        $branch = Branch::factory()->create(['name' => '=HYPERLINK("https://evil.test","x")']);
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        $csv = $this->actingAs($superAdmin)->get(route('reports.export', ['branch' => $branch->id]))->assertOk()->streamedContent();
+        $firstRow = str_getcsv(explode("\n", ltrim($csv, "\u{FEFF}"))[0]);
+
+        $this->assertStringStartsWith("'=HYPERLINK", $firstRow[0]);
     }
 
     #[TestWith(['reading-cycles.print'])]
