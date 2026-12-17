@@ -19,6 +19,7 @@ use App\Http\Middleware\ResolveBranchView;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\Api\ApiError;
 use App\Support\Api\ApiErrors;
+use App\Support\Tenancy\MissingCompanyDatabase;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -78,6 +79,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A company whose database is missing is that company's problem: a 503 page or JSON error, logged with its id.
+        $exceptions->report(function (Throwable $exception) {
+            if (MissingCompanyDatabase::matches($exception)) {
+                MissingCompanyDatabase::report($exception);
+
+                return false;
+            }
+        });
+        $exceptions->render(fn (Throwable $exception, Request $request) => MissingCompanyDatabase::matches($exception) ? MissingCompanyDatabase::render($request) : null);
 
         // API v2 answers every error in its one shape, in Arabic, with a stable code.
         $exceptions->dontReport(ApiError::class);
