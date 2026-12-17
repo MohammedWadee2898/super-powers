@@ -1738,6 +1738,7 @@ paths:
                       total: { $ref: '#/components/schemas/Money' }
                       cash: { $ref: '#/components/schemas/Money' }
                       transfers: { $ref: '#/components/schemas/Money' }
+                      refunds: { $ref: '#/components/schemas/Money', description: 'ما رُدّ اليوم من دفعات أيام سابقة' }
                       payments:
                         type: array
                         items:
@@ -1759,6 +1760,7 @@ paths:
                         date: { type: string, format: date }
                         cash: { $ref: '#/components/schemas/Money' }
                         transfers: { $ref: '#/components/schemas/Money' }
+                        refunds: { $ref: '#/components/schemas/Money', description: 'ما رُدّ في هذا اليوم من دفعات أيام سابقة؛ تبقى الدفعة في يومها كما في التقارير' }
                   started: { type: boolean, description: 'هل بدأ الفرع العمل بالصناديق' }
                   current_boxes:
                     type: array
