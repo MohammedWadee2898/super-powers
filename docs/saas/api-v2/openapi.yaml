@@ -3127,10 +3127,22 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     TenantLocked:
-      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً'
+      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً. يحمل مع `message` و`code`: اسم الشركة (`company`) وسبب الإيقاف (`reason`) وطرق التواصل مع المنصة للتجديد (`contact`، كلها اختيارية وقد تكون null)'
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Error' }
+              - type: object
+                properties:
+                  company: { type: string }
+                  reason: { type: string }
+                  contact:
+                    type: object
+                    properties:
+                      phone: { type: [string, 'null'] }
+                      whatsapp: { type: [string, 'null'] }
+                      email: { type: [string, 'null'] }
     UpgradeRequired:
       description: 'البناء أقل من الحد الأدنى (`upgrade_required`)؛ يحمل `update` بروابط التحديث'
       content:

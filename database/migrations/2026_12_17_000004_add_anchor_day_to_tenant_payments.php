@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -16,6 +17,10 @@ return new class extends Migration
         Schema::table('tenant_payments', function (Blueprint $table) {
             $table->unsignedTinyInteger('anchor_day')->nullable()->after('period_ends_on');
         });
+
+        // Payments recorded before this counted from the day their period started.
+        $day = DB::connection()->getDriverName() === 'sqlite' ? "CAST(strftime('%d', period_starts_on) AS INTEGER)" : 'DAY(period_starts_on)';
+        DB::table('tenant_payments')->whereNotNull('period_ends_on')->whereNotNull('period_starts_on')->update(['anchor_day' => DB::raw($day)]);
     }
 
     public function down(): void

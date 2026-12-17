@@ -121,8 +121,9 @@ class PlatformBilling
         if ($continues) {
             $last = TenantPayment::query()->counted()->where('tenant_id', $tenant->id)->where('plan_id', $plan->id)->latest('id')->first();
 
-            if ($last?->anchor_day !== null && $last->period_ends_on?->isSameDay($startsOn)) {
-                return (int) $last->anchor_day;
+            // A payment recorded before the anchor was kept counted from the day its period started.
+            if ($last !== null && $last->period_ends_on?->isSameDay($startsOn)) {
+                return (int) ($last->anchor_day ?? $last->period_starts_on->day);
             }
         }
 

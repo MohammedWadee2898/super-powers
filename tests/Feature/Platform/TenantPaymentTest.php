@@ -157,6 +157,18 @@ class TenantPaymentTest extends TestCase
         $this->assertSame('2026-03-31', TenantPlan::query()->where('tenant_id', 'anchor')->sole()->ends_at->toDateString());
     }
 
+    public function test_a_payment_recorded_before_the_anchor_was_kept_still_renews_on_its_start_day(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-20 12:00:00'));
+        $this->company('legacy', TenantStatus::Active, ['ends_at' => '2026-02-28']);
+        TenantPayment::query()->create(['tenant_id' => 'legacy', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-31', 'months' => 1, 'period_starts_on' => '2026-01-31', 'period_ends_on' => '2026-02-28', 'anchor_day' => null, 'previous' => ['status' => 'active', 'plan' => null]]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/legacy/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-03-31', TenantPlan::query()->where('tenant_id', 'legacy')->sole()->ends_at->toDateString());
+    }
+
     public function test_a_lapsed_company_counts_its_new_period_from_the_day_it_pays(): void
     {
         $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
