@@ -40,7 +40,24 @@ class MissingCompanyDatabaseTest extends TestCase
             ->assertHeader('Retry-After', '300')
             ->assertSee('الشركة غير متاحة مؤقتاً');
 
-        Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Company database is missing' && $context['tenant_id'] === $company);
+        // Still reported in full, with the exception itself, and marked as that company's.
+        Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context['tenant_id'] === $company
+            && $context['company_problem'] === 'database_missing' && $context['exception'] instanceof QueryException);
+    }
+
+    public function test_a_query_whose_values_mention_1049_is_still_a_server_error(): void
+    {
+        Route::middleware('web')->get('/__search-1049', function (): never {
+            $failure = new PDOException('SQLSTATE[42S22]: Column not found', 0);
+            $failure->errorInfo = ['42S22', 1054, 'Unknown column'];
+            throw new QueryException('tenant', 'select * from subscriptions where full_name like ?', ['%[1049] Unknown database%'], $failure);
+        });
+        Route::middleware('web')->get('/__central-1049', function (): never {
+            throw new QueryException(config('tenancy.database.central_connection'), 'select 1', [], new PDOException("SQLSTATE[HY000] [1049] Unknown database 'central'", 1049));
+        });
+
+        $this->get('/__search-1049')->assertStatus(500);
+        $this->get('/__central-1049')->assertStatus(500);
     }
 
     public function test_the_apis_answer_a_json_503(): void

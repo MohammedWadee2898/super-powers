@@ -4,8 +4,8 @@ namespace App\Support\Tenancy;
 
 use App\Support\Api\ApiError;
 use App\Support\Api\ApiErrors;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use PDOException;
 use Stancl\Tenancy\Exceptions\TenantDatabaseDoesNotExistException;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,14 +14,16 @@ use Throwable;
 /**
  * A company whose database is gone (dropped, or not yet restored) answers
  * 503 "The company is temporarily unavailable" — a page on the website and the JSON error
- * in the APIs — instead of a 500, and is logged as that company's problem
- * rather than the platform's.
+ * in the APIs — instead of a 500. It is still reported in full, marked with
+ * the company it belongs to.
  */
 class MissingCompanyDatabase
 {
     /**
      * Whether the failure is the company's database not existing: MySQL's
-     * 1049 "Unknown database" or PostgreSQL's 3D000, anywhere in the chain.
+     * 1049 "Unknown database" or PostgreSQL's 3D000 on the company's
+     * connection, by the driver's codes only (a query's message carries its
+     * bound values, which a user can choose).
      */
     public static function matches(Throwable $exception): bool
     {
@@ -33,12 +35,14 @@ class MissingCompanyDatabase
             if ($current instanceof TenantDatabaseDoesNotExistException) {
                 return true;
             }
+            if ($current instanceof QueryException && $current->getConnectionName() !== 'tenant') {
+                return false;
+            }
             if ($current instanceof PDOException) {
                 $driverCode = $current->errorInfo[1] ?? null;
                 $state = $current->errorInfo[0] ?? (string) $current->getCode();
-                if ($driverCode === 1049 || (int) $current->getCode() === 1049 || $state === '3D000' || str_contains($current->getMessage(), '[1049]')) {
-                    return true;
-                }
+
+                return $driverCode === 1049 || (int) $current->getCode() === 1049 || $state === '3D000';
             }
         }
 
@@ -46,11 +50,13 @@ class MissingCompanyDatabase
     }
 
     /**
-     * Logged once with the company it belongs to; the default report is skipped.
+     * What its report carries: the company it belongs to and what failed.
+     *
+     * @return array{tenant_id: mixed, company_problem: string}
      */
-    public static function report(Throwable $exception): void
+    public static function context(): array
     {
-        Log::error('Company database is missing', ['tenant_id' => tenant('id'), 'exception' => $exception->getMessage()]);
+        return ['tenant_id' => tenant('id'), 'company_problem' => 'database_missing'];
     }
 
     /**

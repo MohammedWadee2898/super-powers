@@ -53,7 +53,8 @@ class SignInThrottle
                 $wait = max($wait ?? 0, RateLimiter::availableIn($key));
             }
             if ($key === $name[0] && $count === $max + 1) {
-                rescue(fn () => self::notifyLockedOut($username));
+                // After the response, so the attempt that locks a real username takes no longer than any other.
+                defer(fn () => rescue(fn () => self::notifyLockedOut($username)))->always();
             }
         }
 
@@ -82,11 +83,25 @@ class SignInThrottle
     }
 
     /**
-     * A hash of a random password, made once at the configured cost.
+     * A bcrypt hash of a random password at the default cost (12), so the
+     * stand-in check does the same work as a real one without reading
+     * anything first.
+     */
+    private const STAND_IN_HASH = '$2y$12$s5OoiujlmX0NhM88lZ1YTuNW3yQ2i7PNHgUwtU8UnP6ga1W/b8sqS';
+
+    private static ?string $standIn = null;
+
+    /**
+     * The precomputed stand-in hash, or, under another hashing setup (cost
+     * or algorithm), one made once at that setup's cost and kept.
      */
     private static function standInHash(): string
     {
-        return cache()->rememberForever('sign-in-stand-in-hash', fn (): string => Hash::make(bin2hex(random_bytes(20))));
+        if (! Hash::needsRehash(self::STAND_IN_HASH)) {
+            return self::STAND_IN_HASH;
+        }
+
+        return self::$standIn ??= cache()->rememberForever('sign-in-stand-in-hash', fn (): string => Hash::make(bin2hex(random_bytes(20))));
     }
 
     /**
