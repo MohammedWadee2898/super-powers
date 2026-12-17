@@ -8,7 +8,6 @@ use App\Enums\PaymentMethod;
 use App\Models\Branch;
 use App\Models\Closing;
 use App\Models\MeterReading;
-use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Closing\ClosingPeriods;
@@ -33,6 +32,13 @@ use Illuminate\Support\Collection;
  * the sum of its days, and a past day's figures never change when a line
  * is cancelled later — the cancellation shows on the day it was made.
  * Amounts are worked out in cents.
+ *
+ * Every line belongs to the branch it was recorded in
+ * (`subscription_transactions.branch_id`), not to the subscription's current
+ * branch: a subscriber moved to another branch leaves its past lines, its
+ * opening balance and its box entries where they were, and the new branch
+ * gets only what is recorded after the move. Who owes now (the debts and
+ * receivables lists) follows the subscription's current branch instead.
  */
 class BranchReport
 {
@@ -74,7 +80,7 @@ class BranchReport
         return $this->withinPeriod(
             SubscriptionTransaction::query(),
             'subscription_transactions.created_at',
-            fn (Builder $query, array $branchIds): Builder => $query->whereHas('subscription', fn (Builder $subscription) => $subscription->whereIn('branch_id', $branchIds)),
+            fn (Builder $query, array $branchIds): Builder => $query->whereIn('subscription_transactions.branch_id', $branchIds),
         )
             ->when($kind === 'payments', fn (Builder $query) => $query->where('type', SubscriptionTransaction::TYPE_PAYMENT))
             ->when($kind === 'charges', fn (Builder $query) => $query
@@ -326,7 +332,7 @@ class BranchReport
                 'opening:'.implode(',', $window['branchIds']).':'.$window['start']->toIso8601String(),
                 null,
                 fn (): int => Closing::cents((string) SubscriptionTransaction::query()
-                    ->whereHas('subscription', fn (Builder $subscription) => $subscription->whereIn('branch_id', $window['branchIds']))
+                    ->whereIn('subscription_transactions.branch_id', $window['branchIds'])
                     ->where('subscription_transactions.created_at', '<', $window['start'])
                     ->sum('amount')),
             ),
@@ -354,9 +360,8 @@ class BranchReport
         return $this->rows ??= $this->lines()->toBase()
             ->select([
                 'subscription_transactions.id', 'type', 'amount', 'payment_method', 'bank_name', 'currency', 'currency_amount',
-                'recorded_by', 'reverses_id', 'cancelled_at', 'subscription_transactions.created_at',
+                'recorded_by', 'reverses_id', 'cancelled_at', 'subscription_transactions.created_at', 'subscription_transactions.branch_id',
             ])
-            ->selectSub(Subscription::query()->select('branch_id')->whereColumn('subscriptions.id', 'subscription_transactions.subscription_id'), 'branch_id')
             ->get();
     }
 

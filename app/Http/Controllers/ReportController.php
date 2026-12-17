@@ -10,6 +10,7 @@ use App\Models\SubscriptionTransaction;
 use App\Support\Branches\BranchScope;
 use App\Support\Closing\ClosingPeriods;
 use App\Support\Exports\CsvCells;
+use App\Support\Exports\ExportRows;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Reports\BranchReport;
 use App\Support\Reports\DebtAging;
@@ -68,7 +69,7 @@ class ReportController extends Controller
         $scopeLabel = $chosen->count() === 1 ? $chosen->first()->name : 'كل الفروع';
         $transactions = $summary
             ? $report->lines($kind)
-                ->with(FinancialReportPage::ROW_RELATIONS)
+                ->with(FinancialReportPage::rowRelations())
                 ->orderByDesc('subscription_transactions.created_at')
                 ->orderByDesc('subscription_transactions.id')
                 ->paginate($request->boolean('print') ? DataTableFilters::dataTablePerPage($request, self::PER_PAGE) : self::PER_PAGE)
@@ -171,13 +172,13 @@ class ReportController extends Controller
             fputcsv($file, []);
             fputcsv($file, $columns);
 
-            foreach ($lines->lazy(500) as $line) {
+            foreach (ExportRows::lazy($lines) as $line) {
                 $row = FinancialReportPage::row($line);
                 fputcsv($file, CsvCells::safe([
                     $row['day'], $row['time'], $row['branchName'], $row['voucherNumber'], $row['subscriptionName'], $row['accountNumber'], $row['meterBoxNumber'],
                     $row['typeLabel'], $row['description'], $row['methodLabel'], $row['account'], $row['currency'], $row['currencyAmount'],
                     $row['isCredit'] ? '' : $row['amount'], $row['isCredit'] ? $row['amount'] : '', $row['recordedBy'], $row['isCancelled'] ? 'نعم' : '',
-                ]));
+                ], textColumns: [3]));
             }
 
             fclose($file);

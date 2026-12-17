@@ -16,6 +16,7 @@ use App\Support\Queries\DataTableFilters;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -30,8 +31,17 @@ class FinancialReportPage
     /**
      * What row() reads from each line, loaded with the lines so a page of
      * them takes one query per relation, not one per line.
+     *
+     * @return array<int|string, mixed>
      */
-    public const ROW_RELATIONS = ['subscription.branch', 'subscription.meterBox', 'recordedBy', 'meterReading', 'reverses.meterReading', 'bankTransferAudit', 'referenceTransaction.meterReading'];
+    public static function rowRelations(): array
+    {
+        return [
+            // A line stays in the branch it was recorded in after its subscriber moves to another branch, and still names them.
+            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(),
+            'subscription.meterBox', 'branch', 'recordedBy', 'meterReading', 'reverses.meterReading', 'bankTransferAudit', 'referenceTransaction.meterReading',
+        ];
+    }
 
     /**
      * The longest stretch a report covers.
@@ -152,7 +162,7 @@ class FinancialReportPage
         $debit = 0;
         $credit = 0;
         $transactions = $subscription->transactions()->where('created_at', '>=', $start)->where('created_at', '<', $end)
-            ->with(self::ROW_RELATIONS)
+            ->with(self::rowRelations())
             ->orderBy('created_at')->orderBy('id')->get();
         $netted = self::nettedWithinPeriod($transactions);
         $lines = $transactions->map(function (SubscriptionTransaction $line) use (&$balance, &$debit, &$credit, $netted): array {
@@ -232,7 +242,7 @@ class FinancialReportPage
     {
         ['chosen' => $chosen, 'from' => $from, 'to' => $to, 'kind' => $kind] = self::filters($request, FinancialReportAccess::branches($request->user()));
         $lines = (new BranchReport($chosen, $from, $to))->lines($kind)
-            ->with(self::ROW_RELATIONS)
+            ->with(self::rowRelations())
             ->orderBy('subscription_transactions.created_at')
             ->orderBy('subscription_transactions.id');
 
@@ -354,9 +364,9 @@ class FinancialReportPage
         return [
             'id' => $line->id,
             'subscriptionId' => $line->subscription_id,
-            'day' => ClosingPeriods::for($line->subscription->branch_id)->dayOf($line->created_at),
+            'day' => ClosingPeriods::for($line->branch_id ?? $line->subscription->branch_id)->dayOf($line->created_at),
             'time' => DailySeries::localTime($line->created_at),
-            'branchName' => $line->subscription->branch?->name,
+            'branchName' => $line->branch?->name,
             'voucherNumber' => LinePresenter::printedVoucherNumber($line),
             'subscriptionName' => $line->subscription->displayName(),
             'accountNumber' => $line->subscription->account_number,

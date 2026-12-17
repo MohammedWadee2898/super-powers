@@ -26,6 +26,7 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
@@ -431,12 +432,12 @@ class DashboardOverview
             ->where('type', SubscriptionTransaction::TYPE_PAYMENT)
             ->whereNull('reverses_id')
             ->where('created_at', '>=', ClosingPeriods::date($this->from)->utc())
-            ->whereHas('subscription', fn (Builder $subscription) => $subscription
-                ->whereIn('branch_id', $this->branchIds())
-                ->when($search !== '', fn (Builder $query) => $query->matchingSearch($search)))
+            // A payment belongs to the branch it was recorded in, even after its subscriber moves (BranchReport).
+            ->whereIn('subscription_transactions.branch_id', $this->branchIds())
+            ->when($search !== '', fn (Builder $query) => $query->whereHas('subscription', fn (Builder $subscription) => $subscription->acrossBranches()->matchingSearch($search)))
             ->when($method === 'cash', fn (Builder $query) => $query->where('payment_method', PaymentMethod::Cash))
             ->when($method === 'transfer', fn (Builder $query) => $query->where('payment_method', '!=', PaymentMethod::Cash))
-            ->with(['subscription.branch', 'recordedBy'])
+            ->with(['subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(), 'branch', 'recordedBy'])
             ->latest()
             ->latest('id');
         $sum = Money::sum((clone $payments)->reorder()->whereNull('cancelled_at')->toBase()->select('amount')->cursor()
@@ -450,7 +451,7 @@ class DashboardOverview
                 'subscriber' => $payment->subscription->displayName(),
                 'accountNumber' => $payment->subscription->account_number,
                 'voucherNumber' => LinePresenter::displayVoucherNumber($payment),
-                'branchName' => $payment->subscription->branch?->name,
+                'branchName' => $payment->branch?->name,
                 'recordedBy' => $payment->recordedBy?->name,
                 'isCash' => $payment->payment_method === PaymentMethod::Cash,
                 'bankName' => $payment->bank_name,

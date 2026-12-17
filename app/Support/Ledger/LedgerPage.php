@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Exports\CsvCells;
+use App\Support\Exports\ExportRows;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Reports\DailySeries;
 use Brick\Math\RoundingMode;
@@ -36,6 +37,11 @@ class LedgerPage
     public const DEBIT = 'debit';
 
     /**
+     * What row() reads from each line, loaded with a page of lines.
+     */
+    public const ROW_RELATIONS = ['subscription', 'branch', 'recordedBy', 'splitPayment'];
+
+    /**
      * The lines the user may see — of subscriptions in their own branch (any
      * branch for the Super Admin) — narrowed by the search box and the
      * filters. Unordered, so it can be totalled.
@@ -50,9 +56,9 @@ class LedgerPage
         $recordedBy = self::filterValue($request, 'recorded_by');
 
         return SubscriptionTransaction::query()
-            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions
-                ->readableTo($actor, true)
-                ->when($branchId, fn (Builder $query) => $query->where('branch_id', $branchId)))
+            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+            // A line is filtered and totalled by the branch it was recorded in, as the reports do.
+            ->when($branchId, fn (Builder $query) => $query->where('subscription_transactions.branch_id', $branchId))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
                 ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->where(fn (Builder $inner) => $inner
                     ->where('full_name', 'like', "%{$search}%")
@@ -177,10 +183,9 @@ class LedgerPage
     public static function branchTotals(Builder $headline): array
     {
         $totals = $headline
-            ->join('subscriptions', 'subscriptions.id', '=', 'subscription_transactions.subscription_id')
             ->toBase()
-            ->selectRaw('subscriptions.branch_id, sum(abs(subscription_transactions.amount)) as total, count(*) as entries')
-            ->groupBy('subscriptions.branch_id')
+            ->selectRaw('subscription_transactions.branch_id, sum(abs(subscription_transactions.amount)) as total, count(*) as entries')
+            ->groupBy('subscription_transactions.branch_id')
             ->get();
 
         $names = Branch::query()->whereIn('id', $totals->pluck('branch_id'))->pluck('name', 'id');
@@ -235,7 +240,7 @@ class LedgerPage
             'subscriptionPhone' => $transaction->subscription->contactPhone(),
             'subscriptionStatus' => $transaction->subscription->status->value,
             'subscriptionStatusLabel' => __($transaction->subscription->status->label()),
-            'branchName' => $transaction->subscription->branch->name,
+            'branchName' => $transaction->branch?->name,
             'type' => $transaction->type,
             'typeLabel' => LinePresenter::typeLabel($transaction),
             'isCredit' => $transaction->isCredit(),
@@ -407,22 +412,33 @@ class LedgerPage
     }
 
     /**
+     * The ledger's lines in the page's order as a CSV file. Like the reports
+     * download, the file opens with whose lines and which period it holds,
+     * so a copy shared later still says what it covers.
+     *
      * @param  Builder<SubscriptionTransaction>  $lines
      */
-    public static function export(Builder $lines): StreamedResponse
+    public static function export(Builder $lines, string $scope, ?CarbonImmutable $from, CarbonImmutable $until, string $dateBasis): StreamedResponse
     {
-        return response()->streamDownload(function () use ($lines): void {
+        $timezone = config('app.business_timezone');
+        $period = ($from ? $from->setTimezone($timezone)->format('d/m/Y') : 'من البداية').' – '.$until->setTimezone($timezone)->subDay()->format('d/m/Y')
+            .($dateBasis === 'recorded' ? '' : ' · حسب تاريخ الدفع الفعلي');
+
+        return response()->streamDownload(function () use ($lines, $scope, $period): void {
             $file = fopen('php://output', 'w');
             fwrite($file, "\xEF\xBB\xBF");
+            fputcsv($file, CsvCells::safe(["{$scope} — السجل المالي"]));
+            fputcsv($file, ['الفترة: '.$period]);
+            fputcsv($file, []);
             fputcsv($file, [__('Date'), __('Time'), __('Subscriber'), __('Account'), __('Branch'), __('Type'), __('Voucher'), __('Method'), __('Bank'), __('Reference'), __('Recorded by'), __('Debit'), __('Credit'), __('Balance after'), __('Balance status'), __('Cancelled'), __('Actual payment date'), __('Reason for late recording'), __('Date the transfer reached the bank')]);
 
-            foreach ($lines->lazy(500) as $transaction) {
+            foreach (ExportRows::lazy($lines) as $transaction) {
                 $row = self::row($transaction);
                 $cells = [$row['day'], $row['time'], $row['subscriptionName'], $row['subscriptionAccountNumber'], $row['branchName'], $row['typeLabel'], $row['voucherNumber'], $row['paymentMethodLabel'], $row['bankName'], $row['referenceNumber'], $row['recordedByName'], $row['isCredit'] ? '' : Money::amount($row['amount']), $row['isCredit'] ? Money::amount($row['amount']) : '', $row['balanceAfter'] === null ? '' : Money::amount($row['balanceAfter']), self::balanceWord($row['balanceAfter']), $row['isCancelled'] ? __('Yes') : __('No')];
                 $cells[] = $row['paidOn'];
                 $cells[] = $row['lateReason'];
                 $cells[] = $row['bankReceivedOn'];
-                fputcsv($file, CsvCells::safe($cells));
+                fputcsv($file, CsvCells::safe($cells, textColumns: [6]));
             }
 
             fclose($file);

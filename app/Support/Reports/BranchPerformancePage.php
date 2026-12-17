@@ -66,7 +66,7 @@ class BranchPerformancePage
     {
         $branch = self::withFigures(Branch::query())->with(['governorate', 'area'])->findOrFail($branch->id);
         $entries = self::entriesPerDay([$branch->id], $days)[$branch->id] ?? [];
-        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id));
+        $charges = fn (): Builder => SubscriptionTransaction::query()->charges()->where('subscription_transactions.branch_id', $branch->id);
         $statusCounts = $branch->subscriptions()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return [
@@ -217,7 +217,7 @@ class BranchPerformancePage
         $recorded = SubscriptionTransaction::query()
             ->counted()
             ->whereIn('recorded_by', $members->modelKeys())
-            ->whereHas('subscription', fn (Builder $query) => $query->where('branch_id', $branch->id))
+            ->where('branch_id', $branch->id)
             ->toBase()
             ->selectRaw(
                 "recorded_by as user_id, count(*) as entries, max(created_at) as last_at,

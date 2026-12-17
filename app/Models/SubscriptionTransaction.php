@@ -294,6 +294,15 @@ class SubscriptionTransaction extends Model
         return $this->belongsTo(Subscription::class);
     }
 
+    /**
+     * The branch the line was recorded in. It stays there when the
+     * subscription later moves to another branch.
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
