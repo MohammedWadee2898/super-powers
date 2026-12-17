@@ -4,7 +4,7 @@ namespace App\Support\Readings;
 
 use App\Models\MeterReading;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\Closing\BranchLock;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -22,7 +22,8 @@ class UpdateReadingPricing
      */
     public static function handle(MeterReading $meterReading, User $actor, array $pricing): bool
     {
-        return DB::transaction(function () use ($meterReading, $actor, $pricing): bool {
+        // Branch first, then the subscription and its reading, as the ledger locks them.
+        return BranchLock::runForSubscription($meterReading->subscription_id, function () use ($meterReading, $actor, $pricing): bool {
             $meterReading->subscription()->lockForUpdate()->firstOrFail();
             $reading = MeterReading::query()->lockForUpdate()->findOrFail($meterReading->id);
             foreach (['unit_price' => 'updateUnitPrice', 'minimum_payment' => 'updateMinimumPayment'] as $field => $ability) {

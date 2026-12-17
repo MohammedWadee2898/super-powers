@@ -3,6 +3,7 @@
 namespace App\Support\Closing;
 
 use App\Models\Branch;
+use App\Models\Subscription;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,5 +20,15 @@ class BranchLock
 
             return $operation();
         }, 3);
+    }
+
+    /**
+     * Runs the operation under the lock of the subscription's branch, taken
+     * before any of the subscription's own rows (its readings, its lines),
+     * so it locks in the same order as the ledger: branch first.
+     */
+    public static function runForSubscription(int $subscriptionId, callable $operation): mixed
+    {
+        return self::run((int) Subscription::query()->whereKey($subscriptionId)->value('branch_id'), $operation);
     }
 }
