@@ -62,6 +62,7 @@ class UserController extends Controller
             'users' => $users,
             'canCreate' => $actor->can('create', User::class),
             'userTypeItems' => fn (): ?array => $this->userTypeItems($actor),
+            'typePresets' => fn (): array => $this->typePresets(),
             'filters' => DataTableFilters::dataTableState($request, 'name'),
             'filterOptions' => $this->filterOptions($actor),
             ...BranchFormOptions::userBranchOptions(),
@@ -76,11 +77,7 @@ class UserController extends Controller
         $this->authorize('create', User::class);
 
         return Inertia::render('Users/Create', [
-            // The preset each user type's name stands for, shown on the form (only to whoever may give permissions).
-            'typePresets' => fn (): array => auth()->user()->can('manage', Permission::class)
-                ? UserType::query()->get()->mapWithKeys(fn (UserType $type): array => [$type->id => PermissionPreset::forType($type)])->filter()
-                    ->map(fn (PermissionPreset $preset): array => ['value' => $preset->value, 'label' => $preset->label(), 'permissions' => count($preset->permissions())])->all()
-                : [],
+            'typePresets' => fn (): array => $this->typePresets(),
             ...BranchFormOptions::userBranchOptions(),
         ]);
     }
@@ -216,6 +213,22 @@ class UserController extends Controller
             'canUpdatePassword' => auth()->user()->can('updatePassword', $user),
             'isSuperAdmin' => $user->isSuperAdmin(),
         ];
+    }
+
+    /**
+     * The preset each user type's name stands for, shown on the new-user form
+     * (only to whoever may give permissions).
+     *
+     * @return array<int, array{value: string, label: string, permissions: int}>
+     */
+    private function typePresets(): array
+    {
+        if (! auth()->user()->can('manage', Permission::class)) {
+            return [];
+        }
+
+        return UserType::query()->get()->mapWithKeys(fn (UserType $type): array => [$type->id => PermissionPreset::forType($type)])->filter()
+            ->map(fn (PermissionPreset $preset): array => ['value' => $preset->value, 'label' => $preset->label(), 'permissions' => count($preset->permissions())])->all();
     }
 
     /** @return list<array{id: int, name: string, count: int, canUpdate: bool, canDelete: bool}>|null */

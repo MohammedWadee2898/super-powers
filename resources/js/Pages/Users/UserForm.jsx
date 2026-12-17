@@ -29,14 +29,17 @@ export function userFormData(user) {
         is_active: user?.is_active ?? true,
         max_devices: user?.max_devices ?? 1,
         reset_devices: false,
+        // A new account gets its type's permission set unless this is turned off (shown when the type has one).
+        ...(user ? {} : { apply_preset: true }),
     };
 }
 
-export default function UserForm({ data, setData, errors, isEdit, branches, canChooseBranch, canCreateUserType = false, canUpdatePassword = false, userTypeOptions = [] }) {
+export default function UserForm({ data, setData, errors, isEdit, branches, canChooseBranch, canCreateUserType = false, canUpdatePassword = false, userTypeOptions = [], typePresets = {} }) {
     const [createdTypes, setCreatedTypes] = useState([]);
     const availableTypes = [...new Map([...userTypeOptions, ...createdTypes].map((type) => [String(type.value), type])).values()];
     const name = data.name.trim();
     const userType = availableTypes.find((option) => String(option.value) === String(data.user_type_id));
+    const typePreset = !isEdit && !data.company_wide ? typePresets[String(data.user_type_id)] : null;
     const branch = branches.find((option) => String(option.id) === String(data.branch_id));
     // A new account needs its password; an existing one keeps theirs unless a new one is typed.
     const requiredFields = ['name', 'username', ...(isEdit ? [] : ['password'])];
@@ -114,6 +117,14 @@ export default function UserForm({ data, setData, errors, isEdit, branches, canC
                 <UserTypeSelect value={data.user_type_id} options={availableTypes} canCreate={canCreateUserType} error={errors.user_type_id}
                     onChange={(value) => setData('user_type_id', value)}
                     onCreated={(type) => { setCreatedTypes((types) => [...types, type]); setData('user_type_id', String(type.value)); }} />
+
+                {typePreset && (
+                    <div className="sm:col-span-2">
+                        <SettingRow title={`صلاحيات النوع: ${typePreset.label}`} description={data.apply_preset ? `ستُمنح له مجموعة «${typePreset.label}» الجاهزة (${typePreset.permissions} صلاحية) ويمكنك تعديلها بعد الحفظ من الإعدادات ← الصلاحيات.` : 'لن تُمنح له أي صلاحية؛ امنحه ما يحتاجه من الإعدادات ← الصلاحيات.'}>
+                            <Switch id="apply_preset" checked={data.apply_preset} onChange={(checked) => setData('apply_preset', checked)} ariaLabel="منح صلاحيات النوع مع الحساب" />
+                        </SettingRow>
+                    </div>
+                )}
 
                 {canChooseBranch && (
                     <FormField

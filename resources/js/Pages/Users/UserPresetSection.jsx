@@ -6,25 +6,28 @@ import { ChoiceSelect, ConfirmDialog, SecondaryKey } from '@/Components/UI';
 
 /**
  * «تطبيق صلاحيات النوع»: gives the employee a built-in permission set (the one
- * their user type stands for, or another picked here). It replaces the
- * permissions the signed-in user may hand on; the rest stay, and everything
- * remains editable in Settings → Permissions.
+ * their user type stands for, or another picked here). It adds to what they
+ * hold. «استبدال» also takes back what the set lacks, after a window that
+ * lists exactly what goes (and warns that staff who received it from them lose
+ * it too); managing permissions and audit access are never taken. Everything
+ * stays editable in Settings → Permissions.
  */
-export default function UserPresetSection({ userId, presets, typePreset }) {
+export default function UserPresetSection({ userId, presets, typePreset, removals = {} }) {
     const [preset, setPreset] = useState(typePreset ?? presets[0]?.value ?? '');
-    const [confirming, setConfirming] = useState(false);
+    const [confirming, setConfirming] = useState(null);
     const [busy, setBusy] = useState(false);
     const label = presets.find((option) => option.value === preset)?.label;
+    const removed = removals[preset] ?? [];
 
     if (presets.length === 0) {
         return null;
     }
 
-    function apply() {
-        router.post(`/users/${userId}/apply-preset`, { preset }, {
+    function apply(mode) {
+        router.post(`/users/${userId}/apply-preset`, { preset, mode }, {
             preserveScroll: true,
             onStart: () => setBusy(true),
-            onFinish: () => { setBusy(false); setConfirming(false); },
+            onFinish: () => { setBusy(false); setConfirming(null); },
         });
     }
 
@@ -35,19 +38,33 @@ export default function UserPresetSection({ userId, presets, typePreset }) {
                     {presets.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </ChoiceSelect>
             </FormField>
-            <div className="flex items-end">
-                <SecondaryKey type="button" onClick={() => setConfirming(true)} disabled={busy || !preset}>تطبيق صلاحيات النوع</SecondaryKey>
+            <div className="flex flex-wrap items-end gap-2">
+                <SecondaryKey type="button" onClick={() => setConfirming('merge')} disabled={busy || !preset}>تطبيق صلاحيات النوع</SecondaryKey>
+                <SecondaryKey type="button" onClick={() => setConfirming('replace')} disabled={busy || !preset}>استبدال</SecondaryKey>
             </div>
             <ConfirmDialog
-                show={confirming}
-                onConfirm={apply}
-                onCancel={() => setConfirming(false)}
+                show={confirming === 'merge'}
+                onConfirm={() => apply('merge')}
+                onCancel={() => setConfirming(null)}
                 title="تطبيق صلاحيات النوع؟"
-                message={`ستحل مجموعة «${label}» محل الصلاحيات التي يمكنك منحها لهذا الموظف الآن. يمكنك تعديلها بعد ذلك.`}
-                confirmLabel="نعم، طبّق"
+                message={`ستُضاف صلاحيات مجموعة «${label}» إلى ما يملكه الموظف الآن، دون سحب أي صلاحية منه.`}
+                confirmLabel="نعم، أضف"
                 icon="shield"
-                tone="warning"
             />
+            <ConfirmDialog
+                show={confirming === 'replace'}
+                onConfirm={() => apply('replace')}
+                onCancel={() => setConfirming(null)}
+                title="استبدال الصلاحيات؟"
+                message={removed.length > 0
+                    ? `ستحل مجموعة «${label}» محل صلاحياته الحالية، وستُسحب منه هذه الصلاحيات، ومن الموظفين الذين حصلوا عليها عن طريقه:`
+                    : `ستُطبَّق مجموعة «${label}»، ولا توجد صلاحيات ستُسحب منه.`}
+                confirmLabel="نعم، استبدل"
+                icon="shield"
+                tone="danger"
+            >
+                {removed.length > 0 && <ul className="list-disc ps-4 text-start">{removed.map((name) => <li key={name}>{name}</li>)}</ul>}
+            </ConfirmDialog>
         </FormSection>
     );
 }

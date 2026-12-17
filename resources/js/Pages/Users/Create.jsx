@@ -2,7 +2,7 @@ import FormPage from '@/Components/Form/FormPage';
 import { useResourceForm } from '@/hooks/useResourceForm';
 import UserForm, { userFormData } from './UserForm';
 
-export default function Create({ branches, canChooseBranch, canCreateUserType, userTypeOptions }) {
+export default function Create({ branches, canChooseBranch, canCreateUserType, userTypeOptions, typePresets = {} }) {
     const form = useResourceForm('/users', null, userFormData(null));
 
     return (
@@ -13,6 +13,7 @@ export default function Create({ branches, canChooseBranch, canCreateUserType, u
                 errors={form.errors}
                 isEdit={form.isEdit}
                 userTypeOptions={userTypeOptions}
+                typePresets={typePresets}
                 canCreateUserType={canCreateUserType}
                 branches={branches}
                 canChooseBranch={canChooseBranch}
