@@ -37,7 +37,10 @@ class TenantProvisioner
     /**
      * A new company with an empty database: its tables, the list of
      * permissions and its first Super Admin. Nothing is left behind when a
-     * step fails (a database made beforehand is kept, empty or not).
+     * step fails: a database made beforehand is kept, and the tables this
+     * attempt made in it are dropped when it was empty to begin with. One
+     * an earlier attempt left half-migrated (tables, but nobody in users)
+     * is taken up where it stopped.
      *
      * @param  array{name?: ?string, host?: ?string, port?: ?string, username?: ?string, password?: ?string}  $database
      * @param  array<string, mixed>  $internal  kept on the company's record (the provisioning that made it)
@@ -59,18 +62,31 @@ class TenantProvisioner
             $password = Str::password(16, symbols: false);
 
             $tenant->run(function () use ($adminUsername, $adminName, $password): void {
-                if (Schema::hasTable('users')) {
+                // A users table with nobody in it is what an earlier attempt that failed left: its migrations are resumed.
+                if (Schema::hasTable('users') && DB::table('users')->exists()) {
                     throw new RuntimeException('This database already holds a company; bring it in with tenants:adopt instead.');
                 }
 
-                if (Artisan::call('migrate', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true]) !== 0) {
-                    throw new RuntimeException('The migrations failed: '.Artisan::output());
-                }
+                $schema = Schema::connection('tenant');
+                $wasEmpty = $schema->getTableListing($schema->getCurrentSchemaListing()) === [];
 
-                app(PermissionSeeder::class)->run();
-                // The password was made here and sent to the company: it is changed at the first sign-in.
-                User::query()->create(['name' => $adminName, 'username' => $adminUsername, 'password' => $password, 'role' => UserRole::SuperAdmin, 'is_active' => true])
-                    ->forceFill(['must_change_password' => true])->save();
+                try {
+                    if (Artisan::call('migrate', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true]) !== 0) {
+                        throw new RuntimeException('The migrations failed: '.Artisan::output());
+                    }
+
+                    app(PermissionSeeder::class)->run();
+                    // The password was made here and sent to the company: it is changed at the first sign-in.
+                    User::query()->create(['name' => $adminName, 'username' => $adminUsername, 'password' => $password, 'role' => UserRole::SuperAdmin, 'is_active' => true])
+                        ->forceFill(['must_change_password' => true])->save();
+                } catch (Throwable $exception) {
+                    // Only what this attempt made: the database held no table when it began, so preparing it again starts clean.
+                    if ($wasEmpty) {
+                        rescue(fn () => $schema->dropAllTables());
+                    }
+
+                    throw $exception;
+                }
             });
 
             return $password;
