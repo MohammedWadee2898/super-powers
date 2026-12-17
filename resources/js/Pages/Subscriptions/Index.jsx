@@ -75,6 +75,8 @@ export default function Index({
     const historySubscription = historyRow && { ...historyRow, meterReadings: historyRow.latestMeterReading ? historyWindow.readingsFor(historyRow.id) : [] };
     const { search, setSearch, sort, setPage, setPerPage, filterValues, setFilter, setFilters, clearFilters } = useDataTable('/subscriptions', filters, {}, {
         only: ['subscriptions', 'listSummary', 'filters', 'filterOptions', 'branchScope', 'can', 'canCreate', 'canViewArchived', 'showArchived', 'archiveToday', 'canRecordReadings', 'bulkActions', 'canEditMinimumCharge', 'canEditKilowattPrice', 'readingWeekOptions'],
+        // Another page or sort of the same list: its rows only (the totals and the filter options stay as they are).
+        pageOnly: ['subscriptions', 'filters'],
     });
     const localFilterKey = subscriptionFilterKey(filterValues);
     const serverFilterKey = subscriptionFilterKey(filters.filter);

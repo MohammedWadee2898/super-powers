@@ -21,6 +21,7 @@ use App\Support\Ledger\Money;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Readings\ReadingConsumption;
 use App\Support\Readings\ReadingWeeks;
+use App\Support\Reports\ReportCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -97,26 +98,45 @@ class SubscriptionPage
     public static function listSummary(User $actor, Request $request, bool $archived): array
     {
         $branchId = ((array) $request->input('filter', []))['branch_id'] ?? null;
+        $branchId = filled($branchId) ? (string) $branchId : null;
+        // Who may read which subscribers, so a changed role or permission is never answered from another's figures.
+        $access = md5(implode('|', [$actor->role->value, $actor->branch_id, $actor->loadMissing('permissions')->permissions->pluck('key')->sort()->implode(',')]));
+
+        // Kept until a line, reading or subscriber changes (ReportCache::ACTIVITY), a minute at most.
+        return ReportCache::remember(ReportCache::ACTIVITY, implode(':', ['subscriptions-summary', $actor->id, $access, (int) $archived, $branchId ?? 'all']), 60,
+            fn (): array => self::computeListSummary($actor, $archived, $branchId));
+    }
+
+    /**
+     * listSummary's figures, in one pass over the listed subscribers.
+     *
+     * @return array{total: int, byStatus: array<string, int>, owed: string, debtors: int, credit: string, creditors: int, withoutPhone: int}
+     */
+    private static function computeListSummary(User $actor, bool $archived, ?string $branchId): array
+    {
         $rows = Subscription::query()
             ->readableTo($actor)
             ->when($archived, fn ($query) => $query->whereNotNull('subscriptions.archived_at'), fn ($query) => $query->whereNull('subscriptions.archived_at'))
-            ->when(filled($branchId), fn ($query) => $query->where('subscriptions.branch_id', $branchId))
+            ->when($branchId !== null, fn ($query) => $query->where('subscriptions.branch_id', $branchId))
             ->select(['subscriptions.status', 'subscriptions.phone', 'subscriptions.subscription_phone'])
             ->selectSub(SubscriptionTransaction::query()->selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('subscription_id', 'subscriptions.id'), 'balance');
 
+        $statuses = SubscriptionStatus::cases();
+        $byStatus = collect($statuses)->map(fn (SubscriptionStatus $status, int $index): string => "SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as status_{$index}")->implode(",\n");
         $totals = DB::query()->fromSub($rows, 'listed')->selectRaw(
             "COUNT(*) as total,
             SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,
             SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,
             SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,
             SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,
-            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone"
+            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone,
+            {$byStatus}",
+            array_map(fn (SubscriptionStatus $status): string => $status->value, $statuses),
         )->first();
-        $byStatus = DB::query()->fromSub($rows, 'listed')->selectRaw('status, COUNT(*) as count')->groupBy('status')->pluck('count', 'status');
 
         return [
             'total' => (int) $totals->total,
-            'byStatus' => collect(SubscriptionStatus::cases())->mapWithKeys(fn (SubscriptionStatus $status): array => [$status->value => (int) ($byStatus[$status->value] ?? 0)])->all(),
+            'byStatus' => collect($statuses)->mapWithKeys(fn (SubscriptionStatus $status, int $index): array => [$status->value => (int) $totals->{"status_{$index}"}])->all(),
             'owed' => Money::amount($totals->owed ?? 0),
             'debtors' => (int) $totals->debtors,
             'credit' => Money::amount($totals->credit ?? 0),
