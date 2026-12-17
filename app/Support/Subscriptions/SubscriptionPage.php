@@ -100,7 +100,7 @@ class SubscriptionPage
         $branchId = ((array) $request->input('filter', []))['branch_id'] ?? null;
         $branchId = filled($branchId) ? (string) $branchId : null;
         // Who may read which subscribers, so a changed role or permission is never answered from another's figures.
-        $access = md5(implode('|', [$actor->role->value, $actor->branch_id, $actor->loadMissing('permissions')->permissions->pluck('key')->sort()->implode(',')]));
+        $access = md5(implode('|', [$actor->role->value, $actor->branch_id, $actor->loadMissing('permissions')->permissions->pluck('key')->sort()->implode(','), json_encode($actor->auditSettings())]));
 
         // Kept until a line, reading or subscriber changes (ReportCache::ACTIVITY), a minute at most.
         return ReportCache::remember(ReportCache::ACTIVITY, implode(':', ['subscriptions-summary', $actor->id, $access, (int) $archived, $branchId ?? 'all']), 60,

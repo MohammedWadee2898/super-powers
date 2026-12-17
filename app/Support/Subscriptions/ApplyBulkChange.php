@@ -7,6 +7,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionBulkChange;
 use App\Models\SubscriptionBulkChangeItem;
 use App\Models\User;
+use App\Support\Reports\ReportCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,8 @@ class ApplyBulkChange
             foreach (array_chunk($items, 250) as $chunk) {
                 SubscriptionBulkChangeItem::insert($chunk);
             }
+            // The rows were updated in one statement each, without the model's events: the figures they feed are marked out of date here.
+            ReportCache::touch(ReportCache::ACTIVITY);
 
             return $bulkChange;
         });
