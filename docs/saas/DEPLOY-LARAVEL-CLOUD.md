@@ -23,7 +23,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
    The framework maps them by name (`CloudBootstrapper`, `LARAVEL_CLOUD_DISK_CONFIG`). stancl's filesystem bootstrapper prefixes each company. `league/flysystem-aws-s3-v3` is installed. `backup:run` and `backup:restore` use the Storage API only, so they work on buckets.
 4. **Environment variables:**
    - app: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<central>`;
-   - tenancy: `TENANCY_CENTRAL_DOMAINS=<central>`, `TENANCY_SUBDOMAIN_BASE=<central>`, `TENANCY_DATABASE_PREFIX=tenant_` (as in `.env.example`; the code's default without the variable is `tenant`). Set it once: changing it later leaves the existing companies' databases under the old names, unreachable. Company files are under `tenant<id>/` whatever the prefix;
+   - tenancy: `TENANCY_CENTRAL_DOMAINS=<central>`, `TENANCY_SUBDOMAIN_BASE=<central>`, `TENANCY_DATABASE_PREFIX=tenant_` (as in `.env.example`; the code's default without the variable is `tenant`). It names new companies' databases only: each company keeps the name it was given (a migration wrote it down for companies made before), so changing the prefix later does not move them. Company files are under `tenant<id>/` whatever the prefix;
    - queue, cache and sessions: `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database` (or `redis`: it must support atomic locks, which `onOneServer` uses across servers; `file` and `array` do not work there), `SESSION_DRIVER=database`, `SESSION_DOMAIN` empty, `SESSION_SECURE_COOKIE=true`;
    - landing and mail: `LANDING_WHATSAPP_NUMBER`, `MAIL_*`;
    - backups and health: `BACKUP_DISK`, `BACKUP_KEEP_DAYS=14`, `HEALTH_TOKEN`;
@@ -38,7 +38,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 6. **Scheduler** on (`routes/console.php`, `php artisan schedule:list` shows them all):
    - every minute `closings:process`; hourly `readings:prepare-distributions`; every 5 minutes `queue:monitor database:default --max=100`;
    - daily `backup:run` 02:30, `tenants:prune` 03:30 (old API v2 operation records);
-   - the lifecycle (`LIFECYCLE.ar.md`): `platform:expire-companies` 00:20 (after the grace), `platform:archive-companies` 03:00 (final backup first), `platform:daily-digest` 07:40 (when no owner could be emailed the run fails and the day is not claimed: run it again by hand once mail works), `platform:send-reminders` 09:10.
+   - the lifecycle (`LIFECYCLE.ar.md`): `platform:expire-companies` 00:20 (after the grace), `platform:archive-companies` 03:00 (final backup first), `platform:send-reminders` 09:10, and `platform:daily-digest` hourly at :40 from 07:40: it makes the day's digest once (the panel shows it at once) and mails it once; while no owner could be emailed (`emailed_at` empty) each later hour tries again.
 
    Each is `withoutOverlapping`, safe to run twice, and runs `onOneServer` (checked with three `schedule:run` at once: one ran). `backup:run` also holds its own lock, so a manual run during the nightly one is refused.
    **Queue:** a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Cloud's managed queues need `aws/aws-sdk-php` and default to a 60-second visibility timeout, below the provisioning job's 840 s: keep the database queue unless both are changed together.
@@ -95,12 +95,12 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 ## Backups and restore
 
 - `backup:run`, daily at 02:30, backs up each active company (database, private and public files) and the central DB, then sends them to `BACKUP_DISK` and prunes by `BACKUP_KEEP_DAYS`. A suspended company is skipped (its data does not change), and its last backups are kept, not pruned. The file backups leave out `backups/` and `archive/` (an archived company's final backups). **(verify)** `mysqldump` and `mysql` must exist in the runtime image: `backup:run` and `backup:restore` shell out to them (confirmed).
-- A full run checks `BACKUP_DISK` before dumping anything, and runs once at a time (its lock frees itself after 6 hours if a run is cut off).
+- A full run runs once at a time (its lock frees itself after 6 hours if a run is cut off). With a public `BACKUP_DISK` the copy on this server is still made, nothing is sent off the server, and the run fails (logged, and `/health` shows it).
 - `backup:restore <code> [--list] [--stamp=] [--only=database|files] [--force] [--without-safety-backup]`:
   - restores one company from the local or off-server copy;
   - closes the company for maintenance while it works (web and API answer 503, its jobs are released for later, the scheduler skips it), and reopens it on success or failure;
   - takes a safety backup first, labelled `safety` in `--list` and never picked as the latest; on failure it prints the exact command to put it back;
-  - when the company's database is gone (dropped, lost), creates it again with the tenancy database manager (same charset and collation as a new company's) and restores into it; there is nothing to back up then, so no safety backup is taken. `--only=files` is refused in that case. Where the app's user cannot `CREATE DATABASE`, create it on the hosting panel first;
+  - when the company's database is gone (dropped, lost), creates it again with the tenancy database manager (same charset and collation as a new company's) and restores into it. The safety backup then holds the company's files alone (`backup:run --files-only`), so files uploaded after the restored backup can be put back with `--only=files`. `--only=files` alone is refused while the database is missing. Where the app's user cannot `CREATE DATABASE`, create it on the hosting panel first;
   - keeps the company's `archive/` folder as it is;
   - verifies the dump before dropping anything: it must be complete and free of GTID or binary-log statements (dumps use `--set-gtid-purged=OFF` with MySQL's mysqldump);
   - migrates the restored DB;
