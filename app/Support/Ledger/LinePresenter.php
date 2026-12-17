@@ -189,7 +189,9 @@ class LinePresenter
      */
     public static function typeLabels(): array
     {
-        return [
+        static $labels = [];
+
+        return $labels[app()->getLocale()] ??= [
             SubscriptionTransaction::TYPE_INVOICE => __('Invoice'),
             SubscriptionTransaction::TYPE_METER_READING => __('Weekly reading'),
             SubscriptionTransaction::TYPE_SUBSCRIPTION_FEE => __('Subscription fee'),

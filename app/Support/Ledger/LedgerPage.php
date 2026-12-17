@@ -421,14 +421,14 @@ class LedgerPage
     public static function export(Builder $lines, string $scope, ?CarbonImmutable $from, CarbonImmutable $until, string $dateBasis): StreamedResponse
     {
         $timezone = config('app.business_timezone');
-        $period = ($from ? $from->setTimezone($timezone)->format('d/m/Y') : 'من البداية').' – '.$until->setTimezone($timezone)->subDay()->format('d/m/Y')
-            .($dateBasis === 'recorded' ? '' : ' · حسب تاريخ الدفع الفعلي');
+        $period = ($from ? $from->setTimezone($timezone)->format('d/m/Y') : __('From the beginning')).' – '.$until->setTimezone($timezone)->subDay()->format('d/m/Y')
+            .($dateBasis === 'recorded' ? '' : ' · '.__('By the actual payment date'));
 
         return response()->streamDownload(function () use ($lines, $scope, $period): void {
             $file = fopen('php://output', 'w');
             fwrite($file, "\xEF\xBB\xBF");
-            fputcsv($file, CsvCells::safe(["{$scope} — السجل المالي"]));
-            fputcsv($file, ['الفترة: '.$period]);
+            fputcsv($file, CsvCells::safe([__(':scope — Ledger', ['scope' => $scope])]));
+            fputcsv($file, [__('Period: :period', ['period' => $period])]);
             fputcsv($file, []);
             fputcsv($file, [__('Date'), __('Time'), __('Subscriber'), __('Account'), __('Branch'), __('Type'), __('Voucher'), __('Method'), __('Bank'), __('Reference'), __('Recorded by'), __('Debit'), __('Credit'), __('Balance after'), __('Balance status'), __('Cancelled'), __('Actual payment date'), __('Reason for late recording'), __('Date the transfer reached the bank')]);
 

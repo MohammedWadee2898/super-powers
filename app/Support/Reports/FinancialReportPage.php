@@ -15,6 +15,7 @@ use App\Support\Ledger\LinePresenter;
 use App\Support\Queries\DataTableFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -40,6 +41,36 @@ class FinancialReportPage
             'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(),
             'subscription.meterBox', 'branch', 'recordedBy', 'meterReading', 'reverses.meterReading', 'bankTransferAudit', 'referenceTransaction.meterReading',
         ];
+    }
+
+    /**
+     * What the download loads with each chunk of lines: the names every
+     * line shows. What only some descriptions read comes from
+     * loadDescriptionDetails(), for those lines alone.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function exportRelations(): array
+    {
+        return [
+            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches()->select(['id', 'branch_id', 'meter_box_id', 'full_name', 'subscription_name', 'account_number']),
+            'subscription.meterBox:id,box_number', 'branch:id,name', 'recordedBy:id,name',
+        ];
+    }
+
+    /**
+     * Loads what LinePresenter::description() reads, only for the lines of
+     * the types that read it, so a large download does not query and build
+     * relations that most of its lines never use.
+     *
+     * @param  EloquentCollection<int, SubscriptionTransaction>  $lines
+     */
+    public static function loadDescriptionDetails(EloquentCollection $lines): void
+    {
+        $of = fn (array $types): EloquentCollection => $lines->filter(fn (SubscriptionTransaction $line): bool => in_array($line->type, $types, true));
+        $of([SubscriptionTransaction::TYPE_METER_READING, SubscriptionTransaction::TYPE_READING_DISCOUNT])->load('meterReading');
+        $of([SubscriptionTransaction::TYPE_REVERSAL, SubscriptionTransaction::TYPE_CANCELLATION, SubscriptionTransaction::TYPE_REFUND])->load('referenceTransaction.meterReading');
+        $of([SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT])->load(['bankTransferAudit', 'referenceTransaction.meterReading']);
     }
 
     /**
@@ -241,7 +272,7 @@ class FinancialReportPage
     {
         ['chosen' => $chosen, 'from' => $from, 'to' => $to, 'kind' => $kind] = self::filters($request, FinancialReportAccess::branches($request->user()));
         $lines = (new BranchReport($chosen, $from, $to))->lines($kind)
-            ->with(self::rowRelations())
+            ->with(self::exportRelations())
             ->orderBy('subscription_transactions.created_at')
             ->orderBy('subscription_transactions.id');
 
@@ -360,12 +391,14 @@ class FinancialReportPage
     public static function row(SubscriptionTransaction $line): array
     {
         $isPayment = $line->isPayment();
+        // The stored text, not the cast date: the downloads ask this of every line.
+        $recordedAt = $line->getRawOriginal('created_at') ?? $line->created_at;
 
         return [
             'id' => $line->id,
             'subscriptionId' => $line->subscription_id,
-            'day' => ClosingPeriods::for($line->branch_id ?? $line->subscription->branch_id)->dayOf($line->created_at),
-            'time' => DailySeries::localTime($line->created_at),
+            'day' => ClosingPeriods::for($line->branch_id ?? $line->subscription->branch_id)->dayOf($recordedAt),
+            'time' => DailySeries::localTime($recordedAt),
             'branchName' => $line->branch?->name,
             'voucherNumber' => LinePresenter::printedVoucherNumber($line),
             'subscriptionName' => $line->subscription->displayName(),

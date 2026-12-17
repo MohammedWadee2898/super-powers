@@ -272,6 +272,9 @@ function TransactionRow({ entry, grouped, onOpen, rowClick, open, onToggle, runn
     );
 }
 
+
+/** Why the ledger's period totals can differ from the financial reports' for the same days. */
+const LEDGER_VS_REPORTS = 'مجاميع السجل تستبعد الحركة الملغاة وقيدها العكسي أيًّا كان يوم الإلغاء، أما التقارير المالية فتُبقي الحركة في يوم تسجيلها وتُظهر الإلغاء في يومه؛ لذا قد تختلف مجاميع الفترة بينهما مع أن الرصيد الختامي واحد.';
 export default function Index({ entries, period, dateBasis = 'recorded', side, summary, ledgerTotals, openingBalance = '0.00', newerNet = null, dateRange, dayTotals, today, scopeLabel, branchScope, filters, filterOptions, statement }) {
     const { can, errors = {} } = usePage().props;
     const extraParams = { period, date_basis: dateBasis, ...(period === 'custom' ? dateRange : {}) };
@@ -343,7 +346,7 @@ export default function Index({ entries, period, dateBasis = 'recorded', side, s
                         <div className="per-bar">
                             <div className="flex items-center gap-1">
                                 <SearchableSelect id="ledger-date-basis" variant="pill" prefix={<span className="gl-filter-name"><Icon name="calendar" className="h-[15px] w-[15px]" />تصفية الفترة حسب:</span>} className="gl-filter-item" clearable={false} searchable={false} value={dateBasis} options={[{ value: 'recorded', label: 'تاريخ التسجيل بالنظام' }, { value: 'paid', label: 'تاريخ الدفع الفعلي' }]} onChange={(value) => changePeriod(period, { ...(period === 'custom' ? dateRange : {}), date_basis: value })} />
-                                <InfoTip label="عن تصفية الفترة">{dateBasis === 'paid' ? 'عرض حسب تاريخ الدفع الفعلي للدفعات المتأخرة، وتاريخ التسجيل لبقية الحركات. الأرصدة وترتيب الحركات يبقيان حسب التسجيل.' : 'الأرصدة والفترات تُحتسب حسب تاريخ التسجيل. تاريخ الدفع السابق محفوظ للتدقيق.'}</InfoTip>
+                                <InfoTip label="عن تصفية الفترة">{dateBasis === 'paid' ? 'عرض حسب تاريخ الدفع الفعلي للدفعات المتأخرة، وتاريخ التسجيل لبقية الحركات. الأرصدة وترتيب الحركات يبقيان حسب التسجيل.' : 'الأرصدة والفترات تُحتسب حسب تاريخ التسجيل. تاريخ الدفع السابق محفوظ للتدقيق.'} {LEDGER_VS_REPORTS}</InfoTip>
                             </div>
                             <DateRange period={period} range={dateRange} today={today} onChange={changePeriod} errors={errors} />
                         </div>

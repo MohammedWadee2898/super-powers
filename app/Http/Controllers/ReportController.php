@@ -175,7 +175,7 @@ class ReportController extends Controller
             fputcsv($file, []);
             fputcsv($file, $columns);
 
-            foreach (ExportRows::lazy($lines) as $line) {
+            foreach (ExportRows::lazy($lines, prepare: FinancialReportPage::loadDescriptionDetails(...)) as $line) {
                 $row = FinancialReportPage::row($line);
                 fputcsv($file, CsvCells::safe([
                     $row['day'], $row['time'], $row['branchName'], $row['voucherNumber'], $row['subscriptionName'], $row['accountNumber'], $row['meterBoxNumber'],

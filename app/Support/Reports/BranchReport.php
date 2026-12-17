@@ -12,7 +12,6 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Closing\ClosingPeriods;
 use App\Support\Ledger\LinePresenter;
-use App\Support\Ledger\Money;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +65,13 @@ class BranchReport
      * @var array<int, array<string, string>>
      */
     private array $dayEnds = [];
+
+    /**
+     * The period's lines by branch, for only().
+     *
+     * @var Collection<int, Collection<int, object>>|null
+     */
+    private ?Collection $byBranch = null;
 
     /**
      * @param  Collection<int, Branch>  $branches
@@ -130,7 +136,7 @@ class BranchReport
         $corrections = ['count' => 0, 'total' => 0];
 
         foreach ($this->rows() as $row) {
-            $cents = Closing::cents($row->amount);
+            $cents = $row->cents;
 
             if ($this->isCorrection($row)) {
                 // Counted once, by the line that takes another back: a cancellation, refund or reversal.
@@ -178,17 +184,16 @@ class BranchReport
     public function collections(bool $includeReceipts = true): array
     {
         $payments = $this->rows()
-            ->filter(fn (object $row): bool => $row->type === SubscriptionTransaction::TYPE_PAYMENT && ! $this->isCorrection($row))
-            ->map(fn (object $row): object => (object) [...(array) $row, 'cents' => -Closing::cents($row->amount), 'isCash' => $row->payment_method === PaymentMethod::Cash->value]);
+            ->filter(fn (object $row): bool => $row->type === SubscriptionTransaction::TYPE_PAYMENT && ! $row->isCorrection);
         $collectors = User::query()->whereKey($payments->pluck('recorded_by')->filter()->unique()->values())->pluck('name', 'id');
-        $group = fn (Collection $rows): array => ['count' => $rows->count(), 'total' => Closing::money($rows->sum('cents'))];
+        $group = fn (Collection $rows): array => ['count' => $rows->count(), 'total' => Closing::money($rows->sum('paid'))];
 
         return [
             'count' => $payments->count(),
             ...($includeReceipts ? ['receipts' => $this->receipts()] : []),
-            'total' => Closing::money($payments->sum('cents')),
-            'cash' => Closing::money($payments->where('isCash', true)->sum('cents')),
-            'nonCash' => Closing::money($payments->where('isCash', false)->sum('cents')),
+            'total' => Closing::money($payments->sum('paid')),
+            'cash' => Closing::money($payments->where('isCash', true)->sum('paid')),
+            'nonCash' => Closing::money($payments->where('isCash', false)->sum('paid')),
             'accounts' => $payments
                 ->groupBy(fn (object $payment): string => $payment->isCash ? 'cash' : ($payment->bank_name ?: $this->methodLabel($payment->payment_method)))
                 ->map(fn (Collection $rows, string $account): array => ['key' => $account, 'label' => $account === 'cash' ? __('Cash box') : $account, ...$group($rows)])
@@ -201,7 +206,7 @@ class BranchReport
                     'currency' => $currency,
                     'label' => __(Currency::tryFrom($currency)?->label() ?? $currency),
                     ...$group($rows),
-                    'amount' => Closing::money($rows->sum(fn (object $row): int => Closing::cents($row->currency_amount ?? Money::negate($row->amount)))),
+                    'amount' => Closing::money($rows->sum(fn (object $row): int => $row->currency_amount === null ? $row->paid : self::cents($row->currency_amount))),
                 ])
                 ->sortByDesc(fn (array $currency): int => Closing::cents($currency['total']))
                 ->values()
@@ -211,7 +216,7 @@ class BranchReport
                 ->map(fn (Collection $rows, string $userId): array => [
                     'name' => $collectors[$userId] ?? __('Unknown'),
                     ...$group($rows),
-                    'cash' => Closing::money($rows->where('isCash', true)->sum('cents')),
+                    'cash' => Closing::money($rows->where('isCash', true)->sum('paid')),
                 ])
                 ->sortByDesc(fn (array $collector): int => Closing::cents($collector['total']))
                 ->values()
@@ -316,7 +321,7 @@ class BranchReport
             $totals = ['charges' => 0, 'payments' => 0, 'discounts' => 0, 'corrections' => 0];
 
             foreach ($byDay->get($day, collect()) as $row) {
-                $cents = Closing::cents($row->amount);
+                $cents = $row->cents;
                 $key = match (true) {
                     $this->isCorrection($row) => 'corrections',
                     $row->type === SubscriptionTransaction::TYPE_PAYMENT
@@ -390,6 +395,10 @@ class BranchReport
             ->get()
             ->each(function (object $row): void {
                 $ends = $this->dayEnds((int) $row->branch_id);
+                $row->cents = self::cents($row->amount);
+                // A payment's amount is stored negative (له); `paid` is what came in.
+                $row->paid = -$row->cents;
+                $row->isCash = $row->payment_method === PaymentMethod::Cash->value;
                 $row->day = self::dayEndingAfter($ends, self::moment($row->created_at));
                 $row->isCorrection = $row->reverses_id !== null
                     || ($row->cancelled_at !== null && self::moment($row->cancelled_at) < $ends[$row->day]);
@@ -402,7 +411,9 @@ class BranchReport
     public function only(Branch $branch): self
     {
         $report = new self(collect([$branch]), $this->from, $this->to);
-        $report->rows = $this->rows()->filter(fn (object $row): bool => (int) $row->branch_id === $branch->id)->values();
+        $this->byBranch ??= $this->rows()->groupBy(fn (object $row): int => (int) $row->branch_id);
+        $report->rows = $this->byBranch->get($branch->id, collect())->values();
+        $report->dayEnds = $this->dayEnds;
 
         return $report;
     }
@@ -445,6 +456,16 @@ class BranchReport
         }
 
         return $days[$low];
+    }
+
+    /**
+     * A stored amount (at most two decimals, well inside a float's exact
+     * range) in cents, without the decimal library Closing::cents uses: the
+     * report converts every line of the period.
+     */
+    private static function cents(string|int|float $amount): int
+    {
+        return (int) round((float) $amount * 100);
     }
 
     private static function moment(string $stored): string

@@ -18,6 +18,14 @@ use Illuminate\Support\Collection;
 class ReportDetails
 {
     /** @param Collection<int, Branch> $branches */
+    /**
+     * How many days old a debt of each day is by the period's end, worked
+     * out once per day while the debts are aged.
+     *
+     * @var array<string, int>
+     */
+    private array $daysOld = [];
+
     public function __construct(private Collection $branches, private CarbonImmutable $from, private CarbonImmutable $to) {}
 
     /**
@@ -60,9 +68,9 @@ class ReportDetails
                     ['buckets' => $buckets, 'oldestDays' => $oldestDays] = DebtAging::split(
                         $balance,
                         $standing->lazy()
-                            ->filter(fn (object $line): bool => $line->reverses_id === null && ! in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true) && Closing::cents($line->amount) > 0)
-                            ->map(fn (object $line): array => ['day' => $periods->dayOf($line->created_at), 'cents' => Closing::cents($line->amount)]),
-                        fn (string $day): int => max(0, (int) ClosingPeriods::date($day)->diffInDays($this->to)),
+                            ->filter(fn (object $line): bool => $line->reverses_id === null && ! in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true) && (float) $line->amount > 0)
+                            ->map(fn (object $line): array => ['day' => $periods->dayOf($line->created_at), 'cents' => (int) round((float) $line->amount * 100)]),
+                        fn (string $day): int => $this->daysOld[$day] ??= max(0, (int) ClosingPeriods::date($day)->diffInDays($this->to)),
                     );
                     $rows->push([
                         'id' => $subscription->id, 'name' => $subscription->displayName(), 'accountNumber' => $subscription->account_number,
