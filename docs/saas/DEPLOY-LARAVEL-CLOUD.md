@@ -38,7 +38,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
 6. **Scheduler** on (`routes/console.php`, `php artisan schedule:list` shows them all):
    - every minute `closings:process`; hourly `readings:prepare-distributions`; every 5 minutes `queue:monitor database:default --max=100`;
    - daily `backup:run` 02:30, `tenants:prune` 03:30 (old API v2 operation records);
-   - the lifecycle (`LIFECYCLE.ar.md`): `platform:expire-companies` 00:20 (after the grace), `platform:archive-companies` 03:00 (final backup first), `platform:daily-digest` 07:40 (a day no owner could be emailed is tried again on the next run, and the run fails), `platform:send-reminders` 09:10.
+   - the lifecycle (`LIFECYCLE.ar.md`): `platform:expire-companies` 00:20 (after the grace), `platform:archive-companies` 03:00 (final backup first), `platform:daily-digest` 07:40 (when no owner could be emailed the run fails and the day is not claimed: run it again by hand once mail works), `platform:send-reminders` 09:10.
 
    Each is `withoutOverlapping`, safe to run twice, and runs `onOneServer` (checked with three `schedule:run` at once: one ran). `backup:run` also holds its own lock, so a manual run during the nightly one is refused.
    **Queue:** a background process running `php artisan queue:work --tries=3 --timeout=840` (timeout below `DB_QUEUE_RETRY_AFTER`). Cloud's managed queues need `aws/aws-sdk-php` and default to a 60-second visibility timeout, below the provisioning job's 840 s: keep the database queue unless both are changed together.
