@@ -37,6 +37,8 @@ class StoreUserRequest extends FormRequest
             'username' => ['required', 'string', 'max:255', 'regex:/\A[\p{L}\p{M}\p{N}_. -]+\z/u', Rule::unique('users', 'username')],
             'password' => ['required', 'confirmed', Password::defaults()],
             'role' => ['prohibited'],
+            // Whether the type's permission preset is given with the account (on unless the form turns it off).
+            'apply_preset' => ['sometimes', 'boolean'],
             // The device limit is set on the same terms as editing it (UpdateUserRequest).
             'max_devices' => $actor->hasPermission(PermissionKey::ManageUserPasswords) ? ['sometimes', 'required', 'integer', 'between:1,20'] : ['exclude'],
         ];

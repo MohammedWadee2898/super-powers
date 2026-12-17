@@ -34,6 +34,8 @@ class StoreTenantPaymentRequest extends FormRequest
             // Not after the companies' business day (Gaza), whatever the server's clock says.
             'paid_on' => ['required', 'date', 'before_or_equal:'.CompanyLifecycle::today()->toDateString()],
             'reference' => ['nullable', 'string', 'max:120'],
+            // Explicitly asked: the plan stays without an end date, whatever the months.
+            'open_ended' => ['sometimes', 'boolean'],
             'operation_id' => ['nullable', 'uuid'],
         ];
     }
@@ -48,6 +50,7 @@ class StoreTenantPaymentRequest extends FormRequest
             'method' => 'طريقة الدفع',
             'paid_on' => 'تاريخ الدفع',
             'reference' => 'المرجع',
+            'open_ended' => 'بلا انتهاء',
         ];
     }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
 import AuditLines from '@/Components/Platform/AuditLines';
-import { ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, SecondaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
+import { CheckBox, ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, SecondaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
 import { daysPhrase, formatMoney } from '@/lib/format';
 import { operationId } from '@/lib/disconnections';
 import { StatePill, STATUS_TONES } from './Index';
@@ -238,7 +238,8 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
     const first = plans.find((plan) => plan.id === company.plan?.id) ?? plans[0];
     // The form's own token: sent twice (a double press), it records one payment.
     const [operation] = useState(operationId);
-    const openEnded = Boolean(company.plan) && !company.endsAt;
+    // A company agreed open-ended (no end, not on trial) starts with «بلا انتهاء» ticked; a trial company or one with an end gets its months counted.
+    const hasNoEnd = Boolean(company.plan) && !company.endsAt;
     const form = useForm({
         plan_id: first ? String(first.id) : '',
         months: String(first?.months ?? 1),
@@ -247,8 +248,10 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
         method: paymentMethods[0]?.value ?? 'bank_transfer',
         paid_on: today,
         reference: '',
+        open_ended: Boolean(company.openEnded),
         operation_id: operation,
     });
+    const openEnded = form.data.open_ended;
     const changesPlan = Boolean(company.plan) && form.data.plan_id !== String(company.plan.id);
     const daysLeft = company.subscription?.days_left ?? 0;
 
@@ -283,7 +286,7 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
                         </ChoiceSelect>
                         {form.errors.plan_id && <p className="sp-error" role="alert">{form.errors.plan_id}</p>}
                     </div>
-                    {field('months', 'المدة بالأشهر', { type: 'number', min: 1, max: 36, dir: 'ltr', required: true })}
+                    {field('months', 'المدة بالأشهر', { type: 'number', min: 1, max: 36, dir: 'ltr', required: true, disabled: openEnded })}
                     <div className="sp-field">
                         <label htmlFor="pay-method">طريقة الدفع</label>
                         <ChoiceSelect id="pay-method" value={form.data.method} onChange={(event) => form.setData('method', event.target.value)}>
@@ -295,15 +298,20 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
                     {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: today })}
                     {field('reference', 'المرجع (اختياري)', { dir: 'ltr', maxLength: 120 })}
                 </div>
-                {openEnded && <Notice tone="info">خطة الشركة مفتوحة دون تاريخ انتهاء: تُسجَّل الدفعة ويصدر إيصالها، ويبقى الاشتراك مفتوحاً.</Notice>}
-                {!openEnded && changesPlan && (
+                <CheckBox id="pay-open_ended" checked={form.data.open_ended} onChange={(event) => form.setData('open_ended', event.target.checked)}>
+                    بلا انتهاء (يبقى الاشتراك مفتوحاً ولا تُحتسب المدة)
+                </CheckBox>
+                {openEnded && company.openEnded && <Notice tone="info" title="شركة بلا انتهاء متفق عليه">اشتراك هذه الشركة مفتوح بلا تاريخ انتهاء، فتبقى الدفعة مفتوحة. ألغِ العلامة إن أردت أن تُحسب المدة (<bdi dir="ltr">{form.data.months || 0}</bdi> شهر) ويُحدَّد تاريخ انتهاء.</Notice>}
+                {openEnded && !company.openEnded && <Notice tone="warn" title="بلا انتهاء">لن يُحدَّد تاريخ انتهاء للاشتراك: لن تصل الشركة إلى التذكير ولا فترة السماح ولا الإيقاف. استخدمه فقط لشركة متفق على إبقائها مفتوحة.</Notice>}
+                {!openEnded && hasNoEnd && <Notice tone="info">اشتراك الشركة الحالي بلا تاريخ انتهاء: ستُحسب المدة (<bdi dir="ltr">{form.data.months || 0}</bdi> شهر) من اليوم <bdi dir="ltr">{today}</bdi> ويُحدَّد تاريخ انتهاء، فتدخل الشركة في دورة التذكير والسماح والإيقاف.</Notice>}
+                {!openEnded && !hasNoEnd && changesPlan && (
                     <Notice tone="warn" title="تغيير الخطة">
                         تبدأ الفترة الجديدة من اليوم <bdi dir="ltr">{today}</bdi>، ولا يُنقل ما تبقى من الخطة الحالية{daysLeft > 0 ? <> (<bdi dir="ltr">{daysLeft}</bdi> يوماً)</> : null}. اضبط المبلغ يدوياً إن لزم.
                     </Notice>
                 )}
                 {form.errors.payment && <p className="sp-error" role="alert">{form.errors.payment}</p>}
                 <div className="sp-actions">
-                    <PayKey type="submit" isDisabled={form.processing || plans.length === 0}>{openEnded ? 'تسجيل الدفعة' : 'تسجيل الدفعة وتمديد الاشتراك'}</PayKey>
+                    <PayKey type="submit" isDisabled={form.processing || plans.length === 0}>{openEnded ? 'تسجيل الدفعة دون انتهاء' : 'تسجيل الدفعة وتمديد الاشتراك'}</PayKey>
                 </div>
             </form>
 

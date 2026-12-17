@@ -28,6 +28,13 @@ export const API_ERROR_CODES = [
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
+/** What a 423 `tenant_suspended` adds: whose account, why, and how the platform is reached to renew. */
+export interface Suspension {
+  company: string | null;
+  reason: string | null;
+  contact: { phone: string | null; whatsapp: string | null; email: string | null };
+}
+
 /** components.schemas.AppVersion */
 export interface AppVersion {
   min_build: number;

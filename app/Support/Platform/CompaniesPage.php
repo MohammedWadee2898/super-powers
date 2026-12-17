@@ -4,6 +4,7 @@ namespace App\Support\Platform;
 
 use App\Enums\ProvisioningStatus;
 use App\Enums\SignupRequestStatus;
+use App\Enums\TenantStatus;
 use App\Models\CompanyProvisioning;
 use App\Models\DailyDigest;
 use App\Models\SignupRequest;
@@ -104,6 +105,8 @@ class CompaniesPage
             'plan' => $plan === null ? null : ['id' => $plan->plan_id, 'name' => $plan->plan->name],
             'endsAt' => $plan?->ends_at?->toDateString(),
             'trialEndsAt' => $plan?->trial_ends_at?->toDateString(),
+            // Agreed open-ended: a plan with no end and no trial. Its payment form starts with «بلا انتهاء» ticked; a trial company always gets an end.
+            'openEnded' => $plan !== null && $plan->ends_at === null && $plan->trial_ends_at === null && $tenant->status !== TenantStatus::Trial,
             // The last open day, the trial's while on trial.
             'endsOn' => $tenant->endsOn()?->toDateString(),
         ];

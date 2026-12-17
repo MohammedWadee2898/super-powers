@@ -274,6 +274,8 @@ paths:
                   token: { type: [string, 'null'], description: 'نص صريح 64 حرفاً؛ يُخزَّن في المخزن الآمن فقط. null لتطبيق الويب (`client: web`): التوكن في الكوكي' }
                   expires_at: { type: string, format: date-time }
                   me: { $ref: '#/components/schemas/Me' }
+                  signed_out_devices: { type: array, items: { type: string, enum: [web, app] }, description: 'أجهزة سُجّل خروجها لإفساح مكان لهذا الدخول (حد الأجهزة مشترك بين الموقع والتطبيق)' }
+                  notice: { type: [string, 'null'], description: 'جملة عربية تُعرض للمستخدم حين سُجّل خروج جهاز آخر، وإلا null' }
         '403':
           description: 'حساب مدقق فقط (`audit_only`)، أو كلمة مرور مؤقتة (`password_change_required` مع `change_ticket` و`change_ticket_expires_at`)'
           content:
@@ -3125,10 +3127,22 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     TenantLocked:
-      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً'
+      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً. يحمل مع `message` و`code`: اسم الشركة (`company`) وسبب الإيقاف (`reason`) وطرق التواصل مع المنصة للتجديد (`contact`، كلها اختيارية وقد تكون null)'
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Error' }
+              - type: object
+                properties:
+                  company: { type: string }
+                  reason: { type: string }
+                  contact:
+                    type: object
+                    properties:
+                      phone: { type: [string, 'null'] }
+                      whatsapp: { type: [string, 'null'] }
+                      email: { type: [string, 'null'] }
     UpgradeRequired:
       description: 'البناء أقل من الحد الأدنى (`upgrade_required`)؛ يحمل `update` بروابط التحديث'
       content:

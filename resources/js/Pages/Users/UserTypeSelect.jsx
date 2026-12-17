@@ -34,7 +34,7 @@ export default function UserTypeSelect({ value, options, onChange, onCreated, ca
                 onCreated({ value: type.id, label: type.name, hint: 'جديد' });
                 setAdding(false);
                 http.reset();
-                router.reload({ only: ['userTypeOptions', 'userTypeItems', 'userForm', 'filterOptions'] });
+                router.reload({ only: ['userTypeOptions', 'userTypeItems', 'userForm', 'filterOptions', 'typePresets'] });
             }
         } catch (error) {
             if (current.current && error.response?.status !== 422) setFailed(true);

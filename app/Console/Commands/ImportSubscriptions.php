@@ -24,11 +24,15 @@ class ImportSubscriptions extends Command
     /** The columns the file must have, in any order. */
     private const COLUMNS = ['subscription_number', 'name', 'phone_number', 'balance', 'subscription_type', 'minimum_limit', 'area'];
 
+    /** The column holding the meter's value at import time, which becomes the initial reading. */
+    private const READING_COLUMN = 'current_reading';
+
     /** The longest legacy number the subscriptions table holds. */
     private const MAX_NUMBER_LENGTH = 20;
 
     protected $signature = 'subscriptions:import
-        {file : CSV file with a header row: subscription_number, name, phone_number, balance, subscription_type, minimum_limit, area, and optionally box_number}
+        {file : CSV file with a header row: subscription_number, name, phone_number, balance, subscription_type, minimum_limit, area, current_reading, and optionally box_number}
+        {--without-readings : Import a file that has no current_reading column; the subscriptions then start with no meter baseline (the first reading is billed from 0)}
         {--user= : Username of the user registering the subscriptions; they join that user\'s branch}
         {--dry-run : Check the file and report what would be imported without saving anything}';
 
@@ -43,7 +47,11 @@ class ImportSubscriptions extends Command
      * system's area is kept in the subscription's notes. A positive balance
      * is what the subscription owes; a negative one is credit in their
      * favour. A dry run checks every row exactly as the real run does, and
-     * saves nothing.
+     * saves nothing. The `current_reading` column is the meter's value today
+     * and becomes the subscription's initial reading, exactly as the
+     * subscription form requires for an active subscription, so the first
+     * bill is only what is used after the import. A file without the column
+     * is refused unless `--without-readings` is passed.
      */
     public function handle(): int
     {
@@ -65,16 +73,20 @@ class ImportSubscriptions extends Command
 
         $header = array_map(fn (?string $name): string => trim(ltrim((string) $name, "\xEF\xBB\xBF")), fgetcsv($handle) ?: []);
 
-        if (array_diff(self::COLUMNS, $header) !== []) {
-            $this->error('The header row must contain: '.implode(', ', self::COLUMNS));
+        $withReadings = ! $this->option('without-readings');
+        $required = $withReadings ? [...self::COLUMNS, self::READING_COLUMN] : self::COLUMNS;
+
+        if (array_diff($required, $header) !== []) {
+            $this->error('The header row must contain: '.implode(', ', $required).($withReadings ? ' (or pass --without-readings to start without a meter baseline)' : ''));
 
             return self::FAILURE;
         }
 
         $boxes = MeterBox::query()->get(['id', 'box_number', 'branch_id'])->keyBy('box_number');
-        $alreadyImported = Subscription::query()->whereNotNull('legacy_number')->pluck('legacy_number')->flip();
+        $alreadyImported = Subscription::query()->whereNotNull('legacy_number')->pluck('id', 'legacy_number');
         $dryRun = (bool) $this->option('dry-run');
-        $imported = $skipped = 0;
+        $imported = $skipped = $baselined = 0;
+        $notes = [];
         $failures = [];
         $seen = [];
 
@@ -98,11 +110,12 @@ class ImportSubscriptions extends Command
 
                 if ($alreadyImported->has($legacyNumber)) {
                     $skipped++;
+                    $this->baselineOfImported($row, (int) $alreadyImported->get($legacyNumber), $line, $legacyNumber, $withReadings, $dryRun, $baselined, $notes);
 
                     continue;
                 }
 
-                $subscription = $this->subscriptionFrom($row, $legacyNumber, $user, $boxes);
+                $subscription = $this->subscriptionFrom($row, $legacyNumber, $user, $boxes, $withReadings);
 
                 if (! $dryRun) {
                     $this->save($subscription, $user);
@@ -116,10 +129,47 @@ class ImportSubscriptions extends Command
 
         fclose($handle);
 
-        $this->info(($dryRun ? 'Checked' : 'Imported')." {$imported} · already imported {$skipped} · failed ".count($failures));
+        $this->info(($dryRun ? 'Checked' : 'Imported')." {$imported} · already imported {$skipped} · failed ".count($failures).($baselined > 0 ? " · baseline set {$baselined}" : ''));
         array_map(fn (string $failure) => $this->warn($failure), $failures);
+        array_map(fn (string $note) => $this->line($note), $notes);
 
         return $failures === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * A row already imported, run again with a file that now has the reading:
+     * a subscription that still has no baseline and no readings gets it;
+     * any other keeps what it has and the row says so.
+     *
+     * @param  array<string, ?string>  $row
+     * @param  list<string>  $notes
+     */
+    private function baselineOfImported(array $row, int $subscriptionId, int $line, string $legacyNumber, bool $withReadings, bool $dryRun, int &$baselined, array &$notes): void
+    {
+        if (! $withReadings || trim((string) ($row[self::READING_COLUMN] ?? '')) === '') {
+            return;
+        }
+
+        try {
+            $reading = $this->readingOf($row);
+        } catch (RuntimeException $exception) {
+            $notes[] = "Line {$line} ({$legacyNumber}): موجود مسبقاً، لم تُحدَّث القراءة — {$exception->getMessage()}";
+
+            return;
+        }
+
+        $subscription = Subscription::query()->find($subscriptionId);
+
+        if ($subscription !== null && $subscription->initial_reading === null && ! $subscription->meterReadings()->exists()) {
+            if (! $dryRun) {
+                $subscription->update(['initial_reading' => $reading]);
+            }
+            $baselined++;
+
+            return;
+        }
+
+        $notes[] = "Line {$line} ({$legacyNumber}): موجود مسبقاً، لم تُحدَّث القراءة";
     }
 
     /** @param array<string, ?string> $row */
@@ -144,9 +194,9 @@ class ImportSubscriptions extends Command
      *
      * @param  array<string, ?string>  $row
      * @param  Collection<string, MeterBox>  $boxes  the meter boxes, by number
-     * @return array{legacy_number: string, full_name: string, phone: ?string, meter_box_id: ?int, tariff_id: int, minimum_charge: ?string, accounting_type: AccountingType, notes: ?string, balance: float}
+     * @return array{legacy_number: string, full_name: string, phone: ?string, meter_box_id: ?int, tariff_id: int, minimum_charge: ?string, accounting_type: AccountingType, notes: ?string, initial_reading: ?string, balance: float}
      */
-    private function subscriptionFrom(array $row, string $legacyNumber, User $user, Collection $boxes): array
+    private function subscriptionFrom(array $row, string $legacyNumber, User $user, Collection $boxes, bool $withReadings): array
     {
         $tariff = $this->tariffFor($row);
         $area = trim((string) $row['area']);
@@ -160,12 +210,13 @@ class ImportSubscriptions extends Command
             'minimum_charge' => is_numeric($row['minimum_limit']) ? $row['minimum_limit'] : null,
             'accounting_type' => str_contains((string) $row['subscription_type'], 'شهري') ? AccountingType::Monthly : AccountingType::Weekly,
             'notes' => $area === '' ? null : 'المنطقة في النظام القديم: '.$area,
+            'initial_reading' => $withReadings ? $this->readingOf($row) : null,
             'balance' => $this->balanceOf($row),
         ];
     }
 
     /**
-     * @param  array{legacy_number: string, full_name: string, phone: ?string, meter_box_id: ?int, tariff_id: int, minimum_charge: ?string, accounting_type: AccountingType, notes: ?string, balance: float}  $attributes
+     * @param  array{legacy_number: string, full_name: string, phone: ?string, meter_box_id: ?int, tariff_id: int, minimum_charge: ?string, accounting_type: AccountingType, notes: ?string, initial_reading: ?string, balance: float}  $attributes
      */
     private function save(array $attributes, User $user): void
     {
@@ -200,6 +251,23 @@ class ImportSubscriptions extends Command
 
         return Tariff::query()->where('category', $category->value)->first()
             ?? throw new RuntimeException("There is no {$category->value} tariff; run the TariffSeeder first.");
+    }
+
+    /**
+     * The meter's value today, as the subscription form takes it: a number
+     * from 0 to 9,999,999.99 with at most two decimals.
+     *
+     * @param  array<string, ?string>  $row
+     */
+    private function readingOf(array $row): string
+    {
+        $typed = trim((string) ($row[self::READING_COLUMN] ?? ''));
+
+        if ($typed === '' || ! is_numeric($typed) || (float) $typed < 0 || (float) $typed > 9999999.99 || preg_match('/\A\d+(\.\d{1,2})?\z/', $typed) !== 1) {
+            throw new RuntimeException("The current reading «{$typed}» must be a number from 0 to 9999999.99 with at most two decimals; it is where the meter stands now and the first bill starts from it.");
+        }
+
+        return $typed;
     }
 
     /** @param array<string, ?string> $row */

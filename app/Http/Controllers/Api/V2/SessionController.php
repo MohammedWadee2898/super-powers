@@ -134,6 +134,9 @@ class SessionController extends Controller
             'token' => $web ? null : $plainTextToken,
             'expires_at' => $token->expires_at->toIso8601String(),
             'me' => new MeResource($user),
+            // Another device was signed out to make room (the user's limit is shared by the website and the app).
+            'signed_out_devices' => app(UserDeviceAccess::class)->signedOutDevices(),
+            'notice' => UserDeviceAccess::signedOutNotice(app(UserDeviceAccess::class)->signedOutDevices()),
         ]);
 
         return $web ? $response->withCookie(WebAppSession::cookie($plainTextToken, $token->expires_at, $request)) : $response;

@@ -142,6 +142,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/branch-domains/{branch}', [BranchDomainController::class, 'update'])->name('branch-domains.update');
     Route::get('/branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
     Route::resource('user-types', UserTypeController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::post('users/{user}/apply-preset', [UserController::class, 'applyPreset'])->name('users.apply-preset');
     Route::resource('users', UserController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
     Route::get('/subscriptions/bulk-changes', [SubscriptionBulkChangeController::class, 'index'])->name('subscriptions.bulk-changes.index');
     Route::get('/subscriptions/{subscription}/messages', [SubscriptionMessageController::class, 'index'])->name('subscriptions.messages.index');

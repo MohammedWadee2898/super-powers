@@ -12,6 +12,7 @@ use App\Models\TenantPayment;
 use App\Models\TenantPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -89,13 +90,43 @@ class TenantPaymentTest extends TestCase
         $this->assertSame(today()->toDateString(), TenantPayment::query()->sole()->period_starts_on->toDateString());
     }
 
-    public function test_a_payment_on_an_open_ended_plan_keeps_it_open_ended(): void
+    public function test_a_payment_on_a_plan_with_no_end_date_gives_it_one_from_the_months(): void
     {
         $this->company('open', TenantStatus::Active, ['ends_at' => null]);
         $this->signInToThePanel();
 
-        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12]))->assertSessionHasNoErrors()
-            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'الخطة مفتوحة دون تاريخ انتهاء'));
+        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12]))->assertSessionHasNoErrors();
+
+        $payment = TenantPayment::query()->sole();
+        $expected = today()->addMonthsNoOverflow(12)->toDateString();
+        $this->assertSame($expected, TenantPlan::query()->where('tenant_id', 'open')->sole()->ends_at->toDateString());
+        $this->assertSame($expected, $payment->period_ends_on->toDateString());
+        $this->assertSame(today()->toDateString(), $payment->period_starts_on->toDateString());
+        $this->assertNotNull(Tenant::query()->find('open')->endsOn());
+
+        $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasNoErrors();
+        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+    }
+
+    public function test_a_trial_company_whose_plan_has_no_paid_end_gets_one_when_it_pays(): void
+    {
+        $this->company('trial', TenantStatus::Trial, ['ends_at' => null, 'trial_ends_at' => today()->addDays(5)]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/trial/payments'), $this->payment(['months' => 2]))->assertSessionHasNoErrors();
+
+        $plan = TenantPlan::query()->where('tenant_id', 'trial')->sole();
+        $this->assertSame(today()->addDays(5)->addMonthsNoOverflow(2)->toDateString(), $plan->ends_at->toDateString());
+        $this->assertNull($plan->trial_ends_at);
+    }
+
+    public function test_the_owner_may_explicitly_keep_the_plan_without_an_end(): void
+    {
+        $this->company('open', TenantStatus::Active, ['ends_at' => today()->addDays(10)]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12, 'open_ended' => true]))->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'بلا انتهاء'));
 
         $payment = TenantPayment::query()->sole();
         $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
@@ -103,7 +134,63 @@ class TenantPaymentTest extends TestCase
         $this->assertNull($payment->period_ends_on);
         $this->get($this->panel("/payments/{$payment->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('payment.periodEndsOn', null)->where('payment.canUndo', true));
         $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasNoErrors();
-        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+        $this->assertSame(today()->addDays(10)->toDateString(), TenantPlan::query()->where('tenant_id', 'open')->sole()->ends_at->toDateString());
+    }
+
+    public function test_renewals_keep_the_day_of_the_month_instead_of_drifting_after_a_short_month(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-31 12:00:00'));
+        $this->company('anchor', TenantStatus::Active, ['ends_at' => null]);
+        $this->signInToThePanel();
+        $ends = [];
+
+        foreach ([1, 2, 3] as $renewal) {
+            $this->post($this->panel('/companies/anchor/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+            $ends[] = TenantPlan::query()->where('tenant_id', 'anchor')->value('ends_at');
+        }
+
+        $this->assertSame(['2026-02-28', '2026-03-31', '2026-04-30'], array_map(fn ($end): string => Carbon::parse($end)->toDateString(), $ends));
+        $this->assertSame([31, 31, 31], TenantPayment::query()->orderBy('id')->pluck('anchor_day')->map(fn ($day): int => (int) $day)->all());
+
+        // Undoing the last one puts the company back on the previous period's end.
+        $this->post($this->panel('/payments/'.TenantPayment::query()->latest('id')->value('id').'/undo'))->assertSessionHasNoErrors();
+        $this->assertSame('2026-03-31', TenantPlan::query()->where('tenant_id', 'anchor')->sole()->ends_at->toDateString());
+    }
+
+    public function test_a_payment_recorded_before_the_anchor_was_kept_still_renews_on_its_start_day(): void
+    {
+        $this->travelTo(Carbon::parse('2026-02-20 12:00:00'));
+        $this->company('legacy', TenantStatus::Active, ['ends_at' => '2026-02-28']);
+        TenantPayment::query()->create(['tenant_id' => 'legacy', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-31', 'months' => 1, 'period_starts_on' => '2026-01-31', 'period_ends_on' => '2026-02-28', 'anchor_day' => null, 'previous' => ['status' => 'active', 'plan' => null]]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/legacy/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-03-31', TenantPlan::query()->where('tenant_id', 'legacy')->sole()->ends_at->toDateString());
+    }
+
+    public function test_a_lapsed_company_counts_its_new_period_from_the_day_it_pays(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $this->company('lapsed', TenantStatus::Suspended, ['ends_at' => '2026-01-31']);
+        TenantPayment::query()->create(['tenant_id' => 'lapsed', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-01', 'months' => 1, 'period_starts_on' => '2026-01-01', 'period_ends_on' => '2026-01-31', 'anchor_day' => 31, 'previous' => ['status' => 'active', 'plan' => null]]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/lapsed/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-04-15', TenantPlan::query()->where('tenant_id', 'lapsed')->sole()->ends_at->toDateString());
+    }
+
+    public function test_the_payment_form_starts_open_ended_only_for_a_company_agreed_open_ended(): void
+    {
+        $this->company('agreed', TenantStatus::Active, ['ends_at' => null]);
+        $this->company('trial', TenantStatus::Trial, ['ends_at' => null, 'trial_ends_at' => today()->addDays(5)]);
+        $this->company('dated', TenantStatus::Active, ['ends_at' => today()->addMonth()]);
+        $this->signInToThePanel();
+
+        foreach (['agreed' => true, 'trial' => false, 'dated' => false] as $id => $openEnded) {
+            $this->get($this->panel("/companies/{$id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('company.openEnded', $openEnded));
+        }
     }
 
     public function test_the_same_form_sent_twice_records_one_payment(): void

@@ -23,6 +23,7 @@ use App\Support\NotCommonPassword;
 use App\Support\OperationsAlert;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\ReportCache;
+use App\Support\UserDeviceAccess;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // The reading and closing schedules are read by every week and period calculation, so loaded once per request or job.
+        // One per request: the sign-in that signs a device out and the response that says so share it.
+        $this->app->scoped(UserDeviceAccess::class);
         $this->app->scoped(BranchSettings::class);
 
         // The company's identity is read once per request: every page, its head and its printouts show it.

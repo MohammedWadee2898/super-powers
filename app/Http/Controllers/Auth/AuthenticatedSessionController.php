@@ -16,9 +16,12 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): InertiaResponse
+    public function create(Request $request): InertiaResponse
     {
-        return Inertia::render('Auth/Login');
+        // A session ended by a sign-in on another device leaves no user behind: tell this browser why, once.
+        return Inertia::render('Auth/Login', [
+            'deviceEndedMessage' => UserDeviceAccess::pullWebEndedNote($request->session()->getId()) ? __(UserDeviceAccess::LIMIT_MESSAGE) : null,
+        ]);
     }
 
     /**

@@ -22,7 +22,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  */
 #[Fillable([
     'tenant_id', 'company_name', 'plan_id', 'plan_name', 'amount', 'currency', 'method', 'paid_on', 'reference',
-    'months', 'period_starts_on', 'period_ends_on', 'previous', 'operation_id', 'platform_admin_id',
+    'months', 'period_starts_on', 'period_ends_on', 'anchor_day', 'previous', 'operation_id', 'platform_admin_id',
 ])]
 class TenantPayment extends Model
 {

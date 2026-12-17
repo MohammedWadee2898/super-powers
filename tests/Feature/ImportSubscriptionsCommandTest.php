@@ -6,6 +6,7 @@ use App\Enums\AccountingType;
 use App\Models\Area;
 use App\Models\Branch;
 use App\Models\MeterBox;
+use App\Models\MeterReading;
 use App\Models\SubArea;
 use App\Models\Subscription;
 use App\Models\Tariff;
@@ -22,6 +23,8 @@ class ImportSubscriptionsCommandTest extends TestCase
     private const HEADER = "subscription_number,name,phone_number,balance,subscription_type,minimum_limit,area\n";
 
     private const HEADER_WITH_BOX = "subscription_number,name,phone_number,balance,subscription_type,minimum_limit,area,box_number\n";
+
+    private const HEADER_WITH_READING = "subscription_number,name,phone_number,balance,subscription_type,minimum_limit,area,current_reading\n";
 
     private Area $area;
 
@@ -48,7 +51,9 @@ class ImportSubscriptionsCommandTest extends TestCase
 
     private function import(string $rows, array $options = [], string $header = self::HEADER): PendingCommand
     {
-        return $this->artisan('subscriptions:import', ['file' => $this->csv($rows, $header), '--user' => $this->user->username, ...$options]);
+        $withoutReadings = ! str_contains($header, 'current_reading');
+
+        return $this->artisan('subscriptions:import', ['file' => $this->csv($rows, $header), '--user' => $this->user->username, ...($withoutReadings ? ['--without-readings' => true] : []), ...$options]);
     }
 
     private function realBox(string $number, ?Branch $branch = null): MeterBox
@@ -224,7 +229,7 @@ class ImportSubscriptionsCommandTest extends TestCase
         $outputs = [];
 
         foreach (['dry' => ['--dry-run' => true], 'real' => []] as $mode => $options) {
-            $exitCode = Artisan::call('subscriptions:import', ['file' => $this->csv($rows, self::HEADER_WITH_BOX), '--user' => $this->user->username, ...$options]);
+            $exitCode = Artisan::call('subscriptions:import', ['file' => $this->csv($rows, self::HEADER_WITH_BOX), '--user' => $this->user->username, '--without-readings' => true, ...$options]);
             $lines = array_values(array_filter(preg_split('/\r?\n/', Artisan::output())));
             $outputs[$mode] = ['exit' => $exitCode, 'summary' => preg_replace('/^(Checked|Imported)/', 'Done', $lines[0]), 'failures' => array_slice($lines, 1)];
         }
@@ -253,5 +258,72 @@ class ImportSubscriptionsCommandTest extends TestCase
         $this->import("129600,اسامة,0599000000,10,منزلي - أسبوعي,20,درويش\n")->assertFailed();
 
         $this->assertSame(0, Subscription::query()->count());
+    }
+
+    public function test_the_current_reading_becomes_the_initial_reading_so_the_first_bill_is_only_new_use(): void
+    {
+        $this->import("129600,نادر عادل,0599000000,0,منزلي - أسبوعي,20,حارة,8425\n129608,باسل أحمد,0599000008,0,منزلي - أسبوعي,20,حارة,0\n129620,سامي محمود,0599000016,0,منزلي - أسبوعي,20,حارة,120.5\n", header: self::HEADER_WITH_READING)
+            ->assertSuccessful();
+
+        $first = Subscription::query()->where('legacy_number', '129600')->sole();
+        $this->assertEquals(8425, $first->initial_reading);
+        $this->assertEquals(0, Subscription::query()->where('legacy_number', '129608')->sole()->initial_reading);
+        $this->assertEquals(120.5, Subscription::query()->where('legacy_number', '129620')->sole()->initial_reading);
+    }
+
+    public function test_a_row_without_a_valid_current_reading_is_refused_and_the_others_still_import(): void
+    {
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,\n2,باسل,0599000008,0,منزلي - أسبوعي,20,,abc\n3,سامي,0599000016,0,منزلي - أسبوعي,20,,-5\n4,علي,0599000017,0,منزلي - أسبوعي,20,,10.123\n5,عمر,0599000018,0,منزلي - أسبوعي,20,,7\n", header: self::HEADER_WITH_READING)
+            ->expectsOutputToContain('Line 2 (1)')
+            ->expectsOutputToContain('Line 5 (4)')
+            ->assertFailed();
+
+        $this->assertSame(['5'], Subscription::query()->pluck('legacy_number')->all());
+    }
+
+    public function test_running_the_file_again_with_readings_sets_the_baseline_of_subscriptions_that_have_none_and_leaves_the_others(): void
+    {
+        // First run, from the old file without readings.
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n2,باسل,0599000008,0,منزلي - أسبوعي,20,\n3,سامي,0599000016,0,منزلي - أسبوعي,20,\n")->assertSuccessful();
+        $second = Subscription::query()->where('legacy_number', '2')->sole();
+        $second->update(['initial_reading' => 50]);
+        $third = Subscription::query()->where('legacy_number', '3')->sole();
+        $third->meterReadings()->create(MeterReading::factory()->make(['subscription_id' => $third->id])->getAttributes());
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,8425\n2,باسل,0599000008,0,منزلي - أسبوعي,20,,900\n3,سامي,0599000016,0,منزلي - أسبوعي,20,,700\n", ['--dry-run' => true], self::HEADER_WITH_READING)
+            ->expectsOutputToContain('baseline set 1')->assertSuccessful();
+        $this->assertNull(Subscription::query()->where('legacy_number', '1')->sole()->initial_reading);
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,8425\n2,باسل,0599000008,0,منزلي - أسبوعي,20,,900\n3,سامي,0599000016,0,منزلي - أسبوعي,20,,700\n", header: self::HEADER_WITH_READING)
+            ->expectsOutputToContain('Line 3 (2): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->expectsOutputToContain('Line 4 (3): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->assertSuccessful();
+
+        $this->assertEquals(8425, Subscription::query()->where('legacy_number', '1')->sole()->initial_reading);
+        $this->assertEquals(50, $second->fresh()->initial_reading);
+        $this->assertNull($third->fresh()->initial_reading);
+        $this->assertSame(3, Subscription::query()->count());
+    }
+
+    public function test_an_invalid_reading_on_an_already_imported_row_is_reported_not_silently_skipped(): void
+    {
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n")->assertSuccessful();
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,abc\n", header: self::HEADER_WITH_READING)
+            ->expectsOutputToContain('Line 2 (1): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->expectsOutputToContain('current reading')
+            ->assertSuccessful();
+        $this->assertNull(Subscription::query()->sole()->initial_reading);
+    }
+
+    public function test_a_file_without_the_reading_column_is_refused_unless_told_otherwise(): void
+    {
+        $this->artisan('subscriptions:import', ['file' => $this->csv("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n"), '--user' => $this->user->username])
+            ->expectsOutputToContain('current_reading')
+            ->assertFailed();
+        $this->assertSame(0, Subscription::query()->count());
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n")->assertSuccessful();
+        $this->assertNull(Subscription::query()->sole()->initial_reading);
     }
 }
