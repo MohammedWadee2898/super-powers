@@ -54,4 +54,6 @@ export async function readPendingRevokes(): Promise<PendingRevoke[]> {
   return [];
 }
 
-export async function writePendingRevokes(_revokes: PendingRevoke[]): Promise<void> {}
+export async function addPendingRevoke(_revoke: PendingRevoke): Promise<void> {}
+
+export async function removePendingRevokes(_tokens: string[]): Promise<void> {}
