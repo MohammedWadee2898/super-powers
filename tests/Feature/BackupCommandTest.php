@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\Filesystem;
+use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use PDO;
 use PharData;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -303,6 +305,24 @@ class BackupCommandTest extends TestCase
         $target = $this->restoreFiles($archive);
         try {
             $this->assertSame('company-logo', file_get_contents($target.'/brand/logo-1.png'));
+        } finally {
+            File::deleteDirectory($target);
+        }
+    }
+
+    public function test_files_on_a_bucket_disk_are_copied_out_and_archived(): void
+    {
+        $bucket = new InMemoryFilesystemAdapter;
+        Storage::set('public', new FilesystemAdapter(new Filesystem($bucket), $bucket));
+        Storage::disk('public')->put('brand/logo-1.png', 'company-logo');
+        Storage::disk('public')->put('receipts/2026/10/r-1.pdf', 'receipt-bytes');
+
+        $this->artisan('backup:run')->assertSuccessful();
+
+        $target = $this->restoreFiles('backups/powercollect-20261007-023000-public-files.tar.gz');
+        try {
+            $this->assertSame('company-logo', file_get_contents($target.'/brand/logo-1.png'));
+            $this->assertSame('receipt-bytes', file_get_contents($target.'/receipts/2026/10/r-1.pdf'));
         } finally {
             File::deleteDirectory($target);
         }
