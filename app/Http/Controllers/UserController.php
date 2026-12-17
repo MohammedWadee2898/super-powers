@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\PermissionKey;
 use App\Enums\PlanLimit;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreUserRequest;
@@ -62,7 +61,7 @@ class UserController extends Controller
             'users' => $users,
             'canCreate' => $actor->can('create', User::class),
             'userTypeItems' => fn (): ?array => $this->userTypeItems($actor),
-            'typePresets' => fn (): array => $this->typePresets(),
+            'typePresets' => fn (): array => PermissionPreset::typePresetsFor(auth()->user()),
             'filters' => DataTableFilters::dataTableState($request, 'name'),
             'filterOptions' => $this->filterOptions($actor),
             ...BranchFormOptions::userBranchOptions(),
@@ -77,7 +76,7 @@ class UserController extends Controller
         $this->authorize('create', User::class);
 
         return Inertia::render('Users/Create', [
-            'typePresets' => fn (): array => $this->typePresets(),
+            'typePresets' => fn (): array => PermissionPreset::typePresetsFor(auth()->user()),
             ...BranchFormOptions::userBranchOptions(),
         ]);
     }
@@ -119,28 +118,19 @@ class UserController extends Controller
             'presetOptions' => fn (): array => auth()->user()->can('manage', Permission::class) && ! $user->isSuperAdmin() ? PermissionPreset::options() : [],
             'typePreset' => fn (): ?string => PermissionPreset::forType($user->userType)?->value,
             // What «استبدال» would take from this employee, per preset: shown before it is confirmed.
-            'presetRemovals' => fn (): array => auth()->user()->can('manage', Permission::class) && ! $user->isSuperAdmin()
-                ? collect(PermissionPreset::cases())->mapWithKeys(fn (PermissionPreset $preset): array => [$preset->value => Permission::query()->whereIn('id', $preset->removedByReplacing($user, auth()->user()))->pluck('key')->map(fn (string $key): string => __(PermissionKey::tryFrom($key)?->label() ?? $key))->values()->all()])->all()
-                : [],
+            'presetRemovals' => fn (): array => PermissionPreset::removalLabelsFor($user, auth()->user()),
             ...BranchFormOptions::userBranchOptions(),
         ]);
     }
 
-    /**
-     * Gives the employee a built-in permission set (the one their type stands
-     * for, or the one chosen). It adds to what they hold; `mode=replace` also
-     * takes back what the set lacks (never managing permissions or audit
-     * access). Editable afterwards in Settings → Permissions.
-     */
+    /** Gives the employee a built-in permission set: adds it, or with `mode=replace` swaps it in (PermissionPreset::applyTo). */
     public function applyPreset(Request $request, User $user): RedirectResponse
     {
         $this->authorize('manage', Permission::class);
         $this->authorize('update', $user);
 
         $actor = $request->user();
-        $chosen = $request->input('preset');
-        // A named preset must exist; with none named, the one the user's type stands for.
-        $preset = $chosen === null || $chosen === '' ? PermissionPreset::forType($user->userType) : PermissionPreset::tryFrom((string) $chosen);
+        $preset = PermissionPreset::named($request->input('preset'), $user->userType);
 
         abort_if($preset === null, 422, 'اختر مجموعة صلاحيات.');
         abort_unless(PermissionPage::manageableUsers($actor)->whereKey($user->id)->exists(), 403);
@@ -213,22 +203,6 @@ class UserController extends Controller
             'canUpdatePassword' => auth()->user()->can('updatePassword', $user),
             'isSuperAdmin' => $user->isSuperAdmin(),
         ];
-    }
-
-    /**
-     * The preset each user type's name stands for, shown on the new-user form
-     * (only to whoever may give permissions).
-     *
-     * @return array<int, array{value: string, label: string, permissions: int}>
-     */
-    private function typePresets(): array
-    {
-        if (! auth()->user()->can('manage', Permission::class)) {
-            return [];
-        }
-
-        return UserType::query()->get()->mapWithKeys(fn (UserType $type): array => [$type->id => PermissionPreset::forType($type)])->filter()
-            ->map(fn (PermissionPreset $preset): array => ['value' => $preset->value, 'label' => $preset->label(), 'permissions' => count($preset->permissions())])->all();
     }
 
     /** @return list<array{id: int, name: string, count: int, canUpdate: bool, canDelete: bool}>|null */

@@ -107,6 +107,12 @@ enum PermissionPreset: string
         };
     }
 
+    /** The preset named by the form; with none named, the one the user's type stands for; an unknown name is none. */
+    public static function named(mixed $chosen, ?UserType $type): ?self
+    {
+        return $chosen === null || $chosen === '' ? self::forType($type) : self::tryFrom((string) $chosen);
+    }
+
     /** The preset a user type's whole name stands for, or none. */
     public static function forType(?UserType $type): ?self
     {
@@ -185,6 +191,40 @@ enum PermissionPreset: string
         $mine = array_intersect($user->permissions()->pluck('permissions.id')->all(), PermissionPage::grantablePermissionIds($actor));
 
         return array_values(array_diff($mine, $wanted, $kept));
+    }
+
+    /**
+     * The preset each user type's name stands for, for the new-user form
+     * (only shown to whoever may give permissions).
+     *
+     * @return array<int, array{value: string, label: string, permissions: int}>
+     */
+    public static function typePresetsFor(User $actor): array
+    {
+        if (! $actor->can('manage', Permission::class)) {
+            return [];
+        }
+
+        return UserType::query()->get()->mapWithKeys(fn (UserType $type): array => [$type->id => self::forType($type)])->filter()
+            ->map(fn (self $preset): array => ['value' => $preset->value, 'label' => $preset->label(), 'permissions' => count($preset->permissions())])->all();
+    }
+
+    /**
+     * What replacing would take from the employee, by preset, in words (the
+     * edit screen lists it before the owner confirms).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function removalLabelsFor(User $user, User $actor): array
+    {
+        if (! $actor->can('manage', Permission::class) || $user->isSuperAdmin()) {
+            return [];
+        }
+
+        return collect(self::cases())->mapWithKeys(fn (self $preset): array => [
+            $preset->value => Permission::query()->whereIn('id', $preset->removedByReplacing($user, $actor))->pluck('key')
+                ->map(fn (string $key): string => __(PermissionKey::tryFrom($key)?->label() ?? $key))->values()->all(),
+        ])->all();
     }
 
     /**
