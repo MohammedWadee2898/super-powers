@@ -1,0 +1,112 @@
+/*
+ * The phone pass: a finger's target (44px) for the top bar, the panel and the
+ * dock, no sideways panning of the page, a statement dock that fits the screen
+ * and tab strips that show there is more of them.
+ */
+
+/* An invisible hit area (`tap-expand`) or a menu at the screen's edge never widens the page. */
+.tn-shell {
+    overflow-x: clip;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+    :root[data-ui-navigation] .tn-header .tn-bar .tn-tools .tn-tool,
+    :root[data-ui-navigation] .tn-tool {
+        width: 44px;
+        height: 44px;
+    }
+
+    :root[data-ui-navigation] .tn-search {
+        min-width: 44px;
+        min-height: 44px;
+        height: 44px;
+    }
+
+    :root .tn-branch-chip,
+    :root .tn-branch-select .tn-branch-trigger,
+    :root .tn-tools .tn-quick.button,
+    :root .tn-header .tn-brand {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    :root .tn-branch-select .tn-branch-trigger,
+    :root .tn-tools .tn-quick.button {
+        height: 44px;
+    }
+
+    .sp-panel-tools .sp-panel-icon {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .sp-panel-bar-row > a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+
+    .sp-panel-nav a {
+        min-height: 44px;
+    }
+
+    .gl-st-dock .gl-act.button,
+    .gl-st-dock .gl-act.button:hover {
+        min-height: 44px;
+    }
+}
+
+/* Section tabs: a strong fade at the end that hides more, and each tab snaps into view. */
+.tn-subnav {
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 2rem;
+}
+
+.tn-subnav > a {
+    scroll-snap-align: center;
+}
+
+.tn-subnav[data-fade='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #000 3.5rem);
+}
+
+.tn-subnav[data-fade='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #000 3.5rem);
+}
+
+.tn-subnav[data-fade='both'] {
+    mask-image: linear-gradient(to right, transparent 0, #000 3.5rem, #000 calc(100% - 3.5rem), transparent 100%);
+}
+
+/* The statement's dock on a phone: the first key (the payment) takes a row, the others share the next, none cut off. */
+@media (max-width: 640px) {
+    .gl-st-dock > .gl-acts {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        overflow: visible;
+        width: calc(100% - 16px);
+        max-width: none;
+    }
+
+    .gl-st-dock .gl-act.button,
+    .gl-st-dock .gl-act.button:hover {
+        flex: 1 1 0;
+        justify-content: center;
+        gap: 4px;
+        height: 44px;
+        min-width: 0;
+        padding-inline: 4px;
+        font-size: 12.5px;
+        white-space: nowrap;
+    }
+
+    .gl-st-dock .gl-act.button:first-child {
+        flex-basis: 100%;
+        font-size: 14.5px;
+    }
+
+    .gl-st-dock .gl-act.button:not(:first-child) svg {
+        display: none;
+    }
+}

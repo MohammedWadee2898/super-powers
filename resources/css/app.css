@@ -83,6 +83,7 @@
 @import './app/window-sheets.css'; /* Window sheets */
 @import './app/statement.css'; /* The account statement, option A */
 @import './app/ma-forms.css'; /* The MA design: forms, open and locked fields, notes */
+@import './app/phone.css'; /* The phone pass: 44px targets, the dock, tab strips, no sideways panning */
 
 @plugin '@tailwindcss/forms';
 
