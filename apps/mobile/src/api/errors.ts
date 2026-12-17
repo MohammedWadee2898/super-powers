@@ -109,6 +109,11 @@ export class ApiError extends Error {
     return this.status === 422 || (this.status === 409 && this.code === 'operation_conflict');
   }
 
+  /** A request tried before the company's server is known (the tenant is not set yet). Nothing was sent. */
+  static noCompany(): ApiError {
+    return new ApiError({ status: 0, code: 'server_error', message: 'لم يُحدَّد خادم الشركة بعد. انتظر لحظة ثم أعد المحاولة.' });
+  }
+
   static network(): ApiError {
     return new ApiError({ status: 0, code: 'server_error', message: FALLBACK_MESSAGES.network });
   }

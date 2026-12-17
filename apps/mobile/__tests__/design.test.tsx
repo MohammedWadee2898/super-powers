@@ -126,14 +126,41 @@ describe('amounts', () => {
   });
 });
 
+describe('the amount keypad', () => {
+  it('is laid out left to right like a phone keypad, whatever the page direction', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: '1' });
+    const detail: SubscriptionDetail = {
+      subscription: { id: 1, full_name: 'محمد سالم', account_number: 'A-100', balance: '150.00', status: 'active', minimum_payment: '40.00' },
+      permissions: { record_payment: true, payment_methods: ['cash'] },
+    };
+    mockServer({ 'GET subscriptions/1': () => ({ body: detail }) });
+
+    await renderScreen(<PaymentScreen />);
+    const pad = await screen.findByTestId('amount-keypad');
+
+    expect(pad.props.dir).toBe('ltr');
+    expect(pad.props.style).toMatchObject({ direction: 'ltr' });
+  });
+});
+
 describe('the home hero and more', () => {
   it("shows today's total in the hero", async () => {
-    signedIn(withRole('collector', 'collections.search'));
+    signedIn(withRole('collector', 'collections.search', 'collections.payment'));
     mockServer({ 'GET collections/today': () => ({ body: { total: '230.00', payment_methods: ['cash'], data: [] } }), 'GET notifications': () => ({ body: { data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 }, unread_count: 0 } }) });
 
     await renderScreen(<HomeScreen />);
 
     expect(await screen.findByLabelText('تحصيل اليوم: 230.00 ₪')).toBeOnTheScreen();
+  });
+
+  it("does not ask for today's collections of a role without the payment screen (it would be a 403)", async () => {
+    signedIn(withRole('reader', 'collections.search', 'readings.entry'));
+    const server = mockServer({ 'GET notifications': () => ({ body: { data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 }, unread_count: 0 } }) });
+
+    await renderScreen(<HomeScreen />);
+    await screen.findByText('أهلًا س');
+
+    expect(server.mock.calls.filter(([url]) => String(url).includes('collections/today'))).toEqual([]);
   });
 
   it('lists in «المزيد» the screens without a tab of their own', async () => {

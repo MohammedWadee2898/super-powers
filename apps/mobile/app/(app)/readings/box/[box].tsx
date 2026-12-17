@@ -8,6 +8,7 @@ import { localKeys, useQueue, useRoster, useUserId } from '@/hooks/field';
 import { useOneAtATime } from '@/hooks/useOneAtATime';
 import { ar } from '@/i18n/ar';
 import { latinDigits } from '@/money/amounts';
+import { neighbourOpen, resolvePosition } from '@/readings/navigation';
 import { loadDrafts, saveDraft, saveReadings } from '@/readings/queue';
 import { readingEntryIsOpen, type RosterSubscriber } from '@/readings/roster';
 import { acceptsReadingInput, formatReading, readingIsReady, readingVerdict, readingsCount } from '@/readings/rules';
@@ -71,9 +72,11 @@ export default function ReadingBoxScreen() {
   const ready = subscribers.filter((subscriber) => editable(subscriber) && readingIsReady(drafts[subscriber.id] ?? '', subscriber.previous_reading));
 
   const [index, setIndex] = useState<number | null>(null);
-  // The card starts on the first subscriber still to be read.
-  const firstOpen = subscribers.findIndex((subscriber) => editable(subscriber));
-  const position = index ?? Math.max(0, firstOpen);
+  // The card starts on the first subscriber still to be read, and never rests on one already read or queued.
+  const openFlags = subscribers.map((subscriber) => editable(subscriber));
+  const position = resolvePosition(openFlags, index ?? Math.max(0, openFlags.indexOf(true)));
+  const previousOpen = neighbourOpen(openFlags, position, -1);
+  const nextOpen = neighbourOpen(openFlags, position, 1);
   const current = subscribers[position];
   const dotState = (subscriber: RosterSubscriber): DotState => {
     if (subscriber.id === current?.id && editable(subscriber)) {
@@ -141,6 +144,7 @@ export default function ReadingBoxScreen() {
     >
       {!entryOpen ? <Notice tone="warn" title={ar.readings.closed} /> : null}
       {saved ? <Notice tone="good" title={saved} /> : null}
+      {entryOpen && subscribers.length > 0 && !openFlags.includes(true) ? <Notice tone="info" title={ar.readings.noneOpen} /> : null}
       {current && editable(current) ? (
         <ReadingCard
           title={current.full_name}
@@ -152,10 +156,10 @@ export default function ReadingBoxScreen() {
           verdict={readingVerdict(drafts[current.id] ?? '', current.previous_reading, current.recent_readings)}
           footer={
             <Row spread>
-              <QuietKey onPress={() => setIndex(Math.max(0, position - 1))} isDisabled={position === 0}>
+              <QuietKey onPress={() => setIndex(previousOpen)} isDisabled={previousOpen === null}>
                 {ar.readings.previousOne}
               </QuietKey>
-              <QuietKey onPress={() => setIndex(Math.min(subscribers.length - 1, position + 1))} isDisabled={position >= subscribers.length - 1}>
+              <QuietKey onPress={() => setIndex(nextOpen)} isDisabled={nextOpen === null}>
                 {ar.readings.nextOne}
               </QuietKey>
             </Row>

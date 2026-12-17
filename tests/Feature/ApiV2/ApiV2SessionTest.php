@@ -124,6 +124,7 @@ class ApiV2SessionTest extends TestCase
             ->assertJsonPath('work_branch.can_switch', false)
             ->assertJsonPath('payment.methods', ['cash'])
             ->assertJsonPath('plan.features', PlanFeatures::KEYS)
+            ->assertSee('"limits":{}', false)
             ->json();
 
         $this->assertEqualsCanonicalizing([PermissionKey::RecordCollections->value, PermissionKey::RecordCashPayments->value], $me['permissions']);

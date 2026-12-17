@@ -85,7 +85,7 @@ async function sendOneByOne(api: ApiClient, readings: QueuedReading[], deviceId:
 
 /**
  * Unassigned readings go one by one to POST /readings, then assigned ones in
- * batches of 50. A 422 for a whole batch sends that batch one by one, so only
+ * batches of 50. A 422 (or a 409 operation_conflict) for a whole batch sends that batch one by one, so only
  * the bad reading keeps its error. A reading left without an answer was not sent.
  */
 export async function sendReadings(api: ApiClient, readings: QueuedReading[], deviceId: string | null): Promise<Map<string, Outcome>> {
@@ -110,7 +110,8 @@ export async function sendReadings(api: ApiClient, readings: QueuedReading[], de
       }
     } catch (caught) {
       const error = toApiError(caught);
-      if (error.status === 422) {
+      // 422 or 409 operation_conflict for the batch: one by one, so only the bad reading keeps its error.
+      if (error.status === 422 || (error.status === 409 && error.code === 'operation_conflict')) {
         await sendOneByOne(api, batch, deviceId, outcomes);
       } else {
         for (const reading of batch) {

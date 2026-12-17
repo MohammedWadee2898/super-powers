@@ -169,6 +169,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('v2-resolve', fn (Request $request): Limit => Limit::perMinute(20)->by($byAddress($request)));
         RateLimiter::for('v2-public', fn (Request $request): Limit => Limit::perMinute(60)->by($byAddress($request)));
+        // The app asks the version now and then to know it can reach the server: many phones behind one address must not use up v2-public.
+        RateLimiter::for('v2-version', fn (Request $request): Limit => Limit::perMinute(600)->by($byAddress($request)));
         RateLimiter::for('v2-read', fn (Request $request): Limit => Limit::perMinute(240)->by($byToken($request)));
         RateLimiter::for('v2-write', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));
         RateLimiter::for('v2-sync', fn (Request $request): Limit => Limit::perMinute(60)->by($byToken($request)));

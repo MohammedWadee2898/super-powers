@@ -149,7 +149,10 @@ export function createApiClient({
         clearTimeout(timeout);
       }
 
-      onReachability?.(true);
+      // A 429 says nothing sure about the connection (a busy shared address): the pill stays as it was.
+      if (response.status !== 429) {
+        onReachability?.(true);
+      }
       observeServerTime(response.headers.get('Date'), sentAt, Date.now());
       const payload = await readJson(response);
       // Android's networking follows redirects whatever `redirect` says; an

@@ -102,6 +102,7 @@ export const ar = {
     statusApproved: 'معتمدة',
     statusNeedsReview: 'تحتاج مراجعة',
     closed: 'الإدخال مغلق',
+    noneOpen: 'لا توجد قراءات مفتوحة في هذا الطبلون؛ كل المشتركين قُرئوا أو محفوظون على الهاتف.',
     saveReady: (count: number) => `حفظ القراءات الجاهزة (${count})`,
     previousOne: 'السابق',
     nextOne: 'التالي',

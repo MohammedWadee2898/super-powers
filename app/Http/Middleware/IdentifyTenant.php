@@ -22,6 +22,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class IdentifyTenant
 {
+    /** API v2 paths that answer even when the company is stopped (openapi.yaml, «تحديد الشركة»). */
+    private const OPEN_WHEN_STOPPED = ['api/v2/brand', 'api/v2/app/version', 'api/v2/auth/logout'];
+
     public function __construct(private Tenancy $tenancy, private DomainTenantResolver $resolver) {}
 
     /**
@@ -40,10 +43,14 @@ class IdentifyTenant
             abort(404);
         }
 
-        if (! $tenant->isActive() && ApiErrors::handles($request)) {
-            throw new ApiError(423, 'tenant_suspended', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+        // What the app needs to show the suspension screen (and to sign out) stays open on a stopped company's address.
+        $answersWhenStopped = ApiErrors::handles($request) && $request->is(...self::OPEN_WHEN_STOPPED);
+        if (! $tenant->isActive() && ! $answersWhenStopped) {
+            if (ApiErrors::handles($request)) {
+                throw new ApiError(423, 'tenant_suspended', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+            }
+            abort(403, 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
         }
-        abort_unless($tenant->isActive(), 403, 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
 
         // Being restored from a backup: closed for a few minutes, nothing read or written meanwhile.
         if ($tenant->isRestoring()) {
