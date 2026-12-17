@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TenantProvisioningTest extends TestCase
@@ -49,6 +50,25 @@ class TenantProvisioningTest extends TestCase
         $tenant = Tenant::query()->findOrFail('south');
         $this->assertSame(['power-south.com'], $tenant->domains->pluck('domain')->all());
         $this->assertSame(1, $tenant->run(fn (): int => User::query()->where('role', UserRole::SuperAdmin)->count()));
+    }
+
+    public function test_a_company_keeps_its_database_name_when_the_prefix_changes_later(): void
+    {
+        // A database made on the hosting panel under the name the prefix gives, and no --database.
+        $database = $this->companyDatabaseName('west');
+        config(['tenancy.database.prefix' => Str::before($database, 'west'), 'tenancy.database.suffix' => Str::after($database, 'west')]);
+        $this->dropAfterwards($this->makeEmptyDatabase($database));
+        $this->artisan('tenants:create', ['id' => 'west', 'name' => 'الغرب', '--domain' => 'west.test', '--existing-database' => true])->assertSuccessful();
+        // One made before names were kept: the migration writes down the name it uses now.
+        Tenant::query()->create(['id' => 'older', 'name' => 'قديمة']);
+        $olderName = Tenant::query()->findOrFail('older')->database()->getName();
+        (require database_path('migrations/2026_12_17_000003_record_company_database_names.php'))->up();
+
+        config(['tenancy.database.prefix' => 'changed_', 'tenancy.database.suffix' => '']);
+
+        $this->assertSame($database, Tenant::query()->findOrFail('west')->database()->getName());
+        $this->assertSame(1, Tenant::query()->findOrFail('west')->run(fn (): int => User::query()->where('role', UserRole::SuperAdmin)->count()));
+        $this->assertSame($olderName, Tenant::query()->findOrFail('older')->database()->getName());
     }
 
     public function test_a_database_that_is_not_there_leaves_no_company_behind(): void
