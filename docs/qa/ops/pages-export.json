@@ -1,0 +1,889 @@
+[
+ {
+  "url": "/reports?from=2026-09-01&to=2026-12-31",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 28,
+  "wall_ms_max": 28,
+  "queries": 12,
+  "db_ms": 9.5,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.json?from=2026-09-01&to=2026-12-31",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 22,
+  "wall_ms_max": 30,
+  "queries": 12,
+  "db_ms": 13.3,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.csv?from=2026-09-01&to=2026-12-31",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 25,
+  "wall_ms_max": 27,
+  "queries": 12,
+  "db_ms": 6.2,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.csv?from=2026-12-01&to=2026-12-17",
+  "status": 200,
+  "size_kb": 8695.1,
+  "wall_ms_med": 36406,
+  "wall_ms_max": 37741,
+  "queries": 554,
+  "db_ms": 19712.2,
+  "peak_mb": 14,
+  "slow": [
+   {
+    "ms": 55.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 9500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 59,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 10000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 55.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 10500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 66.7,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 11000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 77.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 11500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 63.1,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 12000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 71.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 12500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 97.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 13000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 83.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 13500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 104,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 14000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 78.7,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 14500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 77.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 15000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 78.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 15500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 78.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 16000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 95.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 16500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 81.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 17000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 83.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 17500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 93.1,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 18000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 108.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 18500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 93.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 19000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 102.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 19500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 103.6,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 20000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 105.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 20500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 113.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 21000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 385,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 21500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 397.1,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 22000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 404.7,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 22500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 387.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 23000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 445.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 23500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 374.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 24000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 383.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 24500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 389.6,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 25000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 463.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 25500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 410.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 26000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 385.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 26500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 402.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 27000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 376.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 27500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 413.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 28000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 469,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 28500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 376.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 29000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 388.6,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 29500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 380.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 30000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 411.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 30500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 423.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 31000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 457.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 31500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 442.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 32000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 432.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 32500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 385,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 33000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 461.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 33500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 401.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 34000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 400.3,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 34500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 419.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 35000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 469.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 35500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 434.8,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 36000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 399.2,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 36500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 399.7,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 37000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 456.9,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 37500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 407,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 38000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 459.4,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 38500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 426.5,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 39000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 460,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 39500",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   },
+   {
+    "ms": 497.6,
+    "sql": "select * from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?)) order by `subscription_transactions`.`created_at` asc, `subscription_transactions`.`id` asc limit 500 offset 40000",
+    "bindings": [
+     1,
+     2,
+     3,
+     "2026-11-30 22:00:00",
+     "2026-12-17 22:00:00"
+    ]
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 80,
+    "sql": "select * from `users` where `users`.`id` in (1)"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/print?branch=1",
+  "status": 200,
+  "size_kb": 41.3,
+  "wall_ms_med": 87,
+  "wall_ms_max": 95,
+  "queries": 23,
+  "db_ms": 26,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes/subscriptions-print?branch=1",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 26,
+  "wall_ms_max": 27,
+  "queries": 12,
+  "db_ms": 6.5,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/statement-print?subscription=5000",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 26,
+  "wall_ms_max": 28,
+  "queries": 11,
+  "db_ms": 5.6,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/summary?from=2026-09-01&to=2026-12-31",
+  "status": 200,
+  "size_kb": 17.8,
+  "wall_ms_med": 89,
+  "wall_ms_max": 89,
+  "queries": 26,
+  "db_ms": 46.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select count(*) as `aggregate` from `cash_box_payments` where exists (select * from `cash_boxes` where `cash_box_payments`.`cash_box_id` = `cash_boxes`.`id` and"
+   }
+  ]
+ },
+ {
+  "url": "/payments/cash-boxes/report?from=2026-09-01&to=2026-12-31",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 26,
+  "wall_ms_max": 27,
+  "queries": 11,
+  "db_ms": 6.3,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/money-flow?from=2026-09-01&to=2026-12-31",
+  "status": 200,
+  "size_kb": 0.3,
+  "wall_ms_med": 54,
+  "wall_ms_max": 61,
+  "queries": 29,
+  "db_ms": 26.1,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select COALESCE(SUM(ABS(subscription_transactions.amount)), 0) as total from `cash_box_payments` inner join `subscription_transactions` on `subscription_transac"
+   }
+  ]
+ },
+ {
+  "url": "/payments/entries?from=2026-09-01&to=2026-12-31",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 30,
+  "wall_ms_max": 33,
+  "queries": 11,
+  "db_ms": 7.6,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/transaction-audit?from=2026-09-01&to=2026-12-31",
+  "status": 200,
+  "size_kb": 18.0,
+  "wall_ms_med": 50,
+  "wall_ms_max": 55,
+  "queries": 25,
+  "db_ms": 14.4,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ }
+]

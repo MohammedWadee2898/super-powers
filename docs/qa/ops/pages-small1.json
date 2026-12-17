@@ -1,0 +1,172 @@
+[
+ {
+  "url": "/dashboard",
+  "status": 200,
+  "size_kb": 24.7,
+  "wall_ms_med": 68,
+  "wall_ms_max": 74,
+  "queries": 40,
+  "db_ms": 24.3,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 12,
+    "sql": "select * from `cache` where `key` in (?)"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions",
+  "status": 200,
+  "size_kb": 69.9,
+  "wall_ms_med": 137,
+  "wall_ms_max": 140,
+  "queries": 48,
+  "db_ms": 43.5,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/ledger",
+  "status": 200,
+  "size_kb": 45.4,
+  "wall_ms_med": 137,
+  "wall_ms_max": 147,
+  "queries": 42,
+  "db_ms": 83.4,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/meter-readings",
+  "status": 200,
+  "size_kb": 49.5,
+  "wall_ms_med": 90,
+  "wall_ms_max": 109,
+  "queries": 46,
+  "db_ms": 28.2,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select count(*) as `aggregate` from `subscriptions` where `status` = ?"
+   }
+  ]
+ },
+ {
+  "url": "/payments",
+  "status": 200,
+  "size_kb": 33.0,
+  "wall_ms_med": 64,
+  "wall_ms_max": 64,
+  "queries": 32,
+  "db_ms": 15.7,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/receivables",
+  "status": 200,
+  "size_kb": 29.9,
+  "wall_ms_med": 210,
+  "wall_ms_max": 218,
+  "queries": 27,
+  "db_ms": 50.9,
+  "peak_mb": 6,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/branch-performance",
+  "status": 200,
+  "size_kb": 17.6,
+  "wall_ms_med": 233,
+  "wall_ms_max": 237,
+  "queries": 23,
+  "db_ms": 56.9,
+  "peak_mb": 6,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports",
+  "status": 200,
+  "size_kb": 23.2,
+  "wall_ms_med": 83,
+  "wall_ms_max": 90,
+  "queries": 47,
+  "db_ms": 34.1,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 10,
+    "sql": "select * from `cache` where `key` in (?)"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles",
+  "status": 200,
+  "size_kb": 16.6,
+  "wall_ms_med": 54,
+  "wall_ms_max": 54,
+  "queries": 25,
+  "db_ms": 16,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select * from `reading_cycles` where `branch_id` = ? and date(`week_start`) = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/50/statement",
+  "status": 200,
+  "size_kb": 81.5,
+  "wall_ms_med": 111,
+  "wall_ms_max": 120,
+  "queries": 46,
+  "db_ms": 24.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` in (5)"
+   }
+  ]
+ }
+]

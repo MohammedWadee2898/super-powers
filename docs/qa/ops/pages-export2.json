@@ -1,0 +1,189 @@
+[
+ {
+  "url": "/reports?from=2026-09-01&to=2026-12-17",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 27,
+  "wall_ms_max": 29,
+  "queries": 12,
+  "db_ms": 6.9,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.json?from=2026-09-01&to=2026-12-17",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 28,
+  "wall_ms_max": 29,
+  "queries": 12,
+  "db_ms": 6.9,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.csv?from=2026-09-01&to=2026-12-17",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 26,
+  "wall_ms_max": 29,
+  "queries": 12,
+  "db_ms": 7.2,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/print?branch=1",
+  "status": 200,
+  "size_kb": 41.3,
+  "wall_ms_med": 85,
+  "wall_ms_max": 92,
+  "queries": 23,
+  "db_ms": 30.7,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes/subscriptions-print?branch=1",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 24,
+  "wall_ms_max": 25,
+  "queries": 12,
+  "db_ms": 7.2,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/statement-print?subscription=5000",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 25,
+  "wall_ms_max": 25,
+  "queries": 11,
+  "db_ms": 7.3,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/summary?from=2026-09-01&to=2026-12-17",
+  "status": 200,
+  "size_kb": 17.8,
+  "wall_ms_med": 91,
+  "wall_ms_max": 109,
+  "queries": 26,
+  "db_ms": 45.5,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select count(*) as `aggregate` from `cash_box_payments` where exists (select * from `cash_boxes` where `cash_box_payments`.`cash_box_id` = `cash_boxes`.`id` and"
+   }
+  ]
+ },
+ {
+  "url": "/payments/cash-boxes/report?from=2026-09-01&to=2026-12-17",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 27,
+  "wall_ms_max": 28,
+  "queries": 11,
+  "db_ms": 7,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/money-flow?from=2026-09-01&to=2026-12-17",
+  "status": 200,
+  "size_kb": 0.3,
+  "wall_ms_med": 44,
+  "wall_ms_max": 44,
+  "queries": 29,
+  "db_ms": 13.8,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select COALESCE(SUM(ABS(subscription_transactions.amount)), 0) as total from `cash_box_payments` inner join `subscription_transactions` on `subscription_transac"
+   }
+  ]
+ },
+ {
+  "url": "/payments/entries?from=2026-09-01&to=2026-12-17",
+  "status": 302,
+  "size_kb": 0.6,
+  "wall_ms_med": 25,
+  "wall_ms_max": 25,
+  "queries": 11,
+  "db_ms": 6.8,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/transaction-audit?from=2026-09-01&to=2026-12-17",
+  "status": 200,
+  "size_kb": 18.0,
+  "wall_ms_med": 55,
+  "wall_ms_max": 58,
+  "queries": 24,
+  "db_ms": 15,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ }
+]

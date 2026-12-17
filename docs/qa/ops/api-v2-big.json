@@ -1,0 +1,209 @@
+[
+ {
+  "url": "/api/v2/me",
+  "status": 200,
+  "wall_ms_med": 28,
+  "queries": 17,
+  "db_ms": 7.8,
+  "peak_mb": 2,
+  "kb": 10.7
+ },
+ {
+  "url": "/api/v2/dashboard",
+  "status": 200,
+  "wall_ms_med": 50,
+  "queries": 29,
+  "db_ms": 16.1,
+  "peak_mb": 24,
+  "kb": 3.1
+ },
+ {
+  "url": "/api/v2/dashboard/debts",
+  "status": 200,
+  "wall_ms_med": 35,
+  "queries": 19,
+  "db_ms": 8.8,
+  "peak_mb": 12,
+  "kb": 1.1
+ },
+ {
+  "url": "/api/v2/dashboard/latest-payments",
+  "status": 200,
+  "wall_ms_med": 1110,
+  "queries": 22,
+  "db_ms": 947.1,
+  "peak_mb": 4,
+  "kb": 3.9
+ },
+ {
+  "url": "/api/v2/subscriptions",
+  "status": 200,
+  "wall_ms_med": 382,
+  "queries": 16,
+  "db_ms": 353.5,
+  "peak_mb": 4,
+  "kb": 6.6
+ },
+ {
+  "url": "/api/v2/subscriptions?search=10500",
+  "status": 200,
+  "wall_ms_med": 131,
+  "queries": 16,
+  "db_ms": 116.1,
+  "peak_mb": 2,
+  "kb": 0.3
+ },
+ {
+  "url": "/api/v2/subscriptions/5000",
+  "status": 200,
+  "wall_ms_med": 39,
+  "queries": 25,
+  "db_ms": 10.5,
+  "peak_mb": 4,
+  "kb": 7.6
+ },
+ {
+  "url": "/api/v2/subscriptions/5000/statement",
+  "status": 200,
+  "wall_ms_med": 73,
+  "queries": 43,
+  "db_ms": 22.2,
+  "peak_mb": 4,
+  "kb": 21.0
+ },
+ {
+  "url": "/api/v2/subscriptions/5000/transactions",
+  "status": 200,
+  "wall_ms_med": 39,
+  "queries": 20,
+  "db_ms": 13.1,
+  "peak_mb": 4,
+  "kb": 10.2
+ },
+ {
+  "url": "/api/v2/receivables",
+  "status": 200,
+  "wall_ms_med": 12211,
+  "queries": 62,
+  "db_ms": 3489.2,
+  "peak_mb": 82,
+  "kb": 12.5
+ },
+ {
+  "url": "/api/v2/ledger",
+  "status": 200,
+  "wall_ms_med": 2806,
+  "queries": 25,
+  "db_ms": 2758.9,
+  "peak_mb": 12,
+  "kb": 23.3
+ },
+ {
+  "url": "/api/v2/reports/summary",
+  "status": 200,
+  "wall_ms_med": 128,
+  "queries": 33,
+  "db_ms": 90.6,
+  "peak_mb": 14,
+  "kb": 1.9
+ },
+ {
+  "url": "/api/v2/branch-performance",
+  "status": 200,
+  "wall_ms_med": 13603,
+  "queries": 61,
+  "db_ms": 5336,
+  "peak_mb": 80,
+  "kb": 1.6
+ },
+ {
+  "url": "/api/v2/collections/today",
+  "status": 200,
+  "wall_ms_med": 64,
+  "queries": 15,
+  "db_ms": 11,
+  "peak_mb": 10,
+  "kb": 0.1
+ },
+ {
+  "url": "/api/v2/collections/summary",
+  "status": 403,
+  "wall_ms_med": 32,
+  "queries": 13,
+  "db_ms": 7.2,
+  "peak_mb": 2,
+  "kb": 0.2
+ },
+ {
+  "url": "/api/v2/reading-assignments",
+  "status": 200,
+  "wall_ms_med": 38,
+  "queries": 17,
+  "db_ms": 9.4,
+  "peak_mb": 2,
+  "kb": 0.1
+ },
+ {
+  "url": "/api/v2/reading-cycles/current",
+  "status": 200,
+  "wall_ms_med": 27,
+  "queries": 13,
+  "db_ms": 6,
+  "peak_mb": 2,
+  "kb": 0.0
+ },
+ {
+  "url": "/api/v2/meter-readings",
+  "status": 200,
+  "wall_ms_med": 166,
+  "queries": 19,
+  "db_ms": 132.2,
+  "peak_mb": 2,
+  "kb": 0.2
+ },
+ {
+  "url": "/api/v2/meter-boxes/options",
+  "status": 200,
+  "wall_ms_med": 51,
+  "queries": 15,
+  "db_ms": 18.7,
+  "peak_mb": 2,
+  "kb": 4.0
+ },
+ {
+  "url": "/api/v2/transaction-audit",
+  "status": 200,
+  "wall_ms_med": 52,
+  "queries": 17,
+  "db_ms": 11.5,
+  "peak_mb": 2,
+  "kb": 0.6
+ },
+ {
+  "url": "/api/v2/messages/subscribers",
+  "status": 200,
+  "wall_ms_med": 48,
+  "queries": 16,
+  "db_ms": 20,
+  "peak_mb": 2,
+  "kb": 3.9
+ },
+ {
+  "url": "/api/v2/notifications",
+  "status": 200,
+  "wall_ms_med": 33,
+  "queries": 15,
+  "db_ms": 9.3,
+  "peak_mb": 2,
+  "kb": 0.1
+ },
+ {
+  "url": "/api/v2/cash-boxes/mine",
+  "status": 403,
+  "wall_ms_med": 35,
+  "queries": 13,
+  "db_ms": 15.7,
+  "peak_mb": 2,
+  "kb": 0.2
+ }
+]

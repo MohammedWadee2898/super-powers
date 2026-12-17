@@ -1,0 +1,998 @@
+[
+ {
+  "url": "/dashboard",
+  "status": 200,
+  "size_kb": 24.8,
+  "wall_ms_med": 1028,
+  "wall_ms_max": 1063,
+  "queries": 40,
+  "db_ms": 870.2,
+  "peak_mb": 26,
+  "slow": [
+   {
+    "ms": 412.4,
+    "sql": "select `amount` from `subscription_transactions` where `type` = ? and `reverses_id` is null and `created_at` >= ? and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `cancelled_at` is null"
+   },
+   {
+    "ms": 385.9,
+    "sql": "select count(*) as `aggregate` from `subscription_transactions` where `type` = ? and `reverses_id` is null and `created_at` >= ? and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?))"
+   },
+   {
+    "ms": 55.6,
+    "sql": "select * from `subscription_transactions` where `type` = ? and `reverses_id` is null and `created_at` >= ? and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) order by `created_at` desc, `id` desc limit 8 offset 0"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 12,
+    "sql": "select * from `cache` where `key` in (?)"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions",
+  "status": 200,
+  "size_kb": 337.3,
+  "wall_ms_med": 788,
+  "wall_ms_max": 826,
+  "queries": 48,
+  "db_ms": 650.5,
+  "peak_mb": 10,
+  "slow": [
+   {
+    "ms": 308.5,
+    "sql": "select COUNT(*) as total,\n            SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,\n            SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,\n            SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,\n            SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,\n            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_tran"
+   },
+   {
+    "ms": 288.4,
+    "sql": "select status, COUNT(*) as count from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_transactions` where `subscription_id` = `subscriptions`.`id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null) as `listed` group by `status`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions?page=2",
+  "status": 200,
+  "size_kb": 337.4,
+  "wall_ms_med": 754,
+  "wall_ms_max": 811,
+  "queries": 48,
+  "db_ms": 649.6,
+  "peak_mb": 10,
+  "slow": [
+   {
+    "ms": 305.2,
+    "sql": "select COUNT(*) as total,\n            SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,\n            SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,\n            SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,\n            SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,\n            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_tran"
+   },
+   {
+    "ms": 291.6,
+    "sql": "select status, COUNT(*) as count from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_transactions` where `subscription_id` = `subscriptions`.`id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null) as `listed` group by `status`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions?page=500",
+  "status": 200,
+  "size_kb": 337.8,
+  "wall_ms_med": 770,
+  "wall_ms_max": 779,
+  "queries": 48,
+  "db_ms": 672.8,
+  "peak_mb": 10,
+  "slow": [
+   {
+    "ms": 300.5,
+    "sql": "select COUNT(*) as total,\n            SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,\n            SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,\n            SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,\n            SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,\n            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_tran"
+   },
+   {
+    "ms": 308.1,
+    "sql": "select status, COUNT(*) as count from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_transactions` where `subscription_id` = `subscriptions`.`id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null) as `listed` group by `status`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions?search=%D9%85%D8%AD%D9%85%D8%AF",
+  "status": 200,
+  "size_kb": 337.6,
+  "wall_ms_med": 797,
+  "wall_ms_max": 815,
+  "queries": 48,
+  "db_ms": 692,
+  "peak_mb": 10,
+  "slow": [
+   {
+    "ms": 305.8,
+    "sql": "select COUNT(*) as total,\n            SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,\n            SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,\n            SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,\n            SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,\n            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_tran"
+   },
+   {
+    "ms": 299.4,
+    "sql": "select status, COUNT(*) as count from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_transactions` where `subscription_id` = `subscriptions`.`id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null) as `listed` group by `status`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions?search=10500",
+  "status": 200,
+  "size_kb": 295.1,
+  "wall_ms_med": 776,
+  "wall_ms_max": 837,
+  "queries": 48,
+  "db_ms": 756.8,
+  "peak_mb": 8,
+  "slow": [
+   {
+    "ms": 333.1,
+    "sql": "select COUNT(*) as total,\n            SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) as owed,\n            SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END) as debtors,\n            SUM(CASE WHEN balance < 0 THEN -balance ELSE 0 END) as credit,\n            SUM(CASE WHEN balance < 0 THEN 1 ELSE 0 END) as creditors,\n            SUM(CASE WHEN COALESCE(phone, '') = '' AND COALESCE(subscription_phone, '') = '' THEN 1 ELSE 0 END) as without_phone from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_tran"
+   },
+   {
+    "ms": 335.6,
+    "sql": "select status, COUNT(*) as count from (select `subscriptions`.`status`, `subscriptions`.`phone`, `subscriptions`.`subscription_phone`, (select COALESCE(SUM(amount), 0) from `subscription_transactions` where `subscription_id` = `subscriptions`.`id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null) as `listed` group by `status`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/5000/statement",
+  "status": 200,
+  "size_kb": 81.2,
+  "wall_ms_med": 81,
+  "wall_ms_max": 91,
+  "queries": 46,
+  "db_ms": 19.4,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` in (2)"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/bulk-changes",
+  "status": 200,
+  "size_kb": 16.7,
+  "wall_ms_med": 32,
+  "wall_ms_max": 34,
+  "queries": 18,
+  "db_ms": 8.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/create",
+  "status": 200,
+  "size_kb": 17.2,
+  "wall_ms_med": 32,
+  "wall_ms_max": 33,
+  "queries": 22,
+  "db_ms": 7.6,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/subscriptions/statement-print?subscription=5000",
+  "status": 200,
+  "size_kb": 81.3,
+  "wall_ms_med": 76,
+  "wall_ms_max": 87,
+  "queries": 46,
+  "db_ms": 18.9,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` where `branches`.`id` in (2)"
+   }
+  ]
+ },
+ {
+  "url": "/ledger",
+  "status": 200,
+  "size_kb": 45.2,
+  "wall_ms_med": 5560,
+  "wall_ms_max": 5660,
+  "queries": 41,
+  "db_ms": 4952.4,
+  "peak_mb": 32,
+  "slow": [
+   {
+    "ms": 88.7,
+    "sql": "select count(*) as `aggregate` from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ?"
+   },
+   {
+    "ms": 426.2,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) limit 1"
+   },
+   {
+    "ms": 427,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and (`subscription_transactions`.`type` in (?, ?, ?, ?, ?) or (`subscription_transactions`.`type` = ? and `subscription_transactions`.`amount` < ?)) limit 1"
+   },
+   {
+    "ms": 362.8,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `cancelled_at` is not null and `reverses_id` is null limit 1"
+   },
+   {
+    "ms": 411.2,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) limit 1"
+   },
+   {
+    "ms": 426.7,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and (`subscription_transactions`.`type` in (?, ?, ?, ?, ?) or (`subscription_transactions`.`type` = ? and `subscription_transactions`.`amount` < ?)) limit 1"
+   },
+   {
+    "ms": 374.9,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < ? and `cancelled_at` is not null and `reverses_id` is null limit 1"
+   },
+   {
+    "ms": 475.2,
+    "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total, coalesce(max(abs(amount)), 0) as largest from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_tra"
+   },
+   {
+    "ms": 420.3,
+    "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? limit 1"
+   },
+   {
+    "ms": 422.6,
+    "sql": "select sum(`amount`) as `aggregate` from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `type` in (?, ?)"
+   },
+   {
+    "ms": 460.3,
+    "sql": "select `subscription_transactions`.`created_at` as `moment`, `subscription_transactions`.`amount` as `value` from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) and `subscription_transactions`.`created_at` >= ?"
+   },
+   {
+    "ms": 486.8,
+    "sql": "select subscriptions.branch_id, sum(abs(subscription_transactions.amount)) as total, count(*) as entries from `subscription_transactions` inner join `subscriptions` on `subscriptions`.`id` = `subscription_transactions`.`subscription_id` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= ? and `subscription_transactions`.`created_at` < ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`ty"
+   },
+   {
+    "ms": 109.3,
+    "sql": "select distinct `bank_name` from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `bank_name` is not null and `bank_name` != ? order by `bank_name` asc"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id`, `name` from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/meter-readings",
+  "status": 200,
+  "size_kb": 316.7,
+  "wall_ms_med": 344,
+  "wall_ms_max": 357,
+  "queries": 46,
+  "db_ms": 254.5,
+  "peak_mb": 12,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select count(*) as `aggregate` from `subscriptions` where `status` = ?"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes",
+  "status": 200,
+  "size_kb": 296.8,
+  "wall_ms_med": 125,
+  "wall_ms_max": 127,
+  "queries": 31,
+  "db_ms": 61.7,
+  "peak_mb": 8,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `sub_areas` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes/options",
+  "status": 302,
+  "size_kb": 0.4,
+  "wall_ms_med": 19,
+  "wall_ms_max": 22,
+  "queries": 10,
+  "db_ms": 4.8,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes/subscriptions-print",
+  "status": 302,
+  "size_kb": 0.4,
+  "wall_ms_med": 19,
+  "wall_ms_max": 21,
+  "queries": 10,
+  "db_ms": 6.5,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/meter-boxes/1/subscriptions",
+  "status": 302,
+  "size_kb": 0.4,
+  "wall_ms_med": 20,
+  "wall_ms_max": 22,
+  "queries": 11,
+  "db_ms": 5.3,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments",
+  "status": 200,
+  "size_kb": 300.3,
+  "wall_ms_med": 97,
+  "wall_ms_max": 101,
+  "queries": 32,
+  "db_ms": 36.3,
+  "peak_mb": 8,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/entries",
+  "status": 302,
+  "size_kb": 0.5,
+  "wall_ms_med": 20,
+  "wall_ms_max": 20,
+  "queries": 10,
+  "db_ms": 5.4,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/summary",
+  "status": 200,
+  "size_kb": 17.5,
+  "wall_ms_med": 57,
+  "wall_ms_max": 58,
+  "queries": 25,
+  "db_ms": 31.7,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select count(*) as `aggregate` from `cash_box_payments` where exists (select * from `cash_boxes` where `cash_box_payments`.`cash_box_id` = `cash_boxes`.`id` and"
+   }
+  ]
+ },
+ {
+  "url": "/payments/search?q=REF",
+  "status": 200,
+  "size_kb": 0.0,
+  "wall_ms_med": 19,
+  "wall_ms_max": 19,
+  "queries": 10,
+  "db_ms": 5,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/cash-boxes",
+  "status": 200,
+  "size_kb": 17.5,
+  "wall_ms_med": 46,
+  "wall_ms_max": 49,
+  "queries": 29,
+  "db_ms": 16,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select `cash_boxes`.*, exists(select * from `cash_box_audits` where `cash_boxes`.`id` = `cash_box_audits`.`cash_box_id`) as `audit_exists` from `cash_boxes` whe"
+   }
+  ]
+ },
+ {
+  "url": "/payments/cash-boxes/report",
+  "status": 200,
+  "size_kb": 16.3,
+  "wall_ms_med": 30,
+  "wall_ms_max": 31,
+  "queries": 18,
+  "db_ms": 7.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/payments/money-flow",
+  "status": 200,
+  "size_kb": 0.3,
+  "wall_ms_med": 26,
+  "wall_ms_max": 30,
+  "queries": 28,
+  "db_ms": 9.1,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select COALESCE(SUM(ABS(subscription_transactions.amount)), 0) as total from `cash_box_payments` inner join `subscription_transactions` on `subscription_transac"
+   }
+  ]
+ },
+ {
+  "url": "/receivables",
+  "status": 200,
+  "size_kb": 30.3,
+  "wall_ms_med": 11463,
+  "wall_ms_max": 11488,
+  "queries": 65,
+  "db_ms": 3148.7,
+  "peak_mb": 82,
+  "slow": [
+   {
+    "ms": 602.1,
+    "sql": "select `subscriptions`.*, (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) as balance from `subscriptions` where (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) > 0.004"
+   },
+   {
+    "ms": 429.9,
+    "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions`) and `created_at` >= ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) limit 1"
+   },
+   {
+    "ms": 434.7,
+    "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions`) and `created_at` >= ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `type` in (?) limit 1"
+   },
+   {
+    "ms": 450.1,
+    "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions`) and `created_at` >= ? and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) limit 1"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 20,
+    "sql": "select `subscription_id`, `created_at`, `amount` from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_tra"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles",
+  "status": 200,
+  "size_kb": 16.4,
+  "wall_ms_med": 42,
+  "wall_ms_max": 46,
+  "queries": 25,
+  "db_ms": 12.1,
+  "peak_mb": 12,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select * from `reading_cycles` where `branch_id` = ? and date(`week_start`) = ? limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/print",
+  "status": 200,
+  "size_kb": 41.2,
+  "wall_ms_med": 67,
+  "wall_ms_max": 76,
+  "queries": 21,
+  "db_ms": 28.3,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/1",
+  "status": 200,
+  "size_kb": 217.1,
+  "wall_ms_med": 114,
+  "wall_ms_max": 124,
+  "queries": 29,
+  "db_ms": 48.1,
+  "peak_mb": 6,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/12",
+  "status": 200,
+  "size_kb": 217.2,
+  "wall_ms_med": 109,
+  "wall_ms_max": 117,
+  "queries": 29,
+  "db_ms": 52.9,
+  "peak_mb": 6,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reading-cycles/12/submissions",
+  "status": 200,
+  "size_kb": 17.2,
+  "wall_ms_med": 35,
+  "wall_ms_max": 36,
+  "queries": 20,
+  "db_ms": 9,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports",
+  "status": 200,
+  "size_kb": 23.0,
+  "wall_ms_med": 358,
+  "wall_ms_max": 359,
+  "queries": 48,
+  "db_ms": 312.3,
+  "peak_mb": 14,
+  "slow": [
+   {
+    "ms": 71.3,
+    "sql": "select `subscription_transactions`.`id`, `type`, `amount`, `payment_method`, `bank_name`, `currency`, `currency_amount`, `recorded_by`, `reverses_id`, `cancelled_at`, `subscription_transactions`.`created_at`, (select `branch_id` from `subscriptions` where `subscriptions`.`id` = `subscription_transactions`.`subscription_id`) as `branch_id` from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (?, ?, ?)) and `subscription_transactions`.`created_at` >= ? and `subscription_transac"
+   },
+   {
+    "ms": 53.2,
+    "sql": "select sum(`amount_due`) as `aggregate` from `meter_readings` where ((`branch_id` in (?, ?, ?) and `approved_at` >= ? and `approved_at` < ?))"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 10,
+    "sql": "select * from `cache` where `key` in (?)"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.json",
+  "status": 200,
+  "size_kb": 0.0,
+  "wall_ms_med": 24,
+  "wall_ms_max": 25,
+  "queries": 13,
+  "db_ms": 7.8,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/reports/lines.csv",
+  "status": 200,
+  "size_kb": 0.3,
+  "wall_ms_med": 26,
+  "wall_ms_max": 28,
+  "queries": 14,
+  "db_ms": 7.2,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/branch-performance",
+  "status": 200,
+  "size_kb": 17.5,
+  "wall_ms_med": 13024,
+  "wall_ms_max": 13031,
+  "queries": 61,
+  "db_ms": 4641.9,
+  "peak_mb": 80,
+  "slow": [
+   {
+    "ms": 2595,
+    "sql": "select `branches`.*, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id`) as `subscriptions_count`, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id` and `status` = ?) as `active_subscriptions_count`, (select count(*) from `users` where `branches`.`id` = `users`.`branch_id` and `is_active` = ?) as `staff_count`, (select sum(`subscription_transactions`.`amount`) from `subscription_transactions` inner join `subscriptions` on `subscriptions`.`id` = `subscription_transactions`.`subscription_id` where `branches`.`id` = `s"
+   },
+   {
+    "ms": 57.3,
+    "sql": "select branch_id, recorded_by as user_id, created_at, 'reading' as kind from `meter_readings` where `branch_id` in (?, ?, ?) and `created_at` >= ?"
+   },
+   {
+    "ms": 673.1,
+    "sql": "select `subscriptions`.*, (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) as balance from `subscriptions` where `subscriptions`.`branch_id` in (?, ?, ?) and (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) > 0.004"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 20,
+    "sql": "select `subscription_id`, `created_at`, `amount` from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_tra"
+   }
+  ]
+ },
+ {
+  "url": "/branch-performance/1",
+  "status": 200,
+  "size_kb": 23.0,
+  "wall_ms_med": 2985,
+  "wall_ms_max": 3026,
+  "queries": 35,
+  "db_ms": 2490.9,
+  "peak_mb": 22,
+  "slow": [
+   {
+    "ms": 902.2,
+    "sql": "select `branches`.*, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id`) as `subscriptions_count`, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id` and `status` = ?) as `active_subscriptions_count`, (select count(*) from `users` where `branches`.`id` = `users`.`branch_id` and `is_active` = ?) as `staff_count`, (select sum(`subscription_transactions`.`amount`) from `subscription_transactions` inner join `subscriptions` on `subscriptions`.`id` = `subscription_transactions`.`subscription_id` where `branches`.`id` = `s"
+   },
+   {
+    "ms": 54.9,
+    "sql": "select branch_id, recorded_by as user_id, created_at, 'reading' as kind from `meter_readings` where `branch_id` in (?) and `created_at` >= ?"
+   },
+   {
+    "ms": 479.7,
+    "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` = ?) and `subscription_transactions`.`created_at` >= ? limit 1"
+   },
+   {
+    "ms": 484.5,
+    "sql": "select `subscription_transactions`.`created_at` as `moment`, `subscription_transactions`.`amount` as `value` from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` = ?) and `subscription_transactions`.`created_at` >= ?"
+   },
+   {
+    "ms": 53.1,
+    "sql": "select branch_id, recorded_by as user_id, created_at, 'reading' as kind from `meter_readings` where `branch_id` in (?) and `created_at` >= ?"
+   },
+   {
+    "ms": 464.9,
+    "sql": "select `subscription_transactions`.`created_at`, `amount` from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in (?, ?, ?, ?, ?, ?) and (`subscription_transactions`.`type` != ? or `subscription_transactions`.`amount` >= ?) and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` = ?) and `subscription_transactions`.`created_at` >= ?"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select branch_id, registered_by as user_id, created_at, 'registration' as kind from `subscriptions` where `branch_id` in (?) and `created_at` >= ?"
+   }
+  ]
+ },
+ {
+  "url": "/branch-access",
+  "status": 200,
+  "size_kb": 16.0,
+  "wall_ms_med": 38,
+  "wall_ms_max": 40,
+  "queries": 18,
+  "db_ms": 9,
+  "peak_mb": 6,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/transaction-audit",
+  "status": 200,
+  "size_kb": 17.7,
+  "wall_ms_med": 39,
+  "wall_ms_max": 42,
+  "queries": 23,
+  "db_ms": 11.7,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/users",
+  "status": 200,
+  "size_kb": 18.5,
+  "wall_ms_med": 43,
+  "wall_ms_max": 47,
+  "queries": 25,
+  "db_ms": 13.2,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/disconnection-lists",
+  "status": 200,
+  "size_kb": 17.7,
+  "wall_ms_med": 46,
+  "wall_ms_max": 51,
+  "queries": 29,
+  "db_ms": 13.1,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `branches` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/messages",
+  "status": 200,
+  "size_kb": 17.7,
+  "wall_ms_med": 36,
+  "wall_ms_max": 41,
+  "queries": 21,
+  "db_ms": 10.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/messages/recipients",
+  "status": 200,
+  "size_kb": 0.0,
+  "wall_ms_med": 23,
+  "wall_ms_max": 24,
+  "queries": 11,
+  "db_ms": 5.6,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/messages/create",
+  "status": 200,
+  "size_kb": 566.8,
+  "wall_ms_med": 372,
+  "wall_ms_max": 386,
+  "queries": 27,
+  "db_ms": 16.7,
+  "peak_mb": 16,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select `id` from `branches` order by `name` asc limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/paper-sheets",
+  "status": 200,
+  "size_kb": 18.3,
+  "wall_ms_med": 33,
+  "wall_ms_max": 34,
+  "queries": 18,
+  "db_ms": 7.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/tariffs",
+  "status": 200,
+  "size_kb": 16.3,
+  "wall_ms_med": 125,
+  "wall_ms_max": 134,
+  "queries": 21,
+  "db_ms": 89.8,
+  "peak_mb": 4,
+  "slow": [
+   {
+    "ms": 77.8,
+    "sql": "select subscriptions.tariff_id, avg(meter_readings.consumption) as average from `meter_readings` inner join `subscriptions` on `subscriptions`.`id` = `meter_readings`.`subscription_id` where `meter_readings`.`status` = ? and `meter_readings`.`week_start` >= ? group by `subscriptions`.`tariff_id`"
+   }
+  ],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/branches",
+  "status": 200,
+  "size_kb": 18.2,
+  "wall_ms_med": 37,
+  "wall_ms_max": 41,
+  "queries": 24,
+  "db_ms": 10,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `governorates` order by `name` asc"
+   }
+  ]
+ },
+ {
+  "url": "/settings/billing",
+  "status": 200,
+  "size_kb": 16.0,
+  "wall_ms_med": 34,
+  "wall_ms_max": 36,
+  "queries": 19,
+  "db_ms": 7.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/settings/sms",
+  "status": 200,
+  "size_kb": 16.4,
+  "wall_ms_med": 36,
+  "wall_ms_max": 38,
+  "queries": 23,
+  "db_ms": 11,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 2,
+    "sql": "select * from `sms_settings` where `enabled` = ? and `url` is not null limit 1"
+   }
+  ]
+ },
+ {
+  "url": "/settings/permissions",
+  "status": 200,
+  "size_kb": 40.9,
+  "wall_ms_med": 42,
+  "wall_ms_max": 46,
+  "queries": 29,
+  "db_ms": 10.8,
+  "peak_mb": 4,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 3,
+    "sql": "select * from `permissions`"
+   }
+  ]
+ },
+ {
+  "url": "/auth/session",
+  "status": 204,
+  "size_kb": 0.0,
+  "wall_ms_med": 18,
+  "wall_ms_max": 22,
+  "queries": 10,
+  "db_ms": 5.9,
+  "peak_mb": 2,
+  "slow": [],
+  "top_repeat": [
+   {
+    "n": 1,
+    "sql": "select * from `tenants` where exists (select * from `domains` where `tenants`.`id` = `domains`.`tenant_id` and `domain` = ?) limit 1"
+   }
+  ]
+ }
+]

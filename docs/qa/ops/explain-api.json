@@ -1,0 +1,134 @@
+[
+ {
+  "ms": 2910.9,
+  "uri": "/api/v2/branch-performance",
+  "sql": "select `branches`.*, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id`) as `subscriptions_count`, (select count(*) from `subscriptions` where `branches`.`id` = `subscriptions`.`branch_id` and `status` = 'active') as `active_subscriptions_count`, (select count(*) from `users` where `branches`.`id` = `users`.`branch_id` and `is_active` = 1) as `staff_count`, (select sum(`subscription_transactions`.`amount`) from `subscription_transactions` inner join `subscriptions` on `subscriptions`.`id` = `subscription_transactions`.`subscription_id` where `branches`.`id` = `subscriptions`.`branch_id` and `subscription_transactions`.`cancelled_at` is null and `subscri",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tbranches\tNULL\tALL\tNULL\tNULL\tNULL\tNULL\t3\t100.00\tUsing filesort\n8\tDEPENDENT SUBQUERY\tmeter_readings\tNULL\tref\tmeter_readings_branch_id_week_start_index\tmeter_readings_branch_id_week_start_index\t8\ttenant_big.branches.id\t59508\t100.00\tNULL\n7\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\tref\tsubscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tsubscriptions_branch_id_status_index\t8\ttenant_big.branches.id\t3313\t100.00\tNULL\n6\tDEPENDENT SUBQUERY\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t5.00\tUsing index condition; Using where\n6\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t10.00\tUsing where\n5\tDEPENDENT SUBQUERY\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t5.00\tUsing index condition; Using where\n5\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t10.00\tUsing where\n4\tDEPENDENT SUBQUERY\tusers\tNULL\tref\tusers_branch_id_foreign\tusers_branch_id_foreign\t9\ttenant_big.branches.id\t1\t100.00\tUsing where\n3\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\tref\tsubscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tsubscriptions_branch_id_status_index\t1030\ttenant_big.branches.id,const\t3313\t100.00\tUsing index\n2\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\tref\tsubscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tsubscriptions_branch_id_archived_at_index\t8\ttenant_big.branches.id\t3313\t100.00\tUsing index"
+ },
+ {
+  "ms": 704,
+  "uri": "/api/v2/branch-performance",
+  "sql": "select `subscriptions`.*, (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) as balance from `subscriptions` where `subscriptions`.`branch_id` in (1, 2, 3) and (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) > 0.004",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscriptions\tNULL\tALL\tsubscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tNULL\tNULL\tNULL\t9940\t100.00\tUsing where\n3\tDEPENDENT SUBQUERY\towed\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL\n2\tDEPENDENT SUBQUERY\towed\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL"
+ },
+ {
+  "ms": 661.4,
+  "uri": "/api/v2/receivables",
+  "sql": "select `subscriptions`.*, (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) as balance from `subscriptions` where (select coalesce(sum(owed.amount), 0) from subscription_transactions as owed where owed.subscription_id = subscriptions.id) > 0.004",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscriptions\tNULL\tALL\tNULL\tNULL\tNULL\tNULL\t9940\t100.00\tUsing where\n3\tDEPENDENT SUBQUERY\towed\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL\n2\tDEPENDENT SUBQUERY\towed\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL"
+ },
+ {
+  "ms": 566.5,
+  "uri": "/api/v2/dashboard/latest-payments",
+  "sql": "select `amount` from `subscription_transactions` where `type` = 'payment' and `reverses_id` is null and `created_at` >= '2026-11-17 22:00:00' and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (1, 2, 3)) and `cancelled_at` is null",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing where"
+ },
+ {
+  "ms": 510.7,
+  "uri": "/api/v2/receivables",
+  "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions`) and `created_at` >= '2026-09-18 21:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in ('payment', 'credit', 'discount', 'reading_discount', 'clearing', 'reversal') and (`subscription_transactions`.`type` != 'bank_audit_adjustment' or `subscription_transactions`.`amount` >= 0) limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 493.3,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`created_at` < '2026-12-17 22:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in ('payment', 'credit', 'discount', 'reading_discount', 'clearing', 'reversal') and (`subscription_transactions`.`type` != 'bank_audit_adjustment' or `subscription_transactions`.`amount` >",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 489.5,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < '2026-11-17 22:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and (`subscription_transactions`.`type` in ('payment', 'credit', 'discount', 'reading_discount', 'clearing') or (`subscription_transactions`.`type` = 'bank_audit_adjustment' and `subscription_transactions`.`amount` < 0)) limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 484.3,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < '2026-11-17 22:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in ('payment', 'credit', 'discount', 'reading_discount', 'clearing', 'reversal') and (`subscription_transactions`.`type` != 'bank_audit_adjustment' or `subscription_transactions`.`amount` >= 0) limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 481.7,
+  "uri": "/api/v2/dashboard",
+  "sql": "select `subscription_transactions`.`id`, `type`, `amount`, `payment_method`, `bank_name`, `currency`, `currency_amount`, `recorded_by`, `reverses_id`, `cancelled_at`, `subscription_transactions`.`created_at`, (select `branch_id` from `subscriptions` where `subscriptions`.`id` = `subscription_transactions`.`subscription_id`) as `branch_id` from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (1, 2, 3)) and `subscription_transactions`.`created_at` >= '2026-10-18 21:00:00' and `subscription_transactions`.`created_at` < '2026-11-17 22:00:00'))",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscription_transactions\tNULL\tALL\tsubscription_transactions_history_order_index,subscription_transactions_recorded_index\tNULL\tNULL\tNULL\t217668\t50.00\tUsing where\n1\tPRIMARY\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing where\n2\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tNULL"
+ },
+ {
+  "ms": 465.3,
+  "uri": "/api/v2/dashboard/latest-payments",
+  "sql": "select count(*) as `aggregate` from `subscription_transactions` where `type` = 'payment' and `reverses_id` is null and `created_at` >= '2026-11-17 22:00:00' and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (1, 2, 3))",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t25.00\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing where"
+ },
+ {
+  "ms": 464.3,
+  "uri": "/api/v2/receivables",
+  "sql": "select coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions`) and `created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `type` in ('payment') limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 463.4,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`created_at` < '2026-12-17 22:00:00' and `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and (`subscription_transactions`.`type` in ('payment', 'credit', 'discount', 'reading_discount', 'clearing') or (`subscription_transactions`.`type` = 'bank_audit_adjustment' and `subscription_transactions`.`amount` < 0)) limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t2.50\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 452.1,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` < '2026-11-17 22:00:00' and `cancelled_at` is not null and `reverses_id` is null limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t45.00\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 435.9,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as entries, coalesce(sum(abs(amount)), 0) as total from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`created_at` < '2026-12-17 22:00:00' and `cancelled_at` is not null and `reverses_id` is null limit 1",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index\tsubscription_transactions_reverses_id_foreign\t9\tconst\t108834\t45.00\tUsing index condition; Using where\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing index"
+ },
+ {
+  "ms": 352.9,
+  "uri": "/api/v2/subscriptions",
+  "sql": "select `subscriptions`.*, (select sum(`subscription_transactions`.`amount`) from `subscription_transactions` where `subscriptions`.`id` = `subscription_transactions`.`subscription_id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null order by `balance` desc, `id` asc limit 25 offset 0",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscriptions\tNULL\tALL\tNULL\tNULL\tNULL\tNULL\t9940\t10.00\tUsing where; Using temporary; Using filesort\n2\tDEPENDENT SUBQUERY\tsubscription_transactions\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL"
+ },
+ {
+  "ms": 205.4,
+  "uri": "/api/v2/dashboard",
+  "sql": "select `subscription_transactions`.`id`, `type`, `amount`, `payment_method`, `bank_name`, `currency`, `currency_amount`, `recorded_by`, `reverses_id`, `cancelled_at`, `subscription_transactions`.`created_at`, (select `branch_id` from `subscriptions` where `subscriptions`.`id` = `subscription_transactions`.`subscription_id`) as `branch_id` from `subscription_transactions` where ((exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (3)) and `subscription_transactions`.`created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`created_at` < '2026-12-17 22:00:00'))",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscriptions\tNULL\tref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tsubscriptions_branch_id_archived_at_index\t8\tconst\t3335\t100.00\tUsing index\n1\tPRIMARY\tsubscription_transactions\tNULL\tref\tsubscription_transactions_history_order_index,subscription_transactions_recorded_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t50.00\tUsing index condition\n2\tDEPENDENT SUBQUERY\tsubscriptions\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tNULL"
+ },
+ {
+  "ms": 108.7,
+  "uri": "/api/v2/ledger",
+  "sql": "select count(*) as `aggregate` from `subscription_transactions` where exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id`) and `subscription_transactions`.`created_at` >= '2026-11-17 22:00:00' and `subscription_transactions`.`created_at` < '2026-12-17 22:00:00'",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscriptions\tNULL\tindex\tPRIMARY\tsubscriptions_tariff_id_foreign\t8\tNULL\t9940\t100.00\tUsing index\n1\tSIMPLE\tsubscription_transactions\tNULL\tref\tsubscription_transactions_history_order_index,subscription_transactions_recorded_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t50.00\tUsing where; Using index"
+ },
+ {
+  "ms": 77.9,
+  "uri": "/api/v2/branch-performance",
+  "sql": "select branch_id, recorded_by as user_id, created_at, 'reading' as kind from `meter_readings` where `branch_id` in (1, 2, 3) and `created_at` >= '2026-12-03 22:00:00'",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tmeter_readings\tNULL\tALL\tmeter_readings_branch_id_week_start_index\tNULL\tNULL\tNULL\t119016\t33.33\tUsing where"
+ },
+ {
+  "ms": 66,
+  "uri": "/api/v2/dashboard/latest-payments",
+  "sql": "select * from `subscription_transactions` where `type` = 'payment' and `reverses_id` is null and `created_at` >= '2026-11-17 22:00:00' and exists (select * from `subscriptions` where `subscription_transactions`.`subscription_id` = `subscriptions`.`id` and `branch_id` in (1, 2, 3)) order by `created_at` desc, `id` desc limit 8 offset 0",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\trange\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_recorded_index,subscription_transactions_kind_index\tsubscription_transactions_recorded_index\t5\tNULL\t108834\t25.00\tUsing index condition; Using where; Backward index scan\n1\tSIMPLE\tsubscriptions\tNULL\teq_ref\tPRIMARY,subscriptions_branch_id_status_index,subscriptions_branch_id_archived_at_index\tPRIMARY\t8\ttenant_big.subscription_transactions.subscription_id\t1\t100.00\tUsing where"
+ },
+ {
+  "ms": 64.2,
+  "uri": "/api/v2/subscriptions?search=10500",
+  "sql": "select `subscriptions`.*, (select sum(`subscription_transactions`.`amount`) from `subscription_transactions` where `subscriptions`.`id` = `subscription_transactions`.`subscription_id`) as `balance` from `subscriptions` where `subscriptions`.`archived_at` is null and (lower(replace(replace(replace(replace(replace(replace(`subscriptions`.`full_name`, 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ٱ', 'ا'), 'ى', 'ي'), 'ة', 'ه')) like '%10500%' escape '!' or lower(replace(replace(replace(replace(replace(replace(`subscriptions`.`subscription_name`, 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ٱ', 'ا'), 'ى', 'ي'), 'ة', 'ه')) like '%10500%' escape '!' or lower(replace(replace(replace(replace(replace(replace(`subscriptions",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tPRIMARY\tsubscriptions\tNULL\tALL\tNULL\tNULL\tNULL\tNULL\t9940\t10.00\tUsing where; Using temporary; Using filesort\n3\tDEPENDENT SUBQUERY\tmeter_boxes\tNULL\teq_ref\tPRIMARY\tPRIMARY\t8\ttenant_big.subscriptions.meter_box_id\t1\t100.00\tUsing where\n2\tDEPENDENT SUBQUERY\tsubscription_transactions\tNULL\tref\tsubscription_transactions_history_order_index\tsubscription_transactions_history_order_index\t8\ttenant_big.subscriptions.id\t21\t100.00\tNULL"
+ },
+ {
+  "ms": 60.6,
+  "uri": "/api/v2/branch-performance",
+  "sql": "select `subscription_id`, `created_at`, `amount` from `subscription_transactions` where `subscription_transactions`.`cancelled_at` is null and `subscription_transactions`.`reverses_id` is null and `subscription_transactions`.`type` not in ('payment', 'credit', 'discount', 'reading_discount', 'clearing', 'reversal') and (`subscription_transactions`.`type` != 'bank_audit_adjustment' or `subscription_transactions`.`amount` >= 0) and `amount` > 0 and `subscription_id` in (3501, 3502, 3503, 3504, 3505, 3506, 3507, 3508, 3509, 3510, 3511, 3512, 3513, 3514, 3515, 3516, 3517, 3518, 3519, 3520, 3521, 3522, 3523, 3524, 3525, 3526, 3527, 3528, 3529, 3530, 3531, 3532, 3533, 3534, 3535, 3536, 3537, 3538,",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscription_transactions\tNULL\trange\tsubscription_transactions_reverses_id_foreign,subscription_transactions_history_order_index,subscription_transactions_kind_index\tsubscription_transactions_history_order_index\t8\tNULL\t10500\t0.83\tUsing index condition; Using where; Using filesort"
+ },
+ {
+  "ms": 56.5,
+  "uri": "/api/v2/meter-readings",
+  "sql": "select status, COUNT(*) as reading_count from `meter_readings` where `subscription_id` in (select `subscriptions`.`id` from `subscriptions` where `status` = 'active') and `meter_readings`.`week_start` >= '2026-12-11' and `meter_readings`.`week_start` < '2026-12-12' group by `status`",
+  "explain": "id\tselect_type\ttable\tpartitions\ttype\tpossible_keys\tkey\tkey_len\tref\trows\tfiltered\tExtra\n1\tSIMPLE\tsubscriptions\tNULL\tindex\tPRIMARY\tsubscriptions_branch_id_status_index\t1030\tNULL\t9940\t10.00\tUsing where; Using index; Using temporary\n1\tSIMPLE\tmeter_readings\tNULL\tref\tmeter_readings_subscription_id_week_start_unique\tmeter_readings_subscription_id_week_start_unique\t8\ttenant_big.subscriptions.id\t11\t11.11\tUsing index condition"
+ }
+]

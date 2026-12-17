@@ -1,0 +1,3 @@
+
+ ERROR The company could not be backed up as it is now, so nothing was restored (--without-safety-backup skips it): ERROR The backup failed: mysqldump failed: mysqldump: Got error: 1049: Unknown database 'tenant_big' when selecting the database. 
+
