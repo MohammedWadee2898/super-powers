@@ -116,3 +116,12 @@
     outline: 2px solid var(--ma-brand);
     outline-offset: -2px;
 }
+
+/*
+ * A card with an open list (a select's options drawn inside it) rises above the cards after it: each glass card is
+ * its own stacking context, so without this the next card paints over the list and its options cannot be clicked.
+ */
+:is(.gl-tile, .gl-card, .gl-section):has(.gl-pop) {
+    position: relative;
+    z-index: 30;
+}
