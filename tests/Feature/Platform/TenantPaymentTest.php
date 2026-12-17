@@ -229,7 +229,7 @@ class TenantPaymentTest extends TestCase
         $this->company('north', TenantStatus::Active, ['ends_at' => $gaza]);
         $this->signInToThePanel();
 
-        $this->get($this->panel('/companies/north'))->assertInertia(fn (AssertableInertia $page) => $page->where('today', $gaza)->where('company.subscription.days_left', 0));
+        $this->get($this->panel('/companies/north'))->assertInertia(fn (AssertableInertia $page) => $page->where('today', $gaza)->where('currency', 'ILS')->where('company.subscription.days_left', 0));
         $this->post($this->panel('/companies/north/payments'), $this->payment(['paid_on' => $gaza]))->assertSessionHasNoErrors();
         $this->post($this->panel('/companies/north/payments'), $this->payment(['paid_on' => today()->addDays(2)->toDateString()]))->assertSessionHasErrors('paid_on');
     }

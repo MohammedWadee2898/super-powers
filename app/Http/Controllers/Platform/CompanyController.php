@@ -74,6 +74,7 @@ class CompanyController extends Controller
             // Undone from its receipt only (TenantPaymentController::show).
             'payments' => $billing ? $tenant->payments()->latest('id')->limit(50)->get()->map(fn (TenantPayment $payment): array => $payment->summary()) : null,
             'undoHours' => (int) config('platform.payment_undo_hours'),
+            'currency' => (string) config('platform.currency'),
             // The companies' business day: the payment's default date and its latest.
             'today' => CompanyLifecycle::today()->toDateString(),
             // Its audit lines (with addresses) only for the roles that read the audit log.

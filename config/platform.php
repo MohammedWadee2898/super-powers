@@ -31,6 +31,9 @@ return [
     // Hours during which a payment recorded by mistake can be undone.
     'payment_undo_hours' => (int) env('PLATFORM_PAYMENT_UNDO_HOURS', 24),
 
+    // The currency a company's payment is recorded in when its plan names none.
+    'currency' => env('PLATFORM_CURRENCY', 'ILS'),
+
     // How a suspended company reaches the platform to renew (the suspended page and the apps' message). None by default.
     'contact' => [
         'phone' => env('PLATFORM_CONTACT_PHONE'),

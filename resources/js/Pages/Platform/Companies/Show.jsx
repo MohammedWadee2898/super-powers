@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import PlatformLayout, { standalone } from '@/Components/Platform/PlatformLayout';
 import AuditLines from '@/Components/Platform/AuditLines';
 import { CheckBox, ChoiceSelect, ConfirmDialog, DangerKey, ListBody, ListCell, ListColumn, ListHeader, ListRow, ListTable, Notice, PayKey, PrimaryKey, SecondaryKey, StatusPill, TextInput, ViewKey, WhatsAppKey } from '@/Components/UI';
+import DateInput from '@/Components/UI/DateInput';
 import { daysPhrase, formatMoney } from '@/lib/format';
 import { operationId } from '@/lib/disconnections';
 import { StatePill, STATUS_TONES } from './Index';
@@ -13,7 +14,7 @@ import { StatePill, STATUS_TONES } from './Index';
  * archived one is brought back or deleted for good), its payments (each
  * extending its plan) and its plan, and what the panel did to it lately.
  */
-export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, undoHours, today, audit }) {
+export default function CompanyShow({ company, plans, statuses, paymentMethods, payments, undoHours, today, currency, audit }) {
     const { admin } = usePage().props;
     const archived = company.status === 'archived';
     const statusForm = useForm({ status: archived ? 'active' : company.status });
@@ -139,7 +140,7 @@ export default function CompanyShow({ company, plans, statuses, paymentMethods, 
                     </section>
                 )}
 
-                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} undoHours={undoHours} today={today} />}
+                {payments && <PaymentCard company={company} plans={plans} paymentMethods={paymentMethods} payments={payments} undoHours={undoHours} today={today} platformCurrency={currency} />}
 
                 {audit && (
                     <section className="sp-card sp-table-wrap sp-wide" aria-labelledby="company-audit">
@@ -234,7 +235,7 @@ function ContactCard({ company }) {
  * later of today and the plan's end and opens a closed company at once.
  * Then the company's payments, each with its receipt.
  */
-function PaymentCard({ company, plans, paymentMethods, payments, undoHours, today }) {
+function PaymentCard({ company, plans, paymentMethods, payments, undoHours, today, platformCurrency }) {
     const first = plans.find((plan) => plan.id === company.plan?.id) ?? plans[0];
     // The form's own token: sent twice (a double press), it records one payment.
     const [operation] = useState(operationId);
@@ -244,7 +245,7 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
         plan_id: first ? String(first.id) : '',
         months: String(first?.months ?? 1),
         amount: first?.price ?? '',
-        currency: first?.currency ?? 'USD',
+        currency: first?.currency ?? platformCurrency,
         method: paymentMethods[0]?.value ?? 'bank_transfer',
         paid_on: today,
         reference: '',
@@ -295,7 +296,11 @@ function PaymentCard({ company, plans, paymentMethods, payments, undoHours, toda
                     </div>
                     {field('amount', 'المبلغ', { type: 'number', min: 0, step: '0.01', dir: 'ltr', required: true })}
                     {field('currency', 'العملة', { dir: 'ltr', required: true, maxLength: 8 })}
-                    {field('paid_on', 'تاريخ الدفع', { type: 'date', dir: 'ltr', required: true, max: today })}
+                    <div className="sp-field">
+                        <label htmlFor="pay-paid_on">تاريخ الدفع</label>
+                        <DateInput id="pay-paid_on" name="paid_on" required max={today} value={form.data.paid_on} onChange={(day) => form.setData('paid_on', day)} />
+                        {form.errors.paid_on && <p className="sp-error" role="alert">{form.errors.paid_on}</p>}
+                    </div>
                     {field('reference', 'المرجع (اختياري)', { dir: 'ltr', maxLength: 120 })}
                 </div>
                 <CheckBox id="pay-open_ended" checked={form.data.open_ended} onChange={(event) => form.setData('open_ended', event.target.checked)}>
@@ -349,7 +354,7 @@ function DateField({ form, name, label }) {
     return (
         <div className="sp-field">
             <label htmlFor={name}>{label}</label>
-            <TextInput id={name} name={name} type="date" dir="ltr" value={form.data[name]} onChange={(event) => form.setData(name, event.target.value)} />
+            <DateInput id={name} name={name} value={form.data[name]} onChange={(day) => form.setData(name, day)} />
             {form.errors[name] && <p className="sp-error">{form.errors[name]}</p>}
         </div>
     );

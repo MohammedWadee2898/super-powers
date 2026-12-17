@@ -27,7 +27,7 @@ The owner's step-by-step guide, in Arabic, is `DEPLOY-LARAVEL-CLOUD.ar.md`; this
    - queue, cache and sessions: `QUEUE_CONNECTION=database`, `DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database` (or `redis`: it must support atomic locks, which `onOneServer` uses across servers; `file` and `array` do not work there), `SESSION_DRIVER=database`, `SESSION_DOMAIN` empty, `SESSION_SECURE_COOKIE=true`;
    - landing and mail: `LANDING_WHATSAPP_NUMBER`, `MAIL_*`;
    - backups and health: `BACKUP_DISK`, `BACKUP_KEEP_DAYS=14`, `HEALTH_TOKEN`;
-   - the companies' lifecycle (`config/platform.php`): `PLATFORM_TRIAL_DAYS=14`, `PLATFORM_REMINDER_DAYS=7,3,1`, `PLATFORM_GRACE_DAYS=7`, `PLATFORM_ARCHIVE_AFTER_DAYS=60`, `PLATFORM_PAYMENT_UNDO_HOURS=24`;
+   - the companies' lifecycle (`config/platform.php`): `PLATFORM_TRIAL_DAYS=14`, `PLATFORM_REMINDER_DAYS=7,3,1`, `PLATFORM_GRACE_DAYS=7`, `PLATFORM_ARCHIVE_AFTER_DAYS=60`, `PLATFORM_PAYMENT_UNDO_HOURS=24`, `PLATFORM_CURRENCY=ILS` (a payment's currency when its plan names none);
    - `LOG_LEVEL=warning`.
 
    Never commit secrets: the repository is public.
