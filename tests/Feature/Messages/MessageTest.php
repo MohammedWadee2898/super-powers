@@ -464,6 +464,21 @@ class MessageTest extends TestCase
         Queue::assertPushed(SendSubscriptionMessage::class, fn (SendSubscriptionMessage $job) => $job->message->is($failed));
     }
 
+    public function test_retries_are_limited_per_user(): void
+    {
+        $branchAdmin = User::factory()->branchAdmin()->create();
+        $colleague = User::factory()->branchAdmin()->create(['branch_id' => $branchAdmin->branch_id]);
+        $batch = MessageBatch::factory()->create(['branch_id' => $branchAdmin->branch_id]);
+        Queue::fake([SendSubscriptionMessage::class]);
+
+        foreach (range(1, 10) as $retry) {
+            $this->actingAs($branchAdmin)->post(route('messages.retry', $batch))->assertRedirect();
+        }
+
+        $this->actingAs($branchAdmin)->post(route('messages.retry', $batch))->assertTooManyRequests();
+        $this->actingAs($colleague)->post(route('messages.retry', $batch))->assertRedirect();
+    }
+
     public function test_an_unconfirmed_sms_is_settled_once_someone_has_checked(): void
     {
         $branchAdmin = User::factory()->branchAdmin()->create();
