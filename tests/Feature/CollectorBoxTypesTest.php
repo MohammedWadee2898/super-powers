@@ -225,6 +225,21 @@ class CollectorBoxTypesTest extends TestCase
         $this->assertDatabaseHas('cash_box_payments', ['id' => $entry->id, 'status' => 'rejected']);
     }
 
+    public function test_a_rejected_entry_reviewed_from_the_branch_view_is_announced_only_to_its_own_branch(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $otherHead = User::factory()->branchAdmin()->for(Branch::factory()->create())->create();
+        $owner = User::factory()->superAdmin()->create();
+        $entry = $this->entry($branch, $collector, CashBoxType::Clearing);
+        Notification::fake([BranchClosingNotification::class]);
+
+        $this->actingAs($owner)->put(route('branch-view.update'), ['branch_id' => $branch->id]);
+        $this->action($owner, $branch, 'electronic', $entry->id, ['status' => 'rejected'])->assertSessionHasNoErrors();
+
+        Notification::assertSentTo([$head, $owner], BranchClosingNotification::class);
+        Notification::assertNotSentTo($otherHead, BranchClosingNotification::class);
+    }
+
     public function test_branch_admin_can_review_and_receive_entries_in_own_box(): void
     {
         [$branch, $head] = $this->start();

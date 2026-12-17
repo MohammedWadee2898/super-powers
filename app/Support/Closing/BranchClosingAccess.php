@@ -3,8 +3,12 @@
 namespace App\Support\Closing;
 
 use App\Enums\PermissionKey;
+use App\Enums\UserRole;
 use App\Models\ClosingSetting;
 use App\Models\User;
+use App\Support\Platform\PlanFeatures;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class BranchClosingAccess
 {
@@ -16,6 +20,26 @@ class BranchClosingAccess
     public static function manage(User $user, int $branchId): bool
     {
         return $user->is_active && ($user->isSuperAdmin() || ($user->hasPermission(PermissionKey::ManageBranchClosings) && $user->workBranchId() === $branchId));
+    }
+
+    /**
+     * The active users who manage the branch's closings by their own
+     * account: the Super Admins and the branch's own staff holding "Manage
+     * Branch Closings". Unlike `manage()`, it never asks `workBranchId()`,
+     * which answers for the request's actor, not for these users.
+     *
+     * @return Collection<int, User>
+     */
+    public static function managers(int $branchId): Collection
+    {
+        $branchStaffMayManage = app(PlanFeatures::class)->allowsPermission(PermissionKey::ManageBranchClosings);
+
+        return User::query()->where('is_active', true)
+            ->where(fn (Builder $query) => $query->where('role', UserRole::SuperAdmin)
+                ->when($branchStaffMayManage, fn (Builder $query) => $query->orWhere(fn (Builder $inBranch) => $inBranch
+                    ->where('branch_id', $branchId)
+                    ->whereHas('permissions', fn (Builder $permission) => $permission->where('key', PermissionKey::ManageBranchClosings->value)))))
+            ->get();
     }
 
     /**
