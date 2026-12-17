@@ -367,6 +367,8 @@ class BranchReportTest extends TestCase
 
         $this->assertCount(8, $expected);
         $this->assertSame($expected, FinancialReportPage::exportRows($lines)->all());
+        // The Excel editor's pages carry the same rows.
+        $this->assertSame($expected, $this->actingAs($this->preparer())->getJson(route('reports.lines', ['from' => '2026-09-30', 'to' => '2026-10-01']))->assertOk()->json('lines'));
     }
 
     public function test_the_excel_editor_gets_every_line_oldest_first_with_the_pages_filters(): void

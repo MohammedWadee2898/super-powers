@@ -46,21 +46,6 @@ class FinancialReportPage
     }
 
     /**
-     * What the download loads with each chunk of lines: the names every
-     * line shows. What only some descriptions read comes from
-     * loadDescriptionDetails(), for those lines alone.
-     *
-     * @return array<int|string, mixed>
-     */
-    public static function exportRelations(): array
-    {
-        return [
-            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches()->select(['id', 'branch_id', 'meter_box_id', 'full_name', 'subscription_name', 'account_number']),
-            'subscription.meterBox:id,box_number', 'branch:id,name', 'recordedBy:id,name',
-        ];
-    }
-
-    /**
      * Loads what LinePresenter::description() reads, only for the lines of
      * the types that read it, so a large download does not query and build
      * relations that most of its lines never use.
@@ -390,7 +375,7 @@ class FinancialReportPage
     {
         ['chosen' => $chosen, 'from' => $from, 'to' => $to, 'kind' => $kind] = self::filters($request, FinancialReportAccess::branches($request->user()));
         $lines = (new BranchReport($chosen, $from, $to))->lines($kind)
-            ->with(self::exportRelations())
+            ->with(self::rowRelations())
             ->orderBy('subscription_transactions.created_at')
             ->orderBy('subscription_transactions.id');
 
