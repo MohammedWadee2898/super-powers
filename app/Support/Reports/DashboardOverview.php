@@ -183,6 +183,7 @@ class DashboardOverview
         $now = $current->collections(includeReceipts: false);
         $before = $previous->collections(includeReceipts: false);
         $previousDays = array_column($previous->days(), 'payments');
+        $currentDays = $current->days();
 
         return [
             'total' => Money::amount($now['total']),
@@ -196,8 +197,8 @@ class DashboardOverview
                 'date' => $day['day'],
                 'value' => Money::amount($day['payments']),
                 'previous' => Money::amount($previousDays[$index] ?? '0'),
-            ], $current->days(), array_keys($current->days())),
-            'byBranch' => $this->branches->count() > 1 ? $this->collectionsByBranch($now['total']) : null,
+            ], $currentDays, array_keys($currentDays)),
+            'byBranch' => $this->branches->count() > 1 ? $this->collectionsByBranch($current, $now['total']) : null,
             'byCollector' => $this->branches->count() === 1
                 ? collect($now['collectors'])->take(8)->map(fn (array $collector): array => [
                     'name' => $collector['name'],
@@ -212,11 +213,11 @@ class DashboardOverview
     /**
      * @return array<int, array{id: int, name: string, governorate: ?string, total: string, share: int}>
      */
-    private function collectionsByBranch(string $total): array
+    private function collectionsByBranch(BranchReport $current, string $total): array
     {
         return $this->branches
-            ->map(function (Branch $branch) use ($total): array {
-                $collected = Money::amount((new BranchReport(collect([$branch]), $this->from, $this->today))->collections(includeReceipts: false)['total']);
+            ->map(function (Branch $branch) use ($current, $total): array {
+                $collected = Money::amount($current->only($branch)->collections(includeReceipts: false)['total']);
 
                 return [
                     'id' => $branch->id,

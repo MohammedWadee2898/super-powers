@@ -61,6 +61,13 @@ class BranchReport
     private ?Collection $rows = null;
 
     /**
+     * When each of the period's days ends, by branch (dayEnds()).
+     *
+     * @var array<int, array<string, string>>
+     */
+    private array $dayEnds = [];
+
+    /**
      * @param  Collection<int, Branch>  $branches
      */
     public function __construct(
@@ -301,7 +308,7 @@ class BranchReport
      */
     public function days(): array
     {
-        $byDay = $this->rows()->groupBy(fn (object $row): string => $this->periodsOf($row)->dayOf($row->created_at));
+        $byDay = $this->rows()->groupBy('day');
         $balance = $this->openingBalance();
         $days = [];
 
@@ -358,26 +365,91 @@ class BranchReport
     /**
      * Whether a line counts as a correction rather than under its type: a
      * reversal, or a line cancelled before the day it was recorded on ended.
+     * Worked out once per line when the lines are read (rows()).
      */
     private function isCorrection(object $row): bool
     {
-        $periods = $this->periodsOf($row);
-
-        return $row->reverses_id !== null
-            || ($row->cancelled_at !== null && CarbonImmutable::parse($row->cancelled_at, 'UTC')->lessThan($periods->dayEnd($periods->dayOf($row->created_at))));
+        return $row->isCorrection;
     }
 
     /**
+     * The period's lines, each with the business day it counts on (`day`,
+     * by its branch's cut-off) and whether it counts as a correction, worked
+     * out once by comparing the UTC moments as text with the ends of the
+     * period's days, so the sections that walk the lines do no date maths.
+     *
      * @return Collection<int, object>
      */
     private function rows(): Collection
     {
         return $this->rows ??= $this->lines()->toBase()
             ->select([
-                'subscription_transactions.id', 'type', 'amount', 'payment_method', 'bank_name', 'currency', 'currency_amount',
-                'recorded_by', 'reverses_id', 'cancelled_at', 'subscription_transactions.created_at', 'subscription_transactions.branch_id',
+                'subscription_transactions.id', 'subscription_transactions.type', 'subscription_transactions.amount', 'payment_method', 'bank_name', 'currency', 'currency_amount',
+                'recorded_by', 'reverses_id', 'subscription_transactions.cancelled_at', 'subscription_transactions.created_at', 'subscription_transactions.branch_id',
             ])
-            ->get();
+            ->get()
+            ->each(function (object $row): void {
+                $ends = $this->dayEnds((int) $row->branch_id);
+                $row->day = self::dayEndingAfter($ends, self::moment($row->created_at));
+                $row->isCorrection = $row->reverses_id !== null
+                    || ($row->cancelled_at !== null && self::moment($row->cancelled_at) < $ends[$row->day]);
+            });
+    }
+
+    /**
+     * The same report for one of its branches, from the lines already read.
+     */
+    public function only(Branch $branch): self
+    {
+        $report = new self(collect([$branch]), $this->from, $this->to);
+        $report->rows = $this->rows()->filter(fn (object $row): bool => (int) $row->branch_id === $branch->id)->values();
+
+        return $report;
+    }
+
+    /**
+     * When each day of the period ends for the branch, as UTC text
+     * (Y-m-d H:i:s), by day, in order.
+     *
+     * @return array<string, string>
+     */
+    private function dayEnds(int $branchId): array
+    {
+        if (! isset($this->dayEnds[$branchId])) {
+            $periods = ClosingPeriods::for($branchId);
+            $this->dayEnds[$branchId] = [];
+            foreach (ClosingPeriods::days($this->from, $this->to) as $day) {
+                $this->dayEnds[$branchId][$day] = $periods->dayEnd($day)->utc()->format('Y-m-d H:i:s');
+            }
+        }
+
+        return $this->dayEnds[$branchId];
+    }
+
+    /**
+     * The first day that ends after the moment: the day it belongs to.
+     *
+     * @param  array<string, string>  $ends
+     */
+    private static function dayEndingAfter(array $ends, string $moment): string
+    {
+        $days = array_keys($ends);
+        [$low, $high] = [0, count($days) - 1];
+        while ($low < $high) {
+            $middle = intdiv($low + $high, 2);
+            if ($ends[$days[$middle]] > $moment) {
+                $high = $middle;
+            } else {
+                $low = $middle + 1;
+            }
+        }
+
+        return $days[$low];
+    }
+
+    private static function moment(string $stored): string
+    {
+        return substr($stored, 0, 19);
     }
 
     /**
@@ -386,14 +458,6 @@ class BranchReport
     private function branchIds(): array
     {
         return $this->branches->pluck('id')->all();
-    }
-
-    /**
-     * The days of the branch a line belongs to.
-     */
-    private function periodsOf(object $row): ClosingPeriods
-    {
-        return ClosingPeriods::for((int) $row->branch_id);
     }
 
     /**

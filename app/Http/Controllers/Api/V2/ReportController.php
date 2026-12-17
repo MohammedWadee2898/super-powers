@@ -144,7 +144,7 @@ class ReportController extends Controller
             'flow' => $chosen->isEmpty() ? null : SnakeKeys::of($report->flow()),
             'collections' => SnakeKeys::of($collections),
             'comparison' => $collections === null ? null : SnakeKeys::of(FinancialReportPage::comparison($chosen, $collections, $period['comparison'])),
-            'branch_summary' => $chosen->count() > 1 ? SnakeKeys::of(FinancialReportPage::branchSummary($chosen, $from, $to)) : [],
+            'branch_summary' => $chosen->count() > 1 ? SnakeKeys::of(FinancialReportPage::branchSummary($report, $chosen)) : [],
             'can_export' => FinancialReportAccess::export($request->user()),
         ]);
     }

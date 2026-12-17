@@ -14,7 +14,6 @@ use App\Support\Ledger\LedgerAmounts;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Queries\DataTableFilters;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
@@ -273,15 +272,16 @@ class FinancialReportPage
     }
 
     /**
-     * Each chosen branch's flow and collections, for a report over several branches.
+     * Each chosen branch's flow and collections, for a report over several
+     * branches, from the lines the report already read.
      *
      * @param  Collection<int, Branch>  $chosen
      * @return Collection<int, array{id: int, name: string, flow: array<string, mixed>, collections: array<string, mixed>}>
      */
-    public static function branchSummary(Collection $chosen, CarbonInterface $from, CarbonInterface $to): Collection
+    public static function branchSummary(BranchReport $report, Collection $chosen): Collection
     {
-        return $chosen->map(function (Branch $item) use ($from, $to): array {
-            $branchReport = new BranchReport(collect([$item]), $from, $to);
+        return $chosen->map(function (Branch $item) use ($report): array {
+            $branchReport = $report->only($item);
 
             return [
                 'id' => $item->id,

@@ -43,7 +43,7 @@ function Actions({ title, section, columns, exportRows, identity = '' }) {
     if (section === 'statement' && reportStatement) params.set('subscription', reportStatement.subscription.id);
     return <div className="flex flex-wrap items-center gap-2">
         <InfoTip label="معلومة عن التقرير">{reportHelp[section]}</InfoTip>
-        <TableExportActions title={title} showExcel={canExport} excelProps={{ storageKey: `reports:${section}`, templateKind: 'reports', loadParts: async () => { const rows = await loadExportRows(); return [detailExcelPart(section, title, columns, exportRows ? exportRows(rows) : rows)]; }, meta: { lines: [scopeLabel, identity, detailTable?.active ? 'الحركات المطابقة للبحث والفلاتر؛ الأرصدة تاريخية' : '', `${filters.from} – ${filters.to}`].filter(Boolean), criteria: [['الفرع', scopeLabel], ...(identity ? [['الحساب', identity]] : []), ['من', filters.from], ['إلى', filters.to]] } }} printHref={printUrl(title, `/reports?${params}`)} />
+        <TableExportActions title={title} showExcel={canExport} showPrint={canExport} excelProps={{ storageKey: `reports:${section}`, templateKind: 'reports', loadParts: async () => { const rows = await loadExportRows(); return [detailExcelPart(section, title, columns, exportRows ? exportRows(rows) : rows)]; }, meta: { lines: [scopeLabel, identity, detailTable?.active ? 'الحركات المطابقة للبحث والفلاتر؛ الأرصدة تاريخية' : '', `${filters.from} – ${filters.to}`].filter(Boolean), criteria: [['الفرع', scopeLabel], ...(identity ? [['الحساب', identity]] : []), ['من', filters.from], ['إلى', filters.to]] } }} printHref={printUrl(title, `/reports?${params}`)} />
     </div>;
 }
 

@@ -7,6 +7,7 @@ use App\Enums\CorrectionReason;
 use App\Enums\DiscountMethod;
 use App\Enums\PermissionKey;
 use App\Enums\TransactionAction;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Branch;
 use App\Models\Closing;
 use App\Models\ClosingSetting;
@@ -613,6 +614,27 @@ class BranchReportTest extends TestCase
             ->where('detailTable.totals.balance', '120.00')
             ->where('printData.rows.2.cells.الرصيد عليه', '120.00'));
         $this->get(route('reports.index', ['section' => 'debts', 'search' => ['invalid']]))->assertSessionHasErrors('search');
+    }
+
+    public function test_viewing_without_the_export_permission_gets_the_screen_but_not_the_excel_rows_or_a_full_print(): void
+    {
+        $this->at('2026-10-01 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '10', null));
+        $viewer = User::factory()->accountant()->create(['branch_id' => $this->north->id]);
+        $viewer->permissions()->sync(Permission::idsFor([PermissionKey::ViewFinancialReports]));
+        $this->actingAs($viewer);
+
+        $this->get(route('reports.index', ['section' => 'debts']))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('canExport', false)
+            ->has('detailTable.rows', 1));
+        $this->get(route('reports.index', ['section' => 'debts']), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Reports/Index',
+            'X-Inertia-Partial-Data' => 'detailExport',
+        ])->assertForbidden();
+        $this->get(route('reports.index', ['section' => 'debts', 'print' => 1]))->assertForbidden();
+        $this->get(route('reports.index', ['print' => 1, 'print_view' => 'lines', 'per_page' => 100]))->assertForbidden();
+        $this->get(route('reports.export'))->assertForbidden();
     }
 
     public function test_detail_tables_send_one_page_and_load_every_matching_row_only_for_export(): void

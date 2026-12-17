@@ -44,6 +44,9 @@ class ReportController extends Controller
     public function index(ViewFinancialReportRequest $request): InertiaResponse
     {
         $section = $request->validated('section') ?? 'overview';
+        $canExport = FinancialReportAccess::export($request->user());
+        // Printing every row is a copy of the report like the Excel and CSV files: it needs the export permission too.
+        abort_if($request->boolean('print') && ! $canExport, 403);
         $branches = FinancialReportAccess::branches($request->user());
         ['chosen' => $chosen, 'branch' => $branch, 'from' => $from, 'to' => $to, 'today' => $today, 'kind' => $kind] = FinancialReportPage::filters($request, $branches);
         $report = new BranchReport($chosen, $from, $to);
@@ -64,7 +67,7 @@ class ReportController extends Controller
         $summary = $chosen->isNotEmpty() && in_array($section, ['overview', 'collections', 'movements'], true);
         $collections = $summary ? $report->collections() : null;
         $comparison = $collections === null ? null : FinancialReportPage::comparison($chosen, $collections, $period['comparison']);
-        $branchSummary = $summary && $chosen->count() > 1 ? FinancialReportPage::branchSummary($chosen, $from, $to) : collect();
+        $branchSummary = $summary && $chosen->count() > 1 ? FinancialReportPage::branchSummary($report, $chosen) : collect();
         $flow = $summary ? $report->flow() : null;
         $scopeLabel = $chosen->count() === 1 ? $chosen->first()->name : 'كل الفروع';
         $transactions = $summary
@@ -127,7 +130,7 @@ class ReportController extends Controller
             'reportAccounts' => $accountDirectory,
             'accountFilters' => $accountDirectory !== null ? DataTableFilters::dataTableState($request, 'account_number') : null,
             'detailTable' => $detailTable === null ? null : FinancialReportPage::detailTablePage($request, $detailTable),
-            'detailExport' => Inertia::optional(fn (): ?Collection => $detailTable['rows'] ?? null),
+            'detailExport' => Inertia::optional(fn (): ?Collection => $canExport ? ($detailTable['rows'] ?? null) : abort(403)),
             'debts' => $debtData === null ? null : Arr::except($debtData, 'rows'),
             'boxData' => $boxData === null ? null : Arr::except($boxData, 'rows'),
             'reportStatement' => $statementData === null ? null : Arr::except($statementData, 'lines'),
@@ -136,7 +139,7 @@ class ReportController extends Controller
             'filters' => ['branch' => $branch, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'kind' => $kind],
             'scopeLabel' => $scopeLabel,
             'branchScope' => BranchScope::shownTo($request->user()) ? BranchScope::describe($chosen) : null,
-            'canExport' => FinancialReportAccess::export($request->user()),
+            'canExport' => $canExport,
             'period' => $period,
             'comparison' => $comparison,
             'printData' => $printData,

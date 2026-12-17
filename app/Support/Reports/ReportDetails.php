@@ -35,14 +35,16 @@ class ReportDetails
         foreach ($this->branches as $branch) {
             $periods = ClosingPeriods::for($branch);
             $end = $periods->dayEnd($this->to)->utc();
-            Subscription::query()->where('branch_id', $branch->id)->orderBy('id')->chunkById(300, function (Collection $subscriptions) use (&$rows, &$credit, &$creditCount, $branch, $periods, $end): void {
+            $endText = $end->format('Y-m-d H:i:s');
+            Subscription::query()->where('branch_id', $branch->id)->orderBy('id')->chunkById(500, function (Collection $subscriptions) use (&$rows, &$credit, &$creditCount, $branch, $periods, $end, $endText): void {
                 $balances = SubscriptionTransaction::query()->whereIn('subscription_id', $subscriptions->pluck('id')->all())
                     ->where('created_at', '<', $end)->groupBy('subscription_id')
                     ->selectRaw('subscription_id, SUM(amount) as balance')->pluck('balance', 'subscription_id')
                     ->map(fn (mixed $sum): int => Closing::cents((string) $sum));
+                // Plain rows, not models: a quarter's lines of every debtor are read here.
                 $lines = SubscriptionTransaction::query()->whereIn('subscription_id', $balances->filter(fn (int $balance): bool => $balance > 0)->keys()->all())
-                    ->where('created_at', '<', $end)->orderByDesc('created_at')->orderByDesc('id')
-                    ->get(['id', 'subscription_id', 'type', 'amount', 'created_at', 'cancelled_at', 'reverses_id'])->groupBy('subscription_id');
+                    ->where('created_at', '<', $end)->orderByDesc('created_at')->orderByDesc('id')->toBase()
+                    ->get(['subscription_id', 'type', 'amount', 'created_at', 'cancelled_at', 'reverses_id'])->groupBy('subscription_id');
                 foreach ($subscriptions as $subscription) {
                     $balance = $balances->get($subscription->id, 0);
                     if ($balance <= 0) {
@@ -52,14 +54,14 @@ class ReportDetails
                         continue;
                     }
                     $standing = $lines->get($subscription->id, collect())
-                        ->filter(fn (SubscriptionTransaction $line): bool => $line->cancelled_at === null || $line->cancelled_at->greaterThanOrEqualTo($end));
-                    $lastPayment = $standing->first(fn (SubscriptionTransaction $line): bool => $line->type === SubscriptionTransaction::TYPE_PAYMENT);
+                        ->filter(fn (object $line): bool => $line->cancelled_at === null || substr($line->cancelled_at, 0, 19) >= $endText);
+                    $lastPayment = $standing->first(fn (object $line): bool => $line->type === SubscriptionTransaction::TYPE_PAYMENT);
                     $lastPayment = $lastPayment ? $periods->dayOf($lastPayment->created_at) : null;
                     ['buckets' => $buckets, 'oldestDays' => $oldestDays] = DebtAging::split(
                         $balance,
                         $standing->lazy()
-                            ->filter(fn (SubscriptionTransaction $line): bool => $line->reverses_id === null && ! in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true) && Closing::cents($line->amount) > 0)
-                            ->map(fn (SubscriptionTransaction $line): array => ['day' => $periods->dayOf($line->created_at), 'cents' => Closing::cents($line->amount)]),
+                            ->filter(fn (object $line): bool => $line->reverses_id === null && ! in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true) && Closing::cents($line->amount) > 0)
+                            ->map(fn (object $line): array => ['day' => $periods->dayOf($line->created_at), 'cents' => Closing::cents($line->amount)]),
                         fn (string $day): int => max(0, (int) ClosingPeriods::date($day)->diffInDays($this->to)),
                     );
                     $rows->push([
