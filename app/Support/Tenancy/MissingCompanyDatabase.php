@@ -13,14 +13,12 @@ use Throwable;
 
 /**
  * A company whose database is gone (dropped, or not yet restored) answers
- * 503 «الشركة غير متاحة مؤقتاً» — a page on the website and the JSON error
+ * 503 "The company is temporarily unavailable" — a page on the website and the JSON error
  * in the APIs — instead of a 500, and is logged as that company's problem
  * rather than the platform's.
  */
 class MissingCompanyDatabase
 {
-    public const MESSAGE = 'الشركة غير متاحة مؤقتاً';
-
     /**
      * Whether the failure is the company's database not existing: MySQL's
      * 1049 "Unknown database" or PostgreSQL's 3D000, anywhere in the chain.
@@ -61,15 +59,16 @@ class MissingCompanyDatabase
     public static function render(Request $request): Response
     {
         tenancy()->end();
+        $message = __('The company is temporarily unavailable');
         $headers = ['Retry-After' => '300'];
 
         if (ApiErrors::handles($request)) {
-            return ApiErrors::render(new ApiError(503, 'server_error', self::MESSAGE, headers: $headers), $request);
+            return ApiErrors::render(new ApiError(503, 'server_error', $message, headers: $headers), $request);
         }
         if ($request->is('api/*') || $request->expectsJson()) {
-            return response()->json(['message' => self::MESSAGE], 503, $headers);
+            return response()->json(['message' => $message], 503, $headers);
         }
 
-        return response()->view('errors.company-unavailable', ['message' => self::MESSAGE], 503, $headers);
+        return response()->view('errors.company-unavailable', ['message' => $message], 503, $headers);
     }
 }

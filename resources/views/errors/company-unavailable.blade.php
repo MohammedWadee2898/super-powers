@@ -17,7 +17,7 @@
 <body>
     <main>
         <h1>{{ $message }}</h1>
-        <p>نعمل على إعادة الخدمة. أعد المحاولة بعد قليل، وإن استمر ذلك فتواصل مع إدارة الشركة.</p>
+        <p>{{ __('We are restoring the service. Try again shortly; if it continues, contact the company\'s management.') }}</p>
     </main>
 </body>
 </html>
