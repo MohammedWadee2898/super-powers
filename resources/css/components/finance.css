@@ -311,7 +311,7 @@
 }
 
 .gl-eq-note {
-    margin: -6px 0 16px;
+    margin: 0 0 16px;
     color: var(--ma-muted);
     font-size: 12.5px;
     line-height: 1.7;
