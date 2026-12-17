@@ -303,6 +303,18 @@ class CollectorBoxTypesTest extends TestCase
         $this->actingAs(User::factory()->collector()->create())->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertNotFound();
     }
 
+    public function test_someone_elses_box_opens_as_its_report_for_those_who_see_the_branchs_boxes(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $entry = $this->entry($branch, $collector, CashBoxType::Cash);
+        $report = route('payments.cash-boxes.report', ['box' => $entry->cash_box_id]);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertRedirect($report);
+        $this->get($report)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('report.boxId', $entry->cash_box_id));
+        $this->actingAs($head)->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertRedirect($report);
+        $this->actingAs(User::factory()->branchAdmin()->create())->get($report)->assertNotFound();
+    }
+
     public function test_user_with_record_collections_permission_gets_boxes_whatever_role(): void
     {
         [$branch] = $this->start();

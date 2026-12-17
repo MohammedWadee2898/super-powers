@@ -103,11 +103,16 @@ class CashBoxController extends Controller
      * box's details and every entry as a spreadsheet, and `?print_all=1`
      * lists every entry for the printout.
      */
-    public function showCashBox(Request $request, CashBox $cashBox): InertiaResponse|StreamedResponse
+    public function showCashBox(Request $request, CashBox $cashBox): InertiaResponse|StreamedResponse|RedirectResponse
     {
-        $this->authorize('viewOwnCashBoxes', Subscription::class);
         $actor = $request->user();
-        abort_unless($cashBox->user_id === $actor->id && $cashBox->branch_id === $actor->workBranchId(), 404);
+        $ownBox = $cashBox->user_id === $actor->id && $cashBox->branch_id === $actor->workBranchId();
+        // Someone else's box (or one from another branch) opens as its report for those who see the branch's boxes; the report checks their reach.
+        if (! $ownBox && BranchClosingAccess::view($actor)) {
+            return redirect()->route('payments.cash-boxes.report', ['box' => $cashBox->id]);
+        }
+        $this->authorize('viewOwnCashBoxes', Subscription::class);
+        abort_unless($ownBox, 404);
         $this->workflow->refresh($cashBox->branch_id);
         $cashBox->refresh()->loadCount(['payments' => fn ($entries) => $entries->visibleInBox()]);
         $entryQuery = $cashBox->payments()->visibleInBox()->with(['transaction.subscription:id,full_name,subscription_name,account_number', 'transaction.recordedBy:id,name'])
