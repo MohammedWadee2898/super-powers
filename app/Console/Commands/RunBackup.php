@@ -3,8 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Console\Concerns\RunsInEveryTenant;
+use App\Support\Operations\Heartbeat;
+use App\Support\Platform\CompanyArchive;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -14,14 +17,29 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use Phar;
 use PharData;
 use RuntimeException;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 class RunBackup extends Command
 {
-    use RunsInEveryTenant;
+    use RunsInEveryTenant {
+        execute as runInEveryTenant;
+    }
 
     /** Where the backups are kept, on the local disk (and on the off-server one). */
     public const DIRECTORY = 'backups';
+
+    /**
+     * The folders a file backup leaves out, and a restore leaves as they
+     * are: the backups themselves, and the final backups of an archived
+     * company (CompanyArchive), which would otherwise be packed again into
+     * every nightly backup.
+     */
+    public const KEPT_APART = [self::DIRECTORY, CompanyArchive::DIRECTORY];
+
+    /** How long a full run may hold its lock: a run cut off (a restart) frees it by then, well before the next night. */
+    private const LOCK_SECONDS = 6 * 3600;
 
     /** The parts of one backup, by their file names (the stamp is the first group); backup:restore finds them by these. */
     public const PARTS = [
@@ -78,13 +96,9 @@ class RunBackup extends Command
             }
 
             $this->store($made, 'local');
-            $disk = $this->option('no-upload') ? null : config('powercollect.backup.disk');
+            $disk = $this->offServerDisk();
 
-            if ($disk !== null && $disk !== '') {
-                if ($disk === 'public' || config("filesystems.disks.{$disk}.visibility") === 'public') {
-                    throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups. Set BACKUP_DISK to a private disk.");
-                }
-
+            if ($disk !== null) {
                 $this->store($made, $disk);
                 $this->components->twoColumnDetail('Sent to', $disk);
             }
@@ -101,6 +115,65 @@ class RunBackup extends Command
         } finally {
             File::deleteDirectory($work);
         }
+    }
+
+    /**
+     * A full run (every company, then the platform) is checked before any
+     * company is dumped, runs once at a time (a manual run beside the
+     * nightly one would write the same file names in the same second), and
+     * leaves the backup's heartbeat, so a successful manual run clears the
+     * health check's failed backup as the scheduled one does.
+     */
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        if (tenancy()->initialized) {
+            return $this->runInEveryTenant($input, $output);
+        }
+
+        try {
+            $this->offServerDisk();
+        } catch (RuntimeException $exception) {
+            $this->components->error('The backup failed: '.$exception->getMessage());
+            Heartbeat::record('backup:run', false);
+
+            return self::FAILURE;
+        }
+
+        $lock = Cache::lock('backup:run:running', self::LOCK_SECONDS);
+        if (! $lock->get()) {
+            $this->components->error('Another backup is running; nothing was done.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            $result = $this->runInEveryTenant($input, $output);
+        } finally {
+            $lock->release();
+        }
+
+        Heartbeat::record('backup:run', $result === self::SUCCESS);
+
+        return $result;
+    }
+
+    /**
+     * The off-server disk this run sends the backups to, or none; a public
+     * disk is refused, as anyone could download the backups from it.
+     */
+    private function offServerDisk(): ?string
+    {
+        $disk = $this->option('no-upload') ? null : config('powercollect.backup.disk');
+
+        if ($disk === null || $disk === '') {
+            return null;
+        }
+
+        if ($disk === 'public' || config("filesystems.disks.{$disk}.visibility") === 'public') {
+            throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups. Set BACKUP_DISK to a private disk.");
+        }
+
+        return $disk;
     }
 
     /**
@@ -126,6 +199,18 @@ class RunBackup extends Command
                 }
             }
         }
+    }
+
+    /** Whether a path of a disk (from its root) lies in a folder kept apart. */
+    public static function isKeptApart(string $path): bool
+    {
+        foreach (self::KEPT_APART as $folder) {
+            if ($path === $folder || str_starts_with($path, $folder.'/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The database as a file in the working folder (absolute path). */
@@ -195,7 +280,7 @@ class RunBackup extends Command
         $source = Storage::disk($sourceDisk);
         $suffix = $sourceDisk === 'local' ? 'files' : 'public-files';
         $tar = "{$directory}/powercollect-{$stamp}-{$suffix}.tar";
-        $files = array_values(array_filter($source->allFiles(), fn (string $path): bool => ! str_starts_with($path, self::DIRECTORY.'/')));
+        $files = array_values(array_filter($source->allFiles(), fn (string $path): bool => ! self::isKeptApart($path)));
 
         if ($source->getAdapter() instanceof LocalFilesystemAdapter) {
             $root = rtrim($source->path(''), '/');
@@ -213,8 +298,9 @@ class RunBackup extends Command
 
         $archive = new PharData($tar);
         if (File::isDirectory($root)) {
-            // Only the disk's own backups folder is left out, matched from the disk's root.
-            $archive->buildFromDirectory($root, '#^(?!'.preg_quote($root.'/'.self::DIRECTORY, '#').'(/|$))#');
+            // Only the folders kept apart are left out, matched from the disk's root.
+            $apart = implode('|', array_map(fn (string $folder): string => preg_quote($root.'/'.$folder, '#'), self::KEPT_APART));
+            $archive->buildFromDirectory($root, '#^(?!(?:'.$apart.')(/|$))#');
         }
 
         if (count($archive) === 0) {
