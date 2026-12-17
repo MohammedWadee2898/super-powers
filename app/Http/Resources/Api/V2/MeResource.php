@@ -59,7 +59,8 @@ class MeResource extends JsonResource
                 PermissionKey::cases(),
                 fn (PermissionKey $key): bool => ! $key->isRetired() && $user->hasPermission($key),
             ))),
-            'plan' => app(PlanFeatures::class)->plan(),
+            // `limits` is an object in the contract: an empty one must be sent as {} and not as [].
+            'plan' => (static fn (array $plan): array => [...$plan, 'limits' => (object) $plan['limits']])(app(PlanFeatures::class)->plan()),
             // The company's subscription to the platform, for its Super Admins (the app's banner); null for others or without an end.
             'subscription' => app(CompanyLifecycle::class)->forUser($user),
             'screens' => app(ScreenCatalog::class)->for($user),

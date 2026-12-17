@@ -18,8 +18,9 @@ info:
     - كل الطلبات التالية تذهب إلى `api_base_url`؛ **المضيف (Host) هو ما يحدد الشركة**، كما في
       الويب (القسم 6). لا يوجد رأس `X-Tenant`: رأس يرسله العميل لا يصلح لاختيار قاعدة بيانات.
     - التوكن مخزّن في قاعدة الشركة نفسها، فتوكن شركة لا يعمل على مضيف شركة أخرى (401).
-    - شركة في فترة السماح: القراءة مسموحة والكتابة ترجع 423 `tenant_read_only`.
-      شركة موقوفة: كل الطلبات ترجع 423 `tenant_suspended` عدا `/brand` و`/app/version` و`/auth/logout`.
+    - شركة في فترة السماح: تعمل كاملة (قراءة وكتابة)، والتطبيق يعرض تنبيه الاشتراك للمدير العام فقط (`/me` → `subscription`).
+      شركة موقوفة: كل الطلبات ترجع 423 `tenant_suspended` عدا `/brand` و`/app/version` و`/auth/logout`
+      على عنوان الشركة (ليعرض التطبيق شاشة الإيقاف ويعرف إن كان تحديثه إلزامياً).
 
     ## الرؤوس
     | الرأس | إلزامي | المعنى |
@@ -370,6 +371,7 @@ paths:
       responses:
         '204': { description: تم الخروج }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /me:
     get:
@@ -431,6 +433,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /diagnostics:
     post:
@@ -625,6 +628,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-distribution:
     get:
@@ -715,6 +719,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-cycles/{cycle}/assignments/approve:
     post:
@@ -759,6 +764,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /meter-readings:
     get:
@@ -873,6 +879,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-cycles/current:
     get:
@@ -994,6 +1001,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── collections ─────────────────────────────
   /subscriptions:
@@ -1074,6 +1082,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}:
     get:
@@ -1132,6 +1141,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/transactions:
     get:
@@ -1236,6 +1246,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/new:
     get:
@@ -1391,6 +1402,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /tariff-segments/{segment}:
     put:
@@ -1423,6 +1435,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/payments:
     post:
@@ -1534,6 +1547,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/discounts:
     post:
@@ -1569,6 +1583,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/clearings:
     post:
@@ -1605,6 +1620,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /payments/reference-status:
     get:
@@ -1677,6 +1693,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /collections/today:
     get:
@@ -1961,6 +1978,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /audit-notes/{note}/reply:
     post:
@@ -1996,6 +2014,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /branches/{branch}/cash-boxes:
     get:
@@ -2074,6 +2093,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /cash-boxes/{box}/audit:
     post:
@@ -2106,6 +2126,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /period-audits:
     post:
@@ -2141,6 +2162,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /cash-box-entries/{entry}/bank-audit:
     get:
@@ -2220,6 +2242,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── management (5b) ─────────────────────────────
   /dashboard:
@@ -2801,6 +2824,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /disconnection-lists/{list}/items/warn:
     post:
@@ -2902,6 +2926,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── system ─────────────────────────────
   /notifications:
@@ -2972,6 +2997,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
 components:
   securitySchemes:
@@ -3097,7 +3123,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     TenantLocked:
-      description: 'الشركة في فترة السماح والكتابة ممنوعة (`tenant_read_only`)، أو موقوفة (`tenant_suspended`)'
+      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -3172,7 +3198,6 @@ components:
             - invalid_credentials
             - validation_failed
             - cycle_closed
-            - tenant_read_only
             - tenant_suspended
             - upgrade_required
             - rate_limited
@@ -3770,7 +3795,7 @@ components:
             tariff_name: { type: [string, 'null'] }
             kilowatt_price: { type: [string, 'null'] }
             minimum_payment: { type: [string, 'null'] }
-            circuit_breaker_ampere: { type: [string, 'null'] }
+            circuit_breaker_ampere: { type: [integer, 'null'] }
             initial_reading: { type: [number, 'null'] }
         last_reading:
           type: [object, 'null']
