@@ -89,13 +89,43 @@ class TenantPaymentTest extends TestCase
         $this->assertSame(today()->toDateString(), TenantPayment::query()->sole()->period_starts_on->toDateString());
     }
 
-    public function test_a_payment_on_an_open_ended_plan_keeps_it_open_ended(): void
+    public function test_a_payment_on_a_plan_with_no_end_date_gives_it_one_from_the_months(): void
     {
         $this->company('open', TenantStatus::Active, ['ends_at' => null]);
         $this->signInToThePanel();
 
-        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12]))->assertSessionHasNoErrors()
-            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'الخطة مفتوحة دون تاريخ انتهاء'));
+        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12]))->assertSessionHasNoErrors();
+
+        $payment = TenantPayment::query()->sole();
+        $expected = today()->addMonthsNoOverflow(12)->toDateString();
+        $this->assertSame($expected, TenantPlan::query()->where('tenant_id', 'open')->sole()->ends_at->toDateString());
+        $this->assertSame($expected, $payment->period_ends_on->toDateString());
+        $this->assertSame(today()->toDateString(), $payment->period_starts_on->toDateString());
+        $this->assertNotNull(Tenant::query()->find('open')->endsOn());
+
+        $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasNoErrors();
+        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+    }
+
+    public function test_a_trial_company_whose_plan_has_no_paid_end_gets_one_when_it_pays(): void
+    {
+        $this->company('trial', TenantStatus::Trial, ['ends_at' => null, 'trial_ends_at' => today()->addDays(5)]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/trial/payments'), $this->payment(['months' => 2]))->assertSessionHasNoErrors();
+
+        $plan = TenantPlan::query()->where('tenant_id', 'trial')->sole();
+        $this->assertSame(today()->addDays(5)->addMonthsNoOverflow(2)->toDateString(), $plan->ends_at->toDateString());
+        $this->assertNull($plan->trial_ends_at);
+    }
+
+    public function test_the_owner_may_explicitly_keep_the_plan_without_an_end(): void
+    {
+        $this->company('open', TenantStatus::Active, ['ends_at' => today()->addDays(10)]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/open/payments'), $this->payment(['months' => 12, 'open_ended' => true]))->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn (string $status): bool => str_contains($status, 'بلا انتهاء'));
 
         $payment = TenantPayment::query()->sole();
         $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
@@ -103,7 +133,7 @@ class TenantPaymentTest extends TestCase
         $this->assertNull($payment->period_ends_on);
         $this->get($this->panel("/payments/{$payment->id}"))->assertInertia(fn (AssertableInertia $page) => $page->where('payment.periodEndsOn', null)->where('payment.canUndo', true));
         $this->post($this->panel("/payments/{$payment->id}/undo"))->assertSessionHasNoErrors();
-        $this->assertNull(TenantPlan::query()->where('tenant_id', 'open')->value('ends_at'));
+        $this->assertSame(today()->addDays(10)->toDateString(), TenantPlan::query()->where('tenant_id', 'open')->sole()->ends_at->toDateString());
     }
 
     public function test_the_same_form_sent_twice_records_one_payment(): void

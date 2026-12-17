@@ -30,7 +30,7 @@ class TenantPaymentController extends Controller
         }
 
         return to_route('platform.payments.show', $payment)->with('status', $payment->period_ends_on === null
-            ? "سُجّلت الدفعة {$payment->number()}. الخطة مفتوحة دون تاريخ انتهاء."
+            ? "سُجّلت الدفعة {$payment->number()}. اخترتَ «بلا انتهاء»: الاشتراك مفتوح دون تاريخ انتهاء."
             : "سُجّلت الدفعة {$payment->number()} ومُدّد الاشتراك حتى {$payment->period_ends_on->toDateString()}.");
     }
 

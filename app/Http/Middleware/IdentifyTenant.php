@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Tenant;
 use App\Support\Api\ApiError;
 use App\Support\Api\ApiErrors;
+use App\Support\Platform\SuspendedNotice;
 use Closure;
 use Illuminate\Http\Request;
 use Stancl\Tenancy\Contracts\TenantCouldNotBeIdentifiedException;
@@ -46,10 +47,7 @@ class IdentifyTenant
         // What the app needs to show the suspension screen (and to sign out) stays open on a stopped company's address.
         $answersWhenStopped = ApiErrors::handles($request) && $request->is(...self::OPEN_WHEN_STOPPED);
         if (! $tenant->isActive() && ! $answersWhenStopped) {
-            if (ApiErrors::handles($request)) {
-                throw new ApiError(423, 'tenant_suspended', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
-            }
-            abort(403, 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+            return $this->suspended($tenant, $request);
         }
 
         // Being restored from a backup: closed for a few minutes, nothing read or written meanwhile.
@@ -64,5 +62,26 @@ class IdentifyTenant
         $this->tenancy->initialize($tenant);
 
         return $next($request);
+    }
+
+    /**
+     * A closed company's answer, in the shape the caller reads: API v2 a 423
+     * with its code, API v1 and other JSON callers a clear message with the
+     * same code, and a browser (the website and /app) a plain Arabic page
+     * saying why and how to renew. Never touches the company's data.
+     */
+    private function suspended(Tenant $tenant, Request $request): Response
+    {
+        $notice = SuspendedNotice::for($tenant);
+
+        if (ApiErrors::handles($request)) {
+            throw new ApiError(423, 'tenant_suspended', $notice['message'], ['company' => $notice['company'], 'reason' => $notice['reason'], 'contact' => $notice['contact']]);
+        }
+
+        if ($request->is('api/*') || $request->expectsJson()) {
+            return response()->json(['message' => $notice['message'], 'code' => 'tenant_suspended', 'reason' => $notice['reason'], 'contact' => $notice['contact']], 403);
+        }
+
+        return response()->view('tenant-suspended', ['notice' => $notice], 403);
     }
 }

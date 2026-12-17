@@ -31,6 +31,13 @@ return [
     // Hours during which a payment recorded by mistake can be undone.
     'payment_undo_hours' => (int) env('PLATFORM_PAYMENT_UNDO_HOURS', 24),
 
+    // How a suspended company reaches the platform to renew (the suspended page and the apps' message). None by default.
+    'contact' => [
+        'phone' => env('PLATFORM_CONTACT_PHONE'),
+        'whatsapp' => env('PLATFORM_CONTACT_WHATSAPP'),
+        'email' => env('PLATFORM_CONTACT_EMAIL'),
+    ],
+
     // The country code for the WhatsApp links to a company's phone, when it is written locally (0599…).
     'whatsapp_country_code' => (string) env('PLATFORM_WHATSAPP_COUNTRY_CODE', env('SMS_COUNTRY_CODE', '970')),
 

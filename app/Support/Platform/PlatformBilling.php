@@ -20,8 +20,10 @@ use Illuminate\Validation\ValidationException;
  * A company's payments to the platform, recorded by hand in the panel. A
  * payment for the company's plan extends it by its months from the later of
  * the business day and the plan's current end; one for another plan starts
- * from the business day (the old plan's time is not carried over); one on an
- * open-ended plan keeps it open-ended. It ends a trial, opens a closed company
+ * from the business day (the old plan's time is not carried over); one on a
+ * plan with no end yet (the catalogue's plans are open-ended) starts counting
+ * its months from the business day too, so a paid period always ends, unless
+ * the owner explicitly asks for `open_ended` («بلا انتهاء»). It ends a trial, opens a closed company
  * at once, and is audited; undone (within the allowed hours, the latest one
  * only), it puts the plan and status back as they were. Recorded once per
  * form (`operation_id`), never while the company is being deleted.
@@ -29,7 +31,7 @@ use Illuminate\Validation\ValidationException;
 class PlatformBilling
 {
     /**
-     * @param  array{plan_id: int, months: int, amount: string|float, currency: string, method: string, paid_on: string, reference?: ?string, operation_id?: ?string}  $data
+     * @param  array{plan_id: int, months: int, amount: string|float, currency: string, method: string, paid_on: string, reference?: ?string, open_ended?: bool, operation_id?: ?string}  $data
      *
      * @throws ValidationException while the company is being deleted
      */
@@ -52,10 +54,10 @@ class PlatformBilling
             $plan = Plan::query()->findOrFail($data['plan_id']);
             $months = (int) $data['months'];
             $today = CompanyLifecycle::today();
-            $openEnded = $current !== null && $current->ends_at === null;
+            $openEnded = (bool) ($data['open_ended'] ?? false);
 
             // The same plan: from the later of the plan's end and the trial's (a trial with a paid end already set loses none of it).
-            // Another plan: from the business day. An open-ended plan: no end at all.
+            // Another plan, or one with no end yet: from the business day. The months always bring an end, unless it is asked to stay open.
             $paidUntil = $current?->plan_id === $plan->id ? collect([$current->ends_at, $current->trial_ends_at])->filter()->max() : null;
             $startsOn = $paidUntil !== null && $paidUntil->gt($today) ? Carbon::parse($paidUntil) : $today;
             $newEnd = $openEnded ? null : $startsOn->copy()->addMonthsNoOverflow($months);
@@ -96,6 +98,7 @@ class PlatformBilling
                 'amount' => $payment->amount.' '.$payment->currency,
                 'plan' => $plan->name,
                 'months' => $months,
+                'open_ended' => $openEnded,
                 'ends_at' => $newEnd?->toDateString(),
                 'from' => $from->value,
                 'to' => TenantStatus::Active->value,

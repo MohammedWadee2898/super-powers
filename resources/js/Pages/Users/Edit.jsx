@@ -1,8 +1,9 @@
 import FormPage from '@/Components/Form/FormPage';
 import { useResourceForm } from '@/hooks/useResourceForm';
 import UserForm, { userFormData } from './UserForm';
+import UserPresetSection from './UserPresetSection';
 
-export default function Edit({ user, branches, canChooseBranch, canCreateUserType, userTypeOptions }) {
+export default function Edit({ user, branches, canChooseBranch, canCreateUserType, userTypeOptions, presetOptions = [], typePreset = null }) {
     const form = useResourceForm('/users', user, userFormData(user));
 
     return (
@@ -18,6 +19,9 @@ export default function Edit({ user, branches, canChooseBranch, canCreateUserTyp
                 branches={branches}
                 canChooseBranch={canChooseBranch}
             />
+            <div className="mt-6">
+                <UserPresetSection userId={user.id} presets={presetOptions} typePreset={typePreset} />
+            </div>
         </FormPage>
     );
 }
