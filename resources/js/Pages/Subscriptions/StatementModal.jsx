@@ -1,5 +1,5 @@
 import StatementTitle from './StatementTitle';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import Modal from '@/Components/UI/Modal';
 import Icon from '@/Components/UI/Icon';
@@ -48,7 +48,19 @@ function StatementSkeleton() {
 export default function StatementModal({ subscription, statement, initialForm = null, focusLineId = null, onSwitch, onClose, onEdit = null }) {
     const titleId = useId();
     // The form open over the statement: 'payment', 'charge' or 'discount', or a line to correct or delete.
-    const [openForm, setOpenForm] = useState(initialForm);
+    const [openForm, setOpenForm] = useState(null);
+    const loaded = Boolean(statement);
+
+    // The form asked for at once opens once the statement window is settled: opened in the same moment, its window is left inert under the statement's.
+    useEffect(() => {
+        if (!initialForm || !loaded) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => setOpenForm(initialForm), 150);
+
+        return () => clearTimeout(timer);
+    }, [initialForm, loaded]);
     const header = statement?.subscription ?? subscription;
 
     return (
