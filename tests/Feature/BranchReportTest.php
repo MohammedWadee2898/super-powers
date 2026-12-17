@@ -26,6 +26,7 @@ use App\Support\Ledger\TransactionActions;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -311,6 +312,38 @@ class BranchReportTest extends TestCase
 
         $this->assertSame($few, $queries());
         $this->assertSame(41 + 4, substr_count($this->get(route('reports.export'))->streamedContent(), "\n"));
+    }
+
+    public function test_the_report_debts_and_dashboard_read_a_fixed_number_of_queries_however_many_subscribers_they_cover(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $pages = [
+            route('reports.index', ['branch' => 'all', 'from' => '2026-09-01', 'to' => '2026-10-01']),
+            route('reports.index', ['branch' => 'all', 'section' => 'debts']),
+            route('dashboard', ['days' => 90]),
+        ];
+        $queries = function (string $page) use ($admin): int {
+            Cache::flush();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($admin)->get($page)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $record = function (Subscription $subscription): void {
+            $this->at('2026-09-10 09:00', fn () => RecordCharge::handle($subscription, $this->collector, ChargeType::Penalty, '50', null));
+            $this->at('2026-09-20 09:00', fn () => $this->pay('20', [], $subscription));
+            $this->at('2026-10-01 08:00', fn () => $this->pay('5', ['payment_method' => 'bank_transfer', 'bank_name' => 'Bank', 'reference_number' => 'R-'.$subscription->id], $subscription));
+        };
+        $others = Subscription::factory()->count(12)->create(['branch_id' => $this->south->id, 'circuit_breaker_id' => $this->subscription->circuit_breaker_id]);
+        $record($this->subscription);
+        $record($others->first());
+        array_map($queries, $pages);
+        $few = array_map($queries, $pages);
+        $others->skip(1)->each($record);
+
+        $this->assertSame($few, array_map($queries, $pages));
     }
 
     public function test_the_excel_editor_gets_every_line_oldest_first_with_the_pages_filters(): void
