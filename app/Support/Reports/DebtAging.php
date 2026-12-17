@@ -78,7 +78,8 @@ class DebtAging
 
         $debtors = $subscriptions
             ->joinSub($balances, 'owed', 'owed.subscription_id', '=', 'subscriptions.id')
-            ->select('subscriptions.*')
+            // What a debtor's row, sort and figures read, not every column of every debtor.
+            ->select(['subscriptions.id', 'subscriptions.branch_id', 'subscriptions.full_name', 'subscriptions.subscription_name', 'subscriptions.account_number', 'subscriptions.phone', 'subscriptions.subscription_phone', 'subscriptions.status'])
             ->addSelect('owed.balance')
             ->get();
 

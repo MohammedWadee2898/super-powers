@@ -441,8 +441,8 @@ class DashboardOverview
             ->with(['subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(), 'branch', 'recordedBy'])
             ->latest()
             ->latest('id');
-        $sum = Money::sum((clone $payments)->reorder()->whereNull('cancelled_at')->toBase()->select('amount')->cursor()
-            ->map(fn (object $payment): string => Money::amount(Money::decimal($payment->amount)->abs())));
+        // Summed by the database, not by walking every payment of the period.
+        $sum = Money::amount((string) ((clone $payments)->reorder()->whereNull('cancelled_at')->toBase()->selectRaw('coalesce(sum(abs(amount)), 0) as total')->value('total') ?? '0'));
         $rows = $payments->paginate(self::PAYMENTS_PER_PAGE, ['*'], 'page', $page)
             ->withPath(route('dashboard'))
             ->withQueryString()
