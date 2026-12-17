@@ -53,6 +53,34 @@ Method: read the money, readings, closing, platform-billing and scheduled-comman
 - The branch row is the same lock every payment, charge and approval of the branch takes (`BranchLock`). Each reader's pull-to-refresh therefore queues behind, and blocks, the branch's collectors. With the hourly `readings:prepare-distributions` already preparing cycles, the GET only needs to prepare when today's cycle is missing.
 - Fix: check for the cycle without a lock first and call `prepare()` only when it is missing (or leave it to the scheduler).
 
-### L4. Test harness on MySQL creates a database named after a file path
-- `tests/TestCase.php:173` names the test company's database `<central database>_tenant`; with `DB_URL=mysql://…` and the `sqlite` connection from `phpunit.xml` (what CI does, `.github/workflows/tests.yml:113`), the central name is the SQLite path, so MySQL gets a schema literally called `/home/user/super-powers/database/powercollect_testing_tenant` (seen locally in `SHOW DATABASES`). It works, but breaks on hosts that forbid `/` in names and leaves odd schemas behind.
-- Fix: derive it from the parsed URL's database name (`basename()`), or set `DB_CONNECTION=mysql` in the CI job.
+## Test run on MySQL
+
+Local: MySQL **8.0.46** (Ubuntu package; CI uses 8.4), PHP 8.3.6, pcov for coverage.
+
+- **Run 1** (`--testsuite Unit,Feature`, with coverage, 24 min): 2,805 tests, 2,744 passed, 61 errored/failed. All 61 were in 11 tenancy files (`tests/Feature/Tenancy/*`, `Platform/CompanyManagementTest`, `Platform/CompanyArchiveTest`, `ApiV2/ApiV2TenancyTest`, `ApiV2/ApiOperationPruningTest`) and came from **my** environment, not the code: I set only `DB_URL`, while CI also exports `DB_CONNECTION=mysql` and `DB_DATABASE` (`.github/workflows/tests.yml:78-84`). With `DB_CONNECTION=sqlite` from `phpunit.xml`, `tests/TestCase.php:173` and the provisioner name company databases after the SQLite file path, which MySQL refuses (`1059 Identifier name … is too long`). Re-running those 11 files with CI's variables: **all pass** (91 tests).
+- Conclusion: the PHP suite is green on MySQL 8.0 with CI's settings. Note for maintainers: running the suite with `DB_URL` alone silently produces those errors; `tests/TestCase.php` could derive the test database names from the parsed URL to make that setup work too.
+- Flakiness: see "Run 2" below (second full run, CI variables).
+
+## Coverage (pcov, run 1)
+
+Lines **95.0%** (17,183 / 18,080), methods 87.2%, classes 71.9%. Tenancy classes are under-counted in run 1 (their tests errored there); see run 2.
+
+## Top untested risky paths
+
+Each is money, data or operations code with no test that fails if it breaks (lines uncovered in run 1).
+
+1. **Platform: a trial with no paid end receiving its first payment** (`PlatformBilling::record`) — untested, and broken (H1).
+2. **`closings:process` when one branch throws** (`ProcessBranchClosings::handle`) — no test of a failing branch; see M1.
+3. **Backups of a bucket disk** — `RunBackup::backUpFiles` lines 203-210 (copying a non-local disk such as S3/R2 file by file) and the "archive came out empty" guard (`:222`) never run in tests; production on Laravel Cloud stores files in a bucket, so the nightly and the final archive backups depend on this untested branch. Also untested: the upload's `Could not open … for upload` path (`:116`) and the truncated-archive check (`:365`).
+4. **Refund of a legacy foreign-currency payment** — `TransactionActions::applyRefund` line 424 (`currency_amount` null, amount divided by the stored rate) and the "already fully refunded" refusal (`:420`).
+5. **Deleting a payment that sits in a cash box** — `ClosingLedgerSync` lines 150-155 (the "linked to a closed box cannot be deleted" guard and the recount after removing the entry).
+6. **Duplicate mobile writes arriving at the same instant** — the `UniqueConstraintViolationException` branches of `RecordMobilePayment` (`:57-65`), `RecordMobileAdjustment` (`:48-54`), `RecordMobileSplitPayment` (`:33-51`) and `FieldReadingSync` (`:50-54`) are not reached by the Unit/Feature suites; only the separate `Concurrency` suite can reach them (run below). These decide whether a retried payment is answered with the first one or a 500.
+7. **Split-transfer actions refused for one part** — `TransactionActions` `:110` and `:138` (applying edit/delete to a split transfer when one part is closed or not allowed).
+8. **Field reading upload for an assignment of another branch** — `FieldReadingSync:87`; see L1.
+
+## Delete or merge
+
+- **Merge the cents helpers**: `Closing::cents()/money()` (`app/Models/Closing.php:48-56`), `StatementBuilder::cents()/money()` (`app/Support/Ledger/StatementBuilder.php:605-613`) and `DebtAging::cents()` (`app/Support/Reports/DebtAging.php:216`) are the same conversion three times, and the two `money()` differ slightly (one returns `Money::amount(...)`, the other a raw `BigDecimal` string). Keep one pair on `App\Support\Ledger\Money` (`Money::cents()`, `Money::fromCents()`).
+- **Legacy closing models nobody writes any more**: `App\Models\CashTransfer` (+ `CashTransferFactory`, `Closing::transfers()`) and `App\Models\ClosingPayment` (+ `Closing::payments()`, `ClosingEvent`) are only read (user-deletion checks, `LineHistory:175`, branch scope); no code creates rows since the cash-box workflow replaced them. Once old rows are archived, delete the models and their relations; until then mark them read-only.
+- **Unversioned mobile API copy**: `routes/api.php:74-75` serves every v1 route twice (`/api/mobile/v1/*` and `/api/mobile/*`) "for builds released before v1"; the Flutter app is gone from the repo (`docs/saas/SYSTEM-DESIGN.md` §2). When `MOBILE_APP_MIN_BUILD` passes those builds, drop the unversioned group, and later the 12 `app/Http/Controllers/Mobile/*` v1 controllers (~780 lines) that the Expo app does not call (it uses v2; a few v1 controllers are reused by v2 routes, e.g. `MobileReadingAssignmentController`, so move those under `Api/V2` first).
+- **Web tariff segment create is not idempotent** while the v2 one is (`TariffSegmentController::store` vs `Api/V2/TariffSegmentController::store`): a double press on the web creates two segments. Share one action with the operation token, as payments do.
