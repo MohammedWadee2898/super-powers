@@ -10,6 +10,8 @@
 * **3 High** findings (all UI): a false "company subscription ends NaN days ago" banner on core pages, the dashboard payment shortcut is unusable by mouse, and meter-box/tariff pickers on the subscriber form are covered by the next card.
 * The whole company lifecycle (reminders → grace → suspension on web/API/app → payment reactivates → suspend → archive → owner delete with a typed code) works and is idempotent.
 
+**Companion PR:** [#112 `demo:seed {company}`](https://github.com/MohammedWadee2898/super-powers/pull/112) builds the same kind of demo company (2 branches, 60 subscribers, approved reading week, mixed payments) in one command, with a test.
+
 ## Journey
 
 | # | Step | Result | Evidence |
