@@ -1,0 +1,64 @@
+{
+  "users": 50,
+  "rounds": 10,
+  "workers": 4,
+  "database": "mysql",
+  "rows": [
+    {
+      "path": "POST /auth/login",
+      "requests": 500,
+      "errors": 0,
+      "p50": 2855,
+      "p95": 8209,
+      "max": 18034
+    },
+    {
+      "path": "GET /me",
+      "requests": 500,
+      "errors": 0,
+      "p50": 454,
+      "p95": 561,
+      "max": 1251
+    },
+    {
+      "path": "POST /subscriptions/{id}/payments",
+      "requests": 500,
+      "errors": 0,
+      "p50": 804,
+      "p95": 864,
+      "max": 1611
+    },
+    {
+      "path": "GET /reading-assignments",
+      "requests": 50,
+      "errors": 0,
+      "p50": 542,
+      "p95": 1569,
+      "max": 1722
+    },
+    {
+      "path": "POST /reading-assignments/sync (50, first)",
+      "requests": 50,
+      "errors": 0,
+      "p50": 21314,
+      "p95": 37888,
+      "max": 39391
+    },
+    {
+      "path": "POST /reading-assignments/sync (50, retry)",
+      "requests": 50,
+      "errors": 0,
+      "p50": 2346,
+      "p95": 4734,
+      "max": 5435
+    }
+  ],
+  "phaseMs": {
+    "sign-in": 39944.43287799999,
+    "me": 4852.169277999987,
+    "payment": 8394.830234000023,
+    "download": 1725.1345570000121,
+    "sync first": 39400.27070699999,
+    "sync retry": 5444.372147999995
+  }
+}
