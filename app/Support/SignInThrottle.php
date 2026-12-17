@@ -44,14 +44,15 @@ class SignInThrottle
     }
 
     /**
-     * A sign-in that succeeded clears its username's counts and takes its own attempt off the address.
+     * A sign-in that succeeded clears its username's counts. The address
+     * keeps its count, so one good account cannot reset it between guesses
+     * at others.
      */
     public static function succeeded(string $username, string $ip): void
     {
-        [$pair, $address, $name] = self::limits($username, $ip);
+        [$pair, , $name] = self::limits($username, $ip);
         RateLimiter::clear($pair[0]);
         RateLimiter::clear($name[0]);
-        RateLimiter::decrement($address[0], $address[2]);
     }
 
     /**

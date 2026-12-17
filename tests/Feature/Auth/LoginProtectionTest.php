@@ -88,13 +88,16 @@ class LoginProtectionTest extends TestCase
             ->postJson('/api/mobile/login', ['username' => 'someone-else', 'password' => 'wrong'])->assertUnprocessable();
     }
 
-    public function test_successful_sign_ins_do_not_use_up_the_address_limit(): void
+    public function test_a_good_sign_in_does_not_buy_more_guesses_from_the_address(): void
     {
         $user = User::factory()->create();
-        foreach (range(1, 35) as $attempt) {
+        foreach (range(1, 15) as $attempt) {
             $this->postJson('/api/mobile/login', ['username' => $user->username, 'password' => 'password'])->assertOk();
+            $this->postJson('/api/mobile/login', ['username' => "user{$attempt}", 'password' => 'Summer2026'])->assertUnprocessable();
         }
-        $this->assertSame(0, RateLimiter::attempts('sign-in-address|127.0.0.1'));
+
+        $this->postJson('/api/mobile/login', ['username' => 'user99', 'password' => 'Summer2026'])->assertTooManyRequests();
+        $this->assertSame(31, RateLimiter::attempts('sign-in-address|127.0.0.1'));
     }
 
     public function test_an_unknown_username_gets_the_same_answer_as_a_wrong_password(): void
