@@ -1,0 +1,1 @@
+{"tool":"phpunit","result":"failed","tests":1,"failed":1,"message":"The unexpected [App\\Notifications\\BranchClosingNotification] notification was sent. (assertNotSentTo $headB, line 43)"}
