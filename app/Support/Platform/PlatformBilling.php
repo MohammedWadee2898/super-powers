@@ -60,7 +60,8 @@ class PlatformBilling
             // Another plan, or one with no end yet: from the business day. The months always bring an end, unless it is asked to stay open.
             $paidUntil = $current?->plan_id === $plan->id ? collect([$current->ends_at, $current->trial_ends_at])->filter()->max() : null;
             $startsOn = $paidUntil !== null && $paidUntil->gt($today) ? Carbon::parse($paidUntil) : $today;
-            $newEnd = $openEnded ? null : $startsOn->copy()->addMonthsNoOverflow($months);
+            $anchorDay = $this->anchorDay($tenant, $plan, $startsOn, $paidUntil !== null && $paidUntil->gt($today));
+            $newEnd = $openEnded ? null : $this->periodEnd($startsOn, $months, $anchorDay);
 
             $payment = TenantPayment::query()->create([
                 'tenant_id' => $tenant->id,
@@ -75,6 +76,7 @@ class PlatformBilling
                 'months' => $months,
                 'period_starts_on' => $startsOn,
                 'period_ends_on' => $newEnd,
+                'anchor_day' => $anchorDay,
                 'previous' => ['status' => $tenant->status->value, 'suspended_at' => $tenant->getAttribute('suspended_at'), 'plan' => $current === null ? null : self::planDates($current)],
                 'operation_id' => $operation,
                 'platform_admin_id' => $admin->id,
@@ -106,6 +108,33 @@ class PlatformBilling
 
             return $payment;
         });
+    }
+
+    /**
+     * The day of the month the periods are counted from. A period that
+     * continues the last paid one keeps that one's day (so Jan 31 → Feb 28 →
+     * Mar 31, not Mar 28); one that starts afresh (another plan, a lapse, a
+     * first payment) counts from the day it starts.
+     */
+    private function anchorDay(Tenant $tenant, Plan $plan, CarbonInterface $startsOn, bool $continues): int
+    {
+        if ($continues) {
+            $last = TenantPayment::query()->counted()->where('tenant_id', $tenant->id)->where('plan_id', $plan->id)->latest('id')->first();
+
+            if ($last?->anchor_day !== null && $last->period_ends_on?->isSameDay($startsOn)) {
+                return (int) $last->anchor_day;
+            }
+        }
+
+        return $startsOn->day;
+    }
+
+    /** The end of a period of `months` from `startsOn`, on the anchor day or the last day of a shorter month. */
+    private function periodEnd(CarbonInterface $startsOn, int $months, int $anchorDay): Carbon
+    {
+        $end = Carbon::parse($startsOn)->startOfDay()->day(1)->addMonthsNoOverflow($months);
+
+        return $end->day(min($anchorDay, $end->daysInMonth));
     }
 
     /**

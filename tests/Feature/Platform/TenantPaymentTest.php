@@ -136,6 +136,38 @@ class TenantPaymentTest extends TestCase
         $this->assertSame(today()->addDays(10)->toDateString(), TenantPlan::query()->where('tenant_id', 'open')->sole()->ends_at->toDateString());
     }
 
+    public function test_renewals_keep_the_day_of_the_month_instead_of_drifting_after_a_short_month(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-31 12:00:00'));
+        $this->company('anchor', TenantStatus::Active, ['ends_at' => null]);
+        $this->signInToThePanel();
+        $ends = [];
+
+        foreach ([1, 2, 3] as $renewal) {
+            $this->post($this->panel('/companies/anchor/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+            $ends[] = TenantPlan::query()->where('tenant_id', 'anchor')->value('ends_at');
+        }
+
+        $this->assertSame(['2026-02-28', '2026-03-31', '2026-04-30'], array_map(fn ($end): string => \Illuminate\Support\Carbon::parse($end)->toDateString(), $ends));
+        $this->assertSame([31, 31, 31], TenantPayment::query()->orderBy('id')->pluck('anchor_day')->map(fn ($day): int => (int) $day)->all());
+
+        // Undoing the last one puts the company back on the previous period's end.
+        $this->post($this->panel('/payments/'.TenantPayment::query()->latest('id')->value('id').'/undo'))->assertSessionHasNoErrors();
+        $this->assertSame('2026-03-31', TenantPlan::query()->where('tenant_id', 'anchor')->sole()->ends_at->toDateString());
+    }
+
+    public function test_a_lapsed_company_counts_its_new_period_from_the_day_it_pays(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-15 12:00:00'));
+        $this->company('lapsed', TenantStatus::Suspended, ['ends_at' => '2026-01-31']);
+        TenantPayment::query()->create(['tenant_id' => 'lapsed', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-01', 'months' => 1, 'period_starts_on' => '2026-01-01', 'period_ends_on' => '2026-01-31', 'anchor_day' => 31, 'previous' => ['status' => 'active', 'plan' => null]]);
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies/lapsed/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-04-15', TenantPlan::query()->where('tenant_id', 'lapsed')->sole()->ends_at->toDateString());
+    }
+
     public function test_the_same_form_sent_twice_records_one_payment(): void
     {
         $this->company('north', TenantStatus::Active, ['ends_at' => today()]);
