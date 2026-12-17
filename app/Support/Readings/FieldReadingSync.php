@@ -152,7 +152,7 @@ class FieldReadingSync
         $assignment = ReadingAssignment::query()->lockForUpdate()->find($reading['assignment_id']);
         $subscription = Subscription::query()->lockForUpdate()->find($reading['subscription_id']);
 
-        if ($assignment === null || $assignment->branch_id !== $reader->branch_id || $subscription === null) {
+        if ($assignment === null || $assignment->branch_id !== $reader->workBranchId() || $subscription === null) {
             return null;
         }
 
