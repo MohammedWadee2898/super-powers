@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\PlanLimit;
 use App\Enums\UserRole;
+use App\Http\Requests\ApplyUserPresetRequest;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\Branch;
@@ -124,18 +125,19 @@ class UserController extends Controller
     }
 
     /** Gives the employee a built-in permission set: adds it, or with `mode=replace` swaps it in (PermissionPreset::applyTo). */
-    public function applyPreset(Request $request, User $user): RedirectResponse
+    public function applyPreset(ApplyUserPresetRequest $request, User $user): RedirectResponse
     {
         $this->authorize('manage', Permission::class);
         $this->authorize('update', $user);
 
         $actor = $request->user();
-        $preset = PermissionPreset::named($request->input('preset'), $user->userType);
-
-        abort_if($preset === null, 422, 'اختر مجموعة صلاحيات.');
         abort_unless(PermissionPage::manageableUsers($actor)->whereKey($user->id)->exists(), 403);
 
-        $preset->applyTo($user, $actor, replace: $request->input('mode') === 'replace');
+        $preset = PermissionPreset::named($request->validated('preset'), $user->userType);
+
+        abort_if($preset === null, 422, 'اختر مجموعة صلاحيات.');
+
+        $preset->applyTo($user, $actor, replace: $request->validated('mode') === 'replace');
         $actor->notify(new ActionCompleted('permissions-updated', $user->name));
 
         return redirect()->back(fallback: route('users.edit', $user))->with('status', 'permissions-updated');

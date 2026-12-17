@@ -305,6 +305,17 @@ class ImportSubscriptionsCommandTest extends TestCase
         $this->assertSame(3, Subscription::query()->count());
     }
 
+    public function test_an_invalid_reading_on_an_already_imported_row_is_reported_not_silently_skipped(): void
+    {
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n")->assertSuccessful();
+
+        $this->import("1,نادر,0599000000,0,منزلي - أسبوعي,20,,abc\n", header: self::HEADER_WITH_READING)
+            ->expectsOutputToContain('Line 2 (1): موجود مسبقاً، لم تُحدَّث القراءة')
+            ->expectsOutputToContain('current reading')
+            ->assertSuccessful();
+        $this->assertNull(Subscription::query()->sole()->initial_reading);
+    }
+
     public function test_a_file_without_the_reading_column_is_refused_unless_told_otherwise(): void
     {
         $this->artisan('subscriptions:import', ['file' => $this->csv("1,نادر,0599000000,0,منزلي - أسبوعي,20,\n"), '--user' => $this->user->username])

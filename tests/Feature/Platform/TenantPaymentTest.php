@@ -159,7 +159,7 @@ class TenantPaymentTest extends TestCase
 
     public function test_a_payment_recorded_before_the_anchor_was_kept_still_renews_on_its_start_day(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-20 12:00:00'));
+        $this->travelTo(Carbon::parse('2026-02-20 12:00:00'));
         $this->company('legacy', TenantStatus::Active, ['ends_at' => '2026-02-28']);
         TenantPayment::query()->create(['tenant_id' => 'legacy', 'company_name' => 'x', 'plan_id' => $this->plan->id, 'plan_name' => 'x', 'amount' => 1, 'currency' => 'USD', 'method' => 'bank_transfer', 'paid_on' => '2026-01-31', 'months' => 1, 'period_starts_on' => '2026-01-31', 'period_ends_on' => '2026-02-28', 'anchor_day' => null, 'previous' => ['status' => 'active', 'plan' => null]]);
         $this->signInToThePanel();

@@ -182,13 +182,15 @@ enum PermissionPreset: string
      * permissions and audit access.
      *
      * @param  list<int>|null  $wanted  the preset's ids the actor may grant (worked out when null)
+     * @param  list<int>|null  $grantable  every id the actor may grant (worked out when null)
      * @return list<int>
      */
-    public function removedByReplacing(User $user, User $actor, ?array $wanted = null): array
+    public function removedByReplacing(User $user, User $actor, ?array $wanted = null, ?array $grantable = null): array
     {
-        $wanted ??= array_values(array_intersect(Permission::idsFor($this->permissions()), PermissionPage::grantablePermissionIds($actor)));
+        $grantable ??= PermissionPage::grantablePermissionIds($actor);
+        $wanted ??= array_values(array_intersect(Permission::idsFor($this->permissions()), $grantable));
         $kept = Permission::query()->whereIn('key', array_map(fn (PermissionKey $key): string => $key->value, self::neverRemoved()))->pluck('id')->all();
-        $mine = array_intersect($user->permissions()->pluck('permissions.id')->all(), PermissionPage::grantablePermissionIds($actor));
+        $mine = array_intersect($user->permissions()->pluck('permissions.id')->all(), $grantable);
 
         return array_values(array_diff($mine, $wanted, $kept));
     }
@@ -205,8 +207,16 @@ enum PermissionPreset: string
             return [];
         }
 
+        $grantable = array_flip(PermissionPage::grantablePermissionIds($actor));
+        $ids = Permission::query()->pluck('id', 'key');
+
         return UserType::query()->get()->mapWithKeys(fn (UserType $type): array => [$type->id => self::forType($type)])->filter()
-            ->map(fn (self $preset): array => ['value' => $preset->value, 'label' => $preset->label(), 'permissions' => count($preset->permissions())])->all();
+            ->map(fn (self $preset): array => [
+                'value' => $preset->value,
+                'label' => $preset->label(),
+                // Only what this creator can hand on: that is what the account will get.
+                'permissions' => count(array_filter($preset->permissions(), fn (PermissionKey $key): bool => isset($ids[$key->value], $grantable[$ids[$key->value]]))),
+            ])->all();
     }
 
     /**
@@ -221,10 +231,16 @@ enum PermissionPreset: string
             return [];
         }
 
-        return collect(self::cases())->mapWithKeys(fn (self $preset): array => [
-            $preset->value => Permission::query()->whereIn('id', $preset->removedByReplacing($user, $actor))->pluck('key')
-                ->map(fn (string $key): string => __(PermissionKey::tryFrom($key)?->label() ?? $key))->values()->all(),
-        ])->all();
+        // One pass over the permissions for all the presets.
+        $grantable = PermissionPage::grantablePermissionIds($actor);
+        $ids = Permission::query()->pluck('id', 'key');
+        $labels = fn (int $id): string => __(PermissionKey::tryFrom((string) $ids->search($id))?->label() ?? (string) $ids->search($id));
+
+        return collect(self::cases())->mapWithKeys(function (self $preset) use ($user, $actor, $grantable, $ids, $labels): array {
+            $wanted = array_values(array_intersect(array_filter(array_map(fn (PermissionKey $key): ?int => $ids[$key->value] ?? null, $preset->permissions())), $grantable));
+
+            return [$preset->value => array_map($labels, $preset->removedByReplacing($user, $actor, $wanted, $grantable))];
+        })->all();
     }
 
     /**

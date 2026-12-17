@@ -152,7 +152,9 @@ class ImportSubscriptions extends Command
 
         try {
             $reading = $this->readingOf($row);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $notes[] = "Line {$line} ({$legacyNumber}): موجود مسبقاً، لم تُحدَّث القراءة — {$exception->getMessage()}";
+
             return;
         }
 

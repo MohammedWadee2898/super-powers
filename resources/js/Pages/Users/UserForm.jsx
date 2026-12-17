@@ -34,6 +34,16 @@ export function userFormData(user) {
     };
 }
 
+/**
+ * What the new-user form sends: the type's permission set is asked for only when its
+ * switch was shown (a type made inside the form, not reloaded yet, shows none, so it grants none).
+ */
+export function presetTransform(typePresets) {
+    return (data) => ('apply_preset' in data
+        ? { ...data, apply_preset: Boolean(typePresets[String(data.user_type_id)]) && !data.company_wide && data.apply_preset }
+        : data);
+}
+
 export default function UserForm({ data, setData, errors, isEdit, branches, canChooseBranch, canCreateUserType = false, canUpdatePassword = false, userTypeOptions = [], typePresets = {} }) {
     const [createdTypes, setCreatedTypes] = useState([]);
     const availableTypes = [...new Map([...userTypeOptions, ...createdTypes].map((type) => [String(type.value), type])).values()];

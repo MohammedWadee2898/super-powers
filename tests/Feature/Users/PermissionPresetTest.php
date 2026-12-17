@@ -244,6 +244,31 @@ class PermissionPresetTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())->post(route('users.apply-preset', $employee))->assertStatus(422);
     }
 
+    public function test_a_malformed_preset_request_is_a_validation_error_and_the_access_check_comes_first(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $employee = User::factory()->collector()->create();
+
+        $this->actingAs($admin)->post(route('users.apply-preset', $employee), ['preset' => ['x']])->assertSessionHasErrors('preset');
+        $this->actingAs($admin)->post(route('users.apply-preset', $employee), ['preset' => 'reader', 'mode' => 'wipe'])->assertSessionHasErrors('mode');
+
+        // Someone outside the editor's reach is refused before any word about the preset.
+        $other = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->post(route('users.apply-preset', $other), ['preset' => 'nonsense'])->assertForbidden();
+    }
+
+    public function test_the_create_form_counts_only_the_permissions_the_creator_can_hand_on(): void
+    {
+        $type = UserType::factory()->create(['name' => 'محصل']);
+        $creator = User::factory()->collector()->create();
+        $creator->permissions()->sync(
+            [Permission::idsFor([PermissionKey::RecordCollections])[0] => ['grantable' => true], Permission::idsFor([PermissionKey::ManagePermissions])[0] => ['grantable' => false], Permission::idsFor([PermissionKey::CreateUsers])[0] => ['grantable' => false]],
+        );
+
+        $this->actingAs($creator)->get(route('users.create'))->assertInertia(fn ($page) => $page->where("typePresets.{$type->id}.permissions", 1));
+        $this->actingAs(User::factory()->superAdmin()->create())->get(route('users.create'))->assertInertia(fn ($page) => $page->where("typePresets.{$type->id}.permissions", 3));
+    }
+
     public function test_someone_who_cannot_manage_permissions_cannot_apply_a_preset(): void
     {
         $employee = User::factory()->collector()->create();
