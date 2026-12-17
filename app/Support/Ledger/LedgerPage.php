@@ -8,6 +8,7 @@ use App\Http\Requests\ViewLedgerRequest;
 use App\Models\Branch;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Branches\BranchDomainContext;
 use App\Support\Exports\CsvCells;
 use App\Support\Exports\ExportRows;
 use App\Support\Queries\DataTableFilters;
@@ -15,6 +16,7 @@ use App\Support\Reports\DailySeries;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -38,8 +40,37 @@ class LedgerPage
 
     /**
      * What row() reads from each line, loaded with a page of lines.
+     *
+     * @return array<int|string, mixed>
      */
-    public const ROW_RELATIONS = ['subscription', 'branch', 'recordedBy', 'splitPayment'];
+    public static function rowRelations(): array
+    {
+        return [
+            // A line stays in its branch's log after its subscriber moves away, and still names them.
+            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(),
+            'branch', 'recordedBy', 'splitPayment',
+        ];
+    }
+
+    /**
+     * Narrows lines to those the user may read, by the branch each was
+     * recorded in and the same branch rule as their subscribers
+     * (Subscription::readableTo with the audit log's reach): a subscriber who
+     * moved leaves their earlier lines in the old branch's log, so a
+     * branch's ledger totals equal its reports. Their whole history stays
+     * on their statement.
+     *
+     * @param  Builder<SubscriptionTransaction>  $lines
+     */
+    public static function readableLines(Builder $lines, User $actor): void
+    {
+        $column = 'subscription_transactions.branch_id';
+        if ($actor->canViewAllSubscriberAccounts() || $actor->hasFinancialAuditAccess()) {
+            $actor->scopeAuditBranches($lines, $column);
+        } elseif (! $actor->isSuperAdmin() || BranchDomainContext::id() !== null) {
+            $lines->where($column, $actor->workBranchId());
+        }
+    }
 
     /**
      * The lines the user may see — of subscriptions in their own branch (any
@@ -56,7 +87,7 @@ class LedgerPage
         $recordedBy = self::filterValue($request, 'recorded_by');
 
         return SubscriptionTransaction::query()
-            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+            ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
             // A line is filtered and totalled by the branch it was recorded in, as the reports do.
             ->when($branchId, fn (Builder $query) => $query->where('subscription_transactions.branch_id', $branchId))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
@@ -298,7 +329,7 @@ class LedgerPage
             ->map(fn (PaymentMethod $method): array => ['value' => $method->value, 'label' => __($method->label())])->all());
 
         $groups[] = DataTableFilters::filterGroup('bank_name', __('Bank'), SubscriptionTransaction::query()
-            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+            ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
             ->whereNotNull('bank_name')->where('bank_name', '!=', '')
             ->distinct()->orderBy('bank_name')->pluck('bank_name')
             ->map(fn (string $bank): array => ['value' => $bank, 'label' => $bank])->all());
@@ -306,7 +337,7 @@ class LedgerPage
         $groups[] = DataTableFilters::filterGroup('recorded_by', __('Recorded by'), DataTableFilters::staffOptions(
             User::query()
                 ->whereIn('id', SubscriptionTransaction::query()
-                    ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+                    ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
                     ->select('recorded_by'))
                 ->orderBy('name')
                 ->get(),

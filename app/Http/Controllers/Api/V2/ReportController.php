@@ -45,7 +45,7 @@ class ReportController extends Controller
         [$from, $until] = LedgerPage::dateWindow($request, LedgerPage::period($request));
         $ledger = LedgerPage::filteredLedger($request, $actor);
         $inPeriod = fn () => LedgerPage::dateFiltered(clone $ledger, $from, $until, $dateBasis);
-        $page = LedgerPage::sortEntries($inPeriod()->with(LedgerPage::ROW_RELATIONS), $request)->paginate(Paginated::perPage($validated));
+        $page = LedgerPage::sortEntries($inPeriod()->with(LedgerPage::rowRelations()), $request)->paginate(Paginated::perPage($validated));
 
         return response()->json(Paginated::body($page, SnakeKeys::of($page->getCollection()->map(fn (SubscriptionTransaction $line): array => LedgerPage::row($line))->all()), [
             'period' => LedgerPage::period($request),

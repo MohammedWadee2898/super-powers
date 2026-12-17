@@ -56,10 +56,10 @@ class LedgerController extends Controller
         $onSide = fn (Builder $query): Builder => $side === self::CREDIT ? $query->credits() : $query->charges();
 
         if ($request->query('format') === 'csv') {
-            return LedgerPage::export(LedgerPage::sortEntries($inPeriod()->with(LedgerPage::ROW_RELATIONS), $request), LedgerPage::scopeLabel($request, $actor), $from, $until, $dateBasis);
+            return LedgerPage::export(LedgerPage::sortEntries($inPeriod()->with(LedgerPage::rowRelations()), $request), LedgerPage::scopeLabel($request, $actor), $from, $until, $dateBasis);
         }
 
-        $entries = LedgerPage::sortEntries($inPeriod()->with(LedgerPage::ROW_RELATIONS), $request)
+        $entries = LedgerPage::sortEntries($inPeriod()->with(LedgerPage::rowRelations()), $request)
             ->paginate(DataTableFilters::dataTablePerPage($request, self::DEFAULT_PER_PAGE))
             ->withQueryString()
             ->through(fn (SubscriptionTransaction $transaction): array => LedgerPage::row($transaction));

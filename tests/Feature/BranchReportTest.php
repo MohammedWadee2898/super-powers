@@ -223,6 +223,24 @@ class BranchReportTest extends TestCase
         $this->assertSame(['0', '0.00', '0.00', 0], [(string) $south->flow()['corrections']['count'], $south->flow()['corrections']['total'], $south->flow()['closing'], $south->lines()->count()]);
     }
 
+    public function test_after_a_move_each_branchs_ledger_holds_the_lines_it_recorded_and_agrees_with_its_report(): void
+    {
+        $this->at('2026-09-29 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', null));
+        $this->at('2026-09-29 08:10', fn () => $this->pay('40'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $this->at('2026-09-30 09:00', fn () => RecordPayment::handle($this->subscription, User::factory()->collector()->create(['branch_id' => $this->south->id]), ['amount' => '10', 'currency' => 'ILS', 'payment_method' => 'cash']));
+        $period = ['period' => 'custom', 'from' => '2026-09-29', 'to' => '2026-09-30'];
+
+        foreach ([[$this->north, 2, '60.00'], [$this->south, 1, '-10.00']] as [$branch, $lines, $net]) {
+            $report = (new BranchReport(collect([$branch]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-09-30')))->flow();
+            $this->actingAs(User::factory()->branchAdmin()->create(['branch_id' => $branch->id]))
+                ->get(route('ledger.index', $period))->assertOk()->assertInertia(fn ($page) => $page
+                    ->where('entries.total', $lines)
+                    ->where('ledgerTotals.net', $net)
+                    ->where('ledgerTotals.net', $report['change']));
+        }
+    }
+
     public function test_a_report_across_branches_counts_each_branchs_payments_by_its_own_cutoff(): void
     {
         ClosingSetting::create(['branch_id' => $this->north->id, 'cutoff_time' => '18:00', 'auto_open' => true]);
