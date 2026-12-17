@@ -98,11 +98,14 @@ describe('sign in (F02)', () => {
 
   it('shows a friendly suspended screen for a suspended company and returns home on retry', async () => {
     signedIn();
-    useSessionStore.getState().markSuspended('حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+    useSessionStore.getState().markSuspended('حساب الشركة موقوف. تواصل مع إدارة المنصة.', { company: 'شركة النور', reason: 'انتهى اشتراك الشركة بتاريخ 2026-12-01.', contact: { phone: null, whatsapp: '970590000001', email: 'billing@example.test' } });
 
     await renderScreen(<SuspendedScreen />);
     expect(screen.getByText('حساب الشركة موقوف. تواصل مع إدارة المنصة.')).toBeOnTheScreen();
     expect(screen.getByText(/للتجديد: تواصل مع إدارة المنصة/)).toBeOnTheScreen();
+    expect(screen.getByText('شركة النور')).toBeOnTheScreen();
+    expect(screen.getByText('انتهى اشتراك الشركة بتاريخ 2026-12-01.')).toBeOnTheScreen();
+    expect(screen.getByText(/billing@example\.test/)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'إعادة المحاولة' }));
     expect(useSessionStore.getState().suspended).toBeNull();
