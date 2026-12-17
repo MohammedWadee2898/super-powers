@@ -17,6 +17,15 @@ class ApiV2FoundationTest extends TestCase
     use CallsApiV2;
     use RefreshDatabase;
 
+    public function test_the_version_check_has_its_own_generous_limit_apart_from_the_brand(): void
+    {
+        foreach (range(1, 70) as $ignored) {
+            $this->getJson('/api/v2/app/version')->assertOk();
+        }
+
+        $this->getJson('/api/v2/brand')->assertOk();
+    }
+
     public function test_a_missing_or_unknown_token_is_unauthenticated_in_arabic(): void
     {
         $this->asApp()->getJson('/api/v2/me')
