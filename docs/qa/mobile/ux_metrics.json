@@ -1,0 +1,518 @@
+{
+ "se": {
+  "home": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/box/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/queue": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/distribution": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "readings/approval": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/browse": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/pay": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections/1/adjust": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/statement": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/summary": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-box": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-boxes/branch": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/dashboard": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/ledger": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/receivables": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/report": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/branches": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/transaction-audit": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "more": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "account": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "subscribers/new": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "segments": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "disconnections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "messages": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  }
+ },
+ "galaxy": {
+  "home": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/box/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/queue": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/distribution": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "readings/approval": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/browse": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/pay": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections/1/adjust": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/statement": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/summary": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-box": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-boxes/branch": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/dashboard": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/ledger": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/receivables": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/report": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/branches": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/transaction-audit": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "more": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "account": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "subscribers/new": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "segments": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "disconnections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "messages": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  }
+ },
+ "large": {
+  "home": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/box/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/queue": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "readings/distribution": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "readings/approval": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/browse": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/pay": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "collections/1/adjust": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/1/statement": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "collections/summary": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-box": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "cash-boxes/branch": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/dashboard": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/ledger": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/receivables": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/report": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/branches": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "manage/transaction-audit": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "more": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "account": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "subscribers/new": {
+   "overflowX": false,
+   "wide": [],
+   "small": [
+    "DIV 24x24"
+   ],
+   "tiny": []
+  },
+  "segments": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "disconnections": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  },
+  "messages": {
+   "overflowX": false,
+   "wide": [],
+   "small": [],
+   "tiny": []
+  }
+ }
+}

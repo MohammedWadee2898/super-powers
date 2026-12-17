@@ -1,0 +1,21 @@
+const { open, shot, signIn, go, text, BASE } = require('./lib.cjs');
+const { execSync } = require('child_process');
+const db = (q) => execSync(`mysql -uroot tenantma -N -e "${q}"`).toString().trim();
+(async () => {
+  const { browser, ctx, page, logs } = await open('se');
+  await signIn(page, 'reader1');
+  console.log('tokens before:', db("select count(*) from mobile_access_tokens"));
+  await go(page, 'readings/box/1'); await page.waitForSelector('input'); await page.locator('input').first().fill('150');
+  await page.getByRole('button', { name: /حفظ القراءات الجاهزة/ }).click(); await page.waitForTimeout(700);
+  await go(page, 'account'); await page.waitForTimeout(800);
+  console.log('ACCOUNT:', await text(page, 500));
+  await shot(page, 'account-se');
+  console.log(await page.evaluate(() => [...document.querySelectorAll('button,[role=button]')].map(e => e.innerText.slice(0, 28)).filter(Boolean).join(' | ')));
+  await ctx.setOffline(true); await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /تسجيل الخروج|خروج/ }).first().click().catch((e) => console.log('no signout btn', String(e).slice(0, 60)));
+  await page.waitForTimeout(1500);
+  console.log('after click offline:', page.url().replace(BASE, ''), await text(page, 420));
+  await shot(page, 'signout-offline-se');
+  console.log('buttons:', await page.evaluate(() => [...document.querySelectorAll('button,[role=button]')].map(e => e.innerText.slice(0, 28)).filter(Boolean).join(' | ')));
+  await browser.close();
+})();
