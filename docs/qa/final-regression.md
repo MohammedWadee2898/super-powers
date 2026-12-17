@@ -47,7 +47,17 @@ These came from running `docs/qa/reports/scripts` on today's main, not from the 
 1. `seed.php` needs 2 branches, tariffs and circuit breakers to exist first (an earlier session created them by hand); I created them from the same model calls `demo:seed` uses. So the data differs from the earlier run (the earlier closing figures like 992,743.38 are not reproduced; each run's own SQL expectation was compared instead).
 2. `seed.php` loads `$admin` before it clears `must_change_password`, so on a brand-new company its first run writes nothing (302 to `/profile`, counted as OK); a second run does the whole seed (177 approved readings).
 3. `boot.php`: the first in-process request with `X-Inertia-Version` returns 409 because the version is only known after one request has gone through the kernel, so every report page came back `null` ("14 mismatches"). I added one warm-up request to my scratch copy; no repository file was changed.
-4. `pay.php`/`pay2.php`: the 20 USD payment is refused (no USD rate set in the currencies page, which the earlier session set by hand); `cancel 153` is a CLI "headers already sent" error from the script's own `echo`; `cancel 305` (403) and `cancel 306` ("this action is not allowed for this transaction") were **not investigated**. The 112 payments, deletions and boxes were created and all report figures still matched SQL.
+4. `pay.php`/`pay2.php`: the 20 USD payment is refused (no USD rate set in the currencies page, which the earlier session set by hand); `cancel 153` is a CLI "headers already sent" error from the script's own `echo`; `cancel 305` (403) and `cancel 306` ("this action is not allowed for this transaction") were investigated afterwards: both are correct behaviour, see "Cancel 305 and 306" below. The 112 payments, deletions and boxes were created and all report figures still matched SQL.
+
+### Cancel 305 and 306 (investigated): correct behaviour, the script is stale
+Both lines are ordinary cash payments (305: 40.00 on subscriber 5, 306: 33.33 on subscriber 6, branch 1). `pay.php` asks the action route to `cancel` them; I reproduced each refusal against the demo data.
+
+| Line | Actor | Refused by | Rule | Verdict |
+|---|---|---|---|---|
+| 305 | collector `qa_col1a`, same day | **403** from `ApplySubscriptionTransactionActionRequest::authorize()` | `can('view', subscription)` is false for this collector (no subscriber-account access), and `TransactionActions::actorMay` is false for every action (a collector holds none of `DeleteTransactions`, `ForceDeleteTransactions`, `RefundPayments`, `CorrectTransactions`, `AmendTransactionDetails`) | Correct: collectors cannot change ledger lines |
+| 306 | Super Admin, 3 days later | **422** `This action is not allowed for this transaction` (`TransactionActions::applyAction`) | `availableActions` for it is `["edit_metadata","refund"]`: `businessAvailableActions` gives a payment only `delete` (when it is the last line of the account) or `refund` (when it is not), never `cancel`. `cancel` exists only for invoice-like lines (charges, reading bills). Subscriber 6 has later lines, so only refund is offered | Correct: a payment that is not the account's last line is refunded, not cancelled |
+
+The same logic is in the code at 519ac34 (the commit the earlier reports QA ran on), so nothing changed; `pay.php`'s `cancel` on a payment should be `delete` (last line, same day) or `refund`. Neither refusal is a bug. Not checked: whether the earlier session's collectors had extra permissions granted by hand.
 
 ### Notes
 - Collectors cannot open `/subscriptions` (403), but can pay through `/payments/search` and the payment form. I assumed this is the permission design; I did not check it against the spec.
