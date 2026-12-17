@@ -1,10 +1,23 @@
 # QA: code quality and correctness review (AREA = code)
 
-Status: **partial, in progress**. Branch `claude/qa-code`, from main at `519ac34`.
+Branch `claude/qa-code`, from main at `519ac34` (2026-12-17).
 
-Scope: `app/`, `routes/`, `database/`, `resources/js/`, `apps/mobile/src`. Load assumed: many companies (one DB each), each with several branches, thousands of subscribers, a few collectors writing at once, the scheduler running every minute across every company.
+Scope: `app/`, `routes/`, `database/`, `resources/js/`, `apps/mobile/src`. Load assumed: many companies (one MySQL database each), each with several branches, thousands of subscribers, a few collectors writing at once, and the scheduler running every minute across every company.
 
-Method: read the money, readings, closing, platform-billing and scheduled-command paths end to end; ran the PHP suite on MySQL 8.0 locally (CI uses 8.4); coverage with pcov. Only reproduced or code-certain findings are listed; anything else is marked *unverified*.
+Method: read the money, readings, closing, platform-billing, provisioning and scheduled-command paths end to end, and the API v2 idempotency layer; ran the whole PHP suite on MySQL 8.0 locally with pcov coverage; wrote small reproduction tests for the findings (kept under `docs/qa/code/`, **not** added to `tests/`). Only reproduced or code-certain findings are listed; the "case" line of each says which.
+
+## Summary
+
+| Severity | Count | Findings |
+|---|---|---|
+| Critical | 0 | — |
+| High | 1 | H1 trial's first payment makes the plan never expire (reproduced) |
+| Medium | 2 | M1 one broken branch stops `closings:process` for the company's other branches (reproduced); M2 rejected box entries announced to every branch's closing managers (reproduced) |
+| Low | 4 | L1 reading sync home-branch vs work-branch mismatch; L2 opposite lock order reading/branch (deadlock risk); L3 assignments GET takes the branch write lock; L4 failed provisioning into a pre-made database leaves it half-migrated |
+
+Overall: the money core (decimal `Money`, `BranchLock` around every ledger write, voucher claims, idempotent web and API operations, lazy loading blocked outside production, streamed exports, per-company cache/files/backups) is in good shape; no money-rounding, double-payment or N+1 problem was found in the paths read. The bugs found sit at the edges: platform billing, the per-minute scheduler loop, and code that asks `workBranchId()` of a user who is not the request's actor.
+
+Not covered: the Concurrency suite (see below), JS test suites (see below), browser suites, deep review of every report page and of `resources/js` components (only money totals and API types were checked).
 
 ## High
 
@@ -38,7 +51,7 @@ Method: read the money, readings, closing, platform-billing and scheduled-comman
 ### L1. Field reading sync checks the reader's home branch, while the list it syncs uses their work branch
 - `app/Support/Readings/FieldReadingSync.php:86`: `$assignment->branch_id !== $reader->branch_id` → the submission is refused as `not_your_assignment`.
 - The list the app downloads uses `ReadingAssignment::forMobileReader()` (`app/Models/ReadingAssignment.php:32`) and `MobileReadingAssignmentController::index` (`:57`), both on `$reader->workBranchId()`, which in API v2 is the token's `view_branch_id` set by `PUT /api/v2/me/work-branch` (`Api/V2/MeController.php:26`).
-- Case (code-certain, not run end to end): only a Super Admin can switch branch (`BranchViewContext::available`, `app/Support/Branches/BranchViewContext.php:13`), so this hits a Super Admin who is given a mobile reading assignment: they set work branch B while their home branch is A (or none). They download B's assignments, read the meters offline, and every upload comes back `rejected / not_your_assignment`; the readings are lost from the device queue's point of view and must be re-entered on the web.
+- Case (code-certain, not run end to end): only a Super Admin can switch branch (`BranchViewContext::available`, `app/Support/Branches/BranchViewContext.php:13`), so this hits a Super Admin who is given a mobile reading assignment: they set work branch B while their home branch is A (or none). They download B's assignments, read the meters offline, and every upload comes back `rejected / not_your_assignment`; the app keeps them as failed uploads (`apps/mobile/src/sync/readingUploader.ts:32`) that can never succeed, so they must be re-entered on the web.
 - Same mix in `app/Http/Controllers/Mobile/MobileCollectionController.php:75` (`ClosingPeriods::for($request->user()->branch_id)`): "today's collections" is cut by the home branch's closing cut-off, not the work branch's.
 - Fix: use `$reader->workBranchId()` in both places (the authorization token already binds the assignment to the reader); add a test with a reader whose work branch differs from `branch_id`.
 
