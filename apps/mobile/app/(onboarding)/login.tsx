@@ -39,6 +39,10 @@ export default function LoginScreen() {
   }, []);
 
   async function submit() {
+    // The company's server is resolved first (the page's company is fetched on a direct visit).
+    if (!useTenantStore.getState().tenant) {
+      return;
+    }
     if (username.trim() === '' || password === '') {
       setError(ar.login.missing);
       return;
@@ -79,7 +83,7 @@ export default function LoginScreen() {
       <TextInputField label={ar.login.password} value={password} onChangeText={setPassword} secureTextEntry ltr onSubmitEditing={() => void submit()} />
       <CheckBox label={ar.login.remember} checked={remember} onChange={setRemember} />
       {error ? <Notice tone="bad" title={error} /> : null}
-      <PrimaryKey onPress={() => void submit()} isDisabled={busy}>
+      <PrimaryKey onPress={() => void submit()} isDisabled={busy || !tenant}>
         {busy ? ar.login.signingIn : ar.login.submit}
       </PrimaryKey>
       <QuietKey onPress={() => void changeCompany()}>{ar.login.changeCompany}</QuietKey>

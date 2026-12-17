@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import HomeScreen from '../app/(app)/home';
@@ -13,12 +13,15 @@ import type { Db } from '@/db/types';
 import { saveReadings } from '@/readings/queue';
 import type { RosterSubscriber } from '@/readings/roster';
 import { useSessionStore } from '@/store/session';
+import { useTenantStore, type CurrentTenant } from '@/store/tenant';
+import { pageCompany } from '@/tenant/webCompany';
 import { submitMoney } from '@/sync/moneySubmitter';
 import { fakeApi } from './support/fakeApi';
 import { memoryDb } from './support/memoryDb';
 import { API, me, mockServer, renderScreen, signedIn } from './support/screens';
 import { ApiError } from '@/api/errors';
 
+jest.mock('@/tenant/webCompany', () => ({ pageCompany: jest.fn(async () => null), openCompanyApp: jest.fn(() => false) }));
 jest.mock('@/db/database', () => ({ ...jest.requireActual<object>('@/db/database'), openDatabase: jest.fn() }));
 
 let db: Db;
@@ -53,6 +56,29 @@ describe('sign in (F02)', () => {
     expect(await readStoredSession()).toEqual({ token: 'new-token', remember: true, userId: 5 });
     expect((await readCache(db, 'me'))?.value).toMatchObject({ user: { id: 5 } });
     expect(JSON.stringify(await db.getAllAsync('SELECT * FROM cache'))).not.toContain('new-token');
+  });
+
+  it('does not post before the company is known: «دخول» waits for the page company', async () => {
+    let resolveCompany: (company: CurrentTenant | null) => void = () => undefined;
+    jest.mocked(pageCompany).mockReturnValue(new Promise((resolve) => (resolveCompany = resolve)));
+    signedIn();
+    useSessionStore.setState({ token: null, me: null });
+    useTenantStore.setState({ tenant: null });
+    const server = mockServer({ 'POST auth/login': () => ({ body: { token: 'new-token', expires_at: '2027-01-13T00:00:00Z', me: me() } }) });
+
+    await renderScreen(<LoginScreen />);
+    await fireEvent.changeText(screen.getByLabelText('اسم المستخدم'), 'collector');
+    await fireEvent.changeText(screen.getByLabelText('كلمة المرور'), 'secret');
+    expect(screen.getByRole('button', { name: 'دخول' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'دخول' }));
+    expect(server.mock.calls).toEqual([]);
+
+    await act(async () => resolveCompany({ code: 'ma', name: 'شركة الكهرباء', apiBaseUrl: API, logoUrl: null }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'دخول' })).toBeEnabled());
+    await fireEvent.press(screen.getByRole('button', { name: 'دخول' }));
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/home'));
+    expect(server.mock.calls[0][0]).toBe(`${API}/auth/login`);
   });
 
   it("shows the server's Arabic message for wrong credentials", async () => {

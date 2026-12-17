@@ -28,7 +28,7 @@ export default function HomeScreen() {
   const unread = useNotifications().data?.unread_count ?? 0;
   const refused = queue.some((reading) => reading.state === 'error');
   const screens = me?.screens;
-  const today = useQuery({ queryKey: ['collections-today'], queryFn: () => endpoints.todayCollections(appApi()), enabled: hasScreen(screens, 'collections.search'), retry: false });
+  const today = useQuery({ queryKey: ['collections-today'], queryFn: () => endpoints.todayCollections(appApi()), enabled: hasScreen(screens, 'collections.payment'), retry: false });
   const { roster } = useRoster({ enabled: hasScreen(screens, 'readings.entry') });
   const roundTotal = roster?.subscribers.length ?? 0;
   const roundDone = (roster?.subscribers ?? []).filter((subscriber) => subscriber.reading_status !== null || queue.some((reading) => reading.subscription_id === subscriber.id && reading.week_start === roster?.week_start)).length;
