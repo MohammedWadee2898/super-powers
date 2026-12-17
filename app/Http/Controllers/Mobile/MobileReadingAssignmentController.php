@@ -56,7 +56,8 @@ class MobileReadingAssignmentController extends Controller
 
         $today = DailySeries::today();
         $branch = Branch::query()->find($reader->workBranchId());
-        if ($branch !== null) {
+        // Only when the week is missing something: preparing takes the branch's lock, which payments wait on.
+        if ($branch !== null && $distribution->needsPreparing($branch)) {
             $distribution->prepare($branch);
         }
         $leadDays = ReadingEntrySetting::forBranch($reader->workBranchId())->assignment_lead_days ?? 1;
@@ -70,14 +71,15 @@ class MobileReadingAssignmentController extends Controller
                 ->subDays($leadDays)->toDateString())
             ->values();
 
-        DB::transaction(function () use ($assignments, $reader): void {
-            foreach ($assignments as $assignment) {
-                if (! $assignment->isDownloaded()) {
+        $newlyDownloaded = $assignments->reject(fn (ReadingAssignment $assignment): bool => $assignment->isDownloaded());
+        if ($newlyDownloaded->isNotEmpty()) {
+            DB::transaction(function () use ($newlyDownloaded, $reader): void {
+                foreach ($newlyDownloaded as $assignment) {
                     $assignment->update(['downloaded_at' => now(), 'downloaded_version' => $assignment->version]);
                     $assignment->recordEvent('downloaded', $reader, $assignment->channel, $assignment->user_id);
                 }
-            }
-        });
+            });
+        }
 
         return response()->json([
             'server_time' => now()->toIso8601String(),

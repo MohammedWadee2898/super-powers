@@ -42,6 +42,39 @@ class RecurringReadingDistribution
     }
 
     /**
+     * Whether `prepare()` would add anything to the branch's upcoming week:
+     * its cycle is due and missing, or a standing assignment it can take is
+     * not in it yet. Read without locks, so a page or the app can ask on
+     * every refresh and take the branch's lock only when there is work.
+     */
+    public function needsPreparing(Branch $branch): bool
+    {
+        $upcoming = $this->upcoming($branch);
+        $cycle = $upcoming['cycle'];
+        $availableOn = ($cycle?->reading_date ?? $upcoming['readingDate'])->copy()->subDays(ReadingEntrySetting::forBranch($branch)->assignment_lead_days ?? 1);
+        $defaults = ReadingDistribution::query()->where('branch_id', $branch->id)->orderBy('id')->get(['meter_box_id', 'user_id', 'channel', 'approved_by']);
+
+        if (DailySeries::today()->toDateString() < $availableOn->toDateString() || $defaults->isEmpty() || $cycle?->isClosed()) {
+            return false;
+        }
+
+        if ($cycle === null) {
+            return $defaults->first()->approved_by !== null;
+        }
+
+        $missing = $defaults->whereNotIn('meter_box_id', $cycle->assignments()->pluck('meter_box_id'));
+        if ($missing->isEmpty()) {
+            return false;
+        }
+
+        $eligibleBoxes = $cycle->eligibleMeterBoxes()->pluck('id')->flip();
+        $eligibleReaders = $cycle->eligibleReaders()->pluck('id')->flip();
+
+        return $missing->contains(fn (ReadingDistribution $default): bool => $eligibleBoxes->has($default->meter_box_id)
+            && ($default->channel !== ReadingAssignmentChannel::Mobile || $eligibleReaders->has($default->user_id)));
+    }
+
+    /**
      * Prepare the upcoming reading week from the standing distribution.
      * Existing assignments, including this week's exceptions, stay in place.
      */
