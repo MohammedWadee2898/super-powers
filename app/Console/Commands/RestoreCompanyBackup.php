@@ -34,6 +34,9 @@ class RestoreCompanyBackup extends Command
     /** The safety backup this run took, for the way back when it fails. */
     private ?string $safetyStamp = null;
 
+    /** Whether that safety backup holds the files alone (the database was gone). */
+    private bool $safetyFilesOnly = false;
+
     protected $signature = 'backup:restore
         {company : The company\'s code}
         {--stamp= : The backup to restore, as in its file names (20261007-023000); default the latest}
@@ -75,7 +78,7 @@ class RestoreCompanyBackup extends Command
             $this->components->error('The restore failed: '.$exception->getMessage());
             $this->safetyStamp === null
                 ? $this->components->warn('No safety backup was taken in this run.')
-                : $this->components->warn("To put the company back as it was before: php artisan backup:restore {$tenant->id} --stamp={$this->safetyStamp} --without-safety-backup --force");
+                : $this->components->warn("To put the company back as it was before: php artisan backup:restore {$tenant->id} --stamp={$this->safetyStamp}".($this->safetyFilesOnly ? ' --only=files' : '').' --without-safety-backup --force');
 
             return self::FAILURE;
         } finally {
@@ -146,13 +149,14 @@ class RestoreCompanyBackup extends Command
             $this->copyOut($disk, $path, $staged[$part]);
         }
 
-        if ($databaseMissing && ! $this->option('without-safety-backup')) {
-            $this->components->warn("The company's database does not exist, so there is nothing to back up as it is now: no safety backup is taken.");
-        }
-
-        if (! $this->option('without-safety-backup') && ! $databaseMissing) {
+        if (! $this->option('without-safety-backup')) {
+            // With the database gone, what is there now is the files alone: they are kept before they are replaced.
+            if ($databaseMissing) {
+                $this->components->warn("The company's database does not exist: only its files are backed up as they are now.");
+            }
+            $this->safetyFilesOnly = $databaseMissing;
             $before = array_keys($backups);
-            if (Artisan::call('backup:run', ['--no-upload' => true]) !== self::SUCCESS) {
+            if (Artisan::call('backup:run', ['--no-upload' => true, '--files-only' => $databaseMissing]) !== self::SUCCESS) {
                 $this->components->error('The company could not be backed up as it is now, so nothing was restored (--without-safety-backup skips it): '.trim(Artisan::output()));
 
                 return self::FAILURE;

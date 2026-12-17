@@ -110,7 +110,7 @@ class RestoreCompanyBackupTest extends TestCase
             ->expectsOutputToContain('does not exist')
             ->assertFailed();
         $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])
-            ->expectsOutputToContain('no safety backup is taken')
+            ->expectsOutputToContain('only its files are backed up')
             ->assertSuccessful();
 
         $this->assertTrue($this->alpha->database()->manager()->databaseExists($this->alpha->database()->getName()));
@@ -119,7 +119,16 @@ class RestoreCompanyBackupTest extends TestCase
             $this->assertSame('proof-v1', Storage::disk('local')->get('cash-transfers/proof.jpg'));
             $this->assertSame('final', Storage::disk('local')->get('archive/powercollect-20260901-030000-database.sql.gz'));
             $this->assertCount(1, preg_grep('/-database\./', Storage::disk('local')->files('backups')));
+            Storage::disk('local')->assertMissing('cash-transfers/later.jpg');
         });
+
+        // The files there were before the restore (a proof uploaded after the backup) are kept in a safety backup of the files alone.
+        $this->artisan('backup:restore', ['company' => 'alpha', '--list' => true])
+            ->expectsOutputToContain('safety (before restoring 20261007-023000)')
+            ->assertSuccessful();
+        $this->artisan('backup:restore', ['company' => 'alpha', '--stamp' => '20261008-100000', '--only' => 'files', '--without-safety-backup' => true, '--force' => true])
+            ->assertSuccessful();
+        $this->alpha->run(fn () => $this->assertSame('later', Storage::disk('local')->get('cash-transfers/later.jpg')));
     }
 
     public function test_the_files_alone_can_be_restored(): void

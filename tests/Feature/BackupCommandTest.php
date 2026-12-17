@@ -179,7 +179,7 @@ class BackupCommandTest extends TestCase
         $this->assertCount(6, $this->backups());
     }
 
-    public function test_a_public_backup_disk_is_refused_before_any_dump_and_a_manual_run_clears_a_failed_backup(): void
+    public function test_a_public_backup_disk_is_refused_but_the_local_copy_kept_and_a_manual_run_clears_a_failed_backup(): void
     {
         // A run of the whole platform, as the scheduler starts it (the test's company is passed by:
         // its database in memory sits in the test's transaction), on disks of the test's own.
@@ -192,8 +192,10 @@ class BackupCommandTest extends TestCase
         config(['filesystems.disks.local.root' => "{$disks}/local", 'filesystems.disks.public.root' => "{$disks}/public", 'powercollect.backup.disk' => 'public']);
         Storage::forgetDisk(['local', 'public']);
 
+        // Refused, but the copy on this server is still made, and the health check shows the failure.
         $this->artisan('backup:run')->expectsOutputToContain('is public')->assertFailed();
-        $this->assertDirectoryDoesNotExist($disks);
+        $this->assertCount(1, Storage::disk('local')->files('backups'));
+        $this->assertSame([], Storage::disk('public')->allFiles());
         $this->assertFalse(Heartbeat::last('backup:run')['ok']);
 
         // Fixed, then backed up by hand: the health check passes again without waiting for the night's run.

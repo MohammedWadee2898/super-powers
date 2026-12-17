@@ -50,7 +50,8 @@ class RunBackup extends Command
 
     protected $signature = 'backup:run
         {--keep= : Days to keep older backups (default: BACKUP_KEEP_DAYS, 14)}
-        {--no-upload : Keep the backup on this server only, even when an off-server disk is set}';
+        {--no-upload : Keep the backup on this server only, even when an off-server disk is set}
+        {--files-only : Inside a company: its stored files alone (the safety copy a restore takes when the company\'s database is gone)}';
 
     protected $description = 'Back up the database and the stored files (cash hand-over proofs), check the copies, send them off the server and remove the old ones';
 
@@ -86,9 +87,12 @@ class RunBackup extends Command
         File::ensureDirectoryExists($work);
 
         try {
-            $made = tenancy()->initialized
-                ? [$this->backUpDatabase($work, $stamp), $this->backUpFiles($work, $stamp), $this->backUpFiles($work, $stamp, 'public')]
-                : [$this->backUpDatabase($work, $stamp)];
+            $files = fn (): array => [$this->backUpFiles($work, $stamp), $this->backUpFiles($work, $stamp, 'public')];
+            $made = match (true) {
+                ! tenancy()->initialized => [$this->backUpDatabase($work, $stamp)],
+                (bool) $this->option('files-only') => $files(),
+                default => [$this->backUpDatabase($work, $stamp), ...$files()],
+            };
 
             foreach ($made as $file) {
                 self::verify($file);
@@ -118,11 +122,11 @@ class RunBackup extends Command
     }
 
     /**
-     * A full run (every company, then the platform) is checked before any
-     * company is dumped, runs once at a time (a manual run beside the
-     * nightly one would write the same file names in the same second), and
-     * leaves the backup's heartbeat, so a successful manual run clears the
-     * health check's failed backup as the scheduled one does.
+     * A full run (every company, then the platform) runs once at a time (a
+     * manual run beside the nightly one would write the same file names in
+     * the same second) and leaves the backup's heartbeat, so a successful
+     * manual run clears the health check's failed backup as the scheduled
+     * one does.
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
@@ -130,11 +134,8 @@ class RunBackup extends Command
             return $this->runInEveryTenant($input, $output);
         }
 
-        try {
-            $this->offServerDisk();
-        } catch (RuntimeException $exception) {
-            $this->components->error('The backup failed: '.$exception->getMessage());
-            Heartbeat::record('backup:run', false);
+        if ($this->option('files-only')) {
+            $this->components->error('--files-only backs up one company: run it inside the company (backup:restore does).');
 
             return self::FAILURE;
         }
@@ -158,8 +159,9 @@ class RunBackup extends Command
     }
 
     /**
-     * The off-server disk this run sends the backups to, or none; a public
-     * disk is refused, as anyone could download the backups from it.
+     * The off-server disk this run sends the backups to, or none. A public
+     * disk is refused, as anyone could download the backups from it: the
+     * copy already kept on this server stays, and the run fails.
      */
     private function offServerDisk(): ?string
     {
@@ -170,7 +172,7 @@ class RunBackup extends Command
         }
 
         if ($disk === 'public' || config("filesystems.disks.{$disk}.visibility") === 'public') {
-            throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups. Set BACKUP_DISK to a private disk.");
+            throw new RuntimeException("The backup disk {$disk} is public: anyone could download the backups, so nothing was sent off the server (the copy on this server is kept). Set BACKUP_DISK to a private disk.");
         }
 
         return $disk;
