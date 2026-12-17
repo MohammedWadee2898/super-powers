@@ -54,12 +54,13 @@ class RecurringReadingDistribution
         $availableOn = ($cycle?->reading_date ?? $upcoming['readingDate'])->copy()->subDays(ReadingEntrySetting::forBranch($branch)->assignment_lead_days ?? 1);
         $defaults = ReadingDistribution::query()->where('branch_id', $branch->id)->orderBy('id')->get(['meter_box_id', 'user_id', 'channel', 'approved_by']);
 
-        if (DailySeries::today()->toDateString() < $availableOn->toDateString() || $defaults->isEmpty() || $cycle?->isClosed()) {
+        // prepare() makes nothing without an approver on the first standing assignment, so neither is there work then.
+        if (DailySeries::today()->toDateString() < $availableOn->toDateString() || $defaults->isEmpty() || $defaults->first()->approved_by === null || $cycle?->isClosed()) {
             return false;
         }
 
         if ($cycle === null) {
-            return $defaults->first()->approved_by !== null;
+            return true;
         }
 
         $missing = $defaults->whereNotIn('meter_box_id', $cycle->assignments()->pluck('meter_box_id'));

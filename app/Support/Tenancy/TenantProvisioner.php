@@ -10,6 +10,7 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -39,8 +40,8 @@ class TenantProvisioner
      * permissions and its first Super Admin. Nothing is left behind when a
      * step fails: a database made beforehand is kept, and the tables this
      * attempt made in it are dropped when it was empty to begin with. One
-     * an earlier attempt left half-migrated (tables, but nobody in users)
-     * is taken up where it stopped.
+     * an earlier attempt left half-migrated is taken up where it stopped
+     * (see ensureUnfinishedSetup()); any other non-empty one is refused.
      *
      * @param  array{name?: ?string, host?: ?string, port?: ?string, username?: ?string, password?: ?string}  $database
      * @param  array<string, mixed>  $internal  kept on the company's record (the provisioning that made it)
@@ -62,13 +63,12 @@ class TenantProvisioner
             $password = Str::password(16, symbols: false);
 
             $tenant->run(function () use ($adminUsername, $adminName, $password): void {
-                // A users table with nobody in it is what an earlier attempt that failed left: its migrations are resumed.
-                if (Schema::hasTable('users') && DB::table('users')->exists()) {
-                    throw new RuntimeException('This database already holds a company; bring it in with tenants:adopt instead.');
-                }
-
                 $schema = Schema::connection('tenant');
-                $wasEmpty = $schema->getTableListing($schema->getCurrentSchemaListing()) === [];
+                $tables = $schema->getTableListing($schema->getCurrentSchemaListing(), schemaQualified: false);
+                $wasEmpty = $tables === [];
+                if (! $wasEmpty) {
+                    $this->ensureUnfinishedSetup($tables);
+                }
 
                 try {
                     if (Artisan::call('migrate', ['--database' => 'tenant', '--path' => database_path('migrations/tenant'), '--realpath' => true, '--force' => true]) !== 0) {
@@ -98,6 +98,30 @@ class TenantProvisioner
             $tenant->delete();
 
             throw $exception;
+        }
+    }
+
+    /**
+     * A database that already has tables is taken up only when it is what a
+     * failed setup of a company leaves: a migrations table naming company
+     * migrations alone, and no user, branch or subscription. Anything else
+     * is refused and left exactly as it is.
+     *
+     * @param  list<string>  $tables
+     */
+    private function ensureUnfinishedSetup(array $tables): void
+    {
+        $holds = fn (string $table): bool => in_array($table, $tables, true) && DB::connection('tenant')->table($table)->exists();
+
+        if ($holds('users')) {
+            throw new RuntimeException('This database already holds a company; bring it in with tenants:adopt instead.');
+        }
+
+        $companyMigrations = array_map(fn (string $file): string => basename($file, '.php'), File::glob(database_path('migrations/tenant/*.php')));
+        $ran = in_array('migrations', $tables, true) ? DB::connection('tenant')->table('migrations')->pluck('migration')->all() : null;
+
+        if ($ran === null || array_diff($ran, $companyMigrations) !== [] || $holds('branches') || $holds('subscriptions')) {
+            throw new RuntimeException('This database already holds tables that are not a company setup left unfinished; empty it on the hosting panel first.');
         }
     }
 

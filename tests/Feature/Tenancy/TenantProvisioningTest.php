@@ -110,6 +110,29 @@ class TenantProvisioningTest extends TestCase
         });
     }
 
+    public function test_another_applications_database_with_an_empty_users_table_is_refused_and_left_alone(): void
+    {
+        $database = $this->companyDatabaseName('south');
+        $premade = $this->dropAfterwards($this->makeEmptyDatabase($database));
+        $premade->run(function (): void {
+            Schema::create('migrations', fn ($table) => [$table->id(), $table->string('migration'), $table->integer('batch')]);
+            DB::table('migrations')->insert(['migration' => '2020_01_01_000000_create_orders_table', 'batch' => 1]);
+            Schema::create('users', fn ($table) => $table->id());
+            Schema::create('orders', fn ($table) => [$table->id(), $table->string('reference')]);
+            DB::table('orders')->insert(['reference' => 'ORD-1']);
+        });
+
+        $this->artisan('tenants:create', ['id' => 'south', 'name' => 'كهرباء الجنوب', '--domain' => 'power-south.com', '--database' => $database, '--existing-database' => true])
+            ->expectsOutputToContain('not a company setup left unfinished')
+            ->assertFailed();
+
+        $this->assertNull(Tenant::query()->find('south'));
+        $premade->run(function (): void {
+            $this->assertSame(['ORD-1'], DB::table('orders')->pluck('reference')->all());
+            $this->assertEqualsCanonicalizing(['migrations', 'orders', 'users'], Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false));
+        });
+    }
+
     public function test_a_database_that_is_not_there_leaves_no_company_behind(): void
     {
         $this->artisan('tenants:create', ['id' => 'east', 'name' => 'الشرق', '--domain' => 'east.test', '--database' => $this->companyDatabaseName('east'), '--existing-database' => true])

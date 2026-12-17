@@ -11,6 +11,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Notifications\BranchClosingNotification;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The branch's side of a collector's boxes: confirming them closed, one or
@@ -142,11 +143,14 @@ class CashBoxReceiving
             $payment->update(['status' => $status, 'confirmed_by' => $actor->id, 'confirmed_at' => $status === 'confirmed' ? now() : null, 'confirmed_in_closing_id' => $status === 'confirmed' ? $closing->id : null]);
         });
 
+        // Once the outermost transaction commits (a caller may hold the branch lock too): a retried or rolled back review sends nothing.
         if (in_array($status, ['missing', 'rejected'], true)) {
-            $box = $payment->box;
-            foreach (BranchClosingAccess::managers($box->branch_id) as $manager) {
-                $manager->notify(new BranchClosingNotification(__('A rejected transaction needs the branch\'s review.'), $box->number, ['entry_id' => $payment->id, 'status' => $status]));
-            }
+            DB::afterCommit(function () use ($payment, $status): void {
+                $box = $payment->box;
+                foreach (BranchClosingAccess::managers($box->branch_id) as $manager) {
+                    $manager->notify(new BranchClosingNotification(__('A rejected transaction needs the branch\'s review.'), $box->number, ['entry_id' => $payment->id, 'status' => $status]));
+                }
+            });
         }
     }
 
