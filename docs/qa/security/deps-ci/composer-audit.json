@@ -1,0 +1,535 @@
+{
+    "advisories": {
+        "guzzlehttp/guzzle": [
+            {
+                "advisoryId": "PKSA-m2sm-vwsc-j9wy",
+                "packageName": "guzzlehttp/guzzle",
+                "affectedVersions": ">=7.0.0,<7.19.1|>=8.0.0,<8.8.1",
+                "title": "Proxy request header used as the HTTP proxy on CLI application servers in guzzlehttp/guzzle",
+                "cve": null,
+                "link": "https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw",
+                "reportedAt": "2026-12-17T00:48:11+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-jxpx-53gf-mvvw"
+                    }
+                ],
+                "severity": "high"
+            }
+        ],
+        "symfony/error-handler": [
+            {
+                "advisoryId": "PKSA-821p-g4wv-7qvd",
+                "packageName": "symfony/error-handler",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149630: \"{exception}\" in Exception Messages Makes ErrorListener and ErrorHandler Log the Whole Exception Once per Occurrence",
+                "cve": "CVE-2026-149630",
+                "link": "https://symfony.com/cve-2026-149630",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-2hvp-j574-xwc3"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/error-handler/CVE-2026-149630.yaml"
+                    }
+                ],
+                "severity": "medium"
+            }
+        ],
+        "symfony/http-foundation": [
+            {
+                "advisoryId": "PKSA-8c2p-bf47-97n3",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149628: Parameter Names That PHP Reads Differently Let Clients Change URIs Signed by UriSigner",
+                "cve": "CVE-2026-149628",
+                "link": "https://symfony.com/cve-2026-149628",
+                "reportedAt": "2026-12-16T08:16:58+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-37r6-p6wq-5762"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-149628.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            {
+                "advisoryId": "PKSA-zpmq-mjc2-6kzv",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=3.4.5,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-151726: PdoSessionHandler Drops the TLS Options of PostgreSQL URLs, Sending the Password in Clear to an Attacker on the Network Path",
+                "cve": "CVE-2026-151726",
+                "link": "https://symfony.com/cve-2026-151726",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-h97q-4pp5-xh9v"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-151726.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            {
+                "advisoryId": "PKSA-8swz-ssf5-k5gj",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-151222: Query Strings That PHP and Request::getUri() Read Differently Let Clients Poison the HttpCache Entry of Another URL",
+                "cve": "CVE-2026-151222",
+                "link": "https://symfony.com/cve-2026-151222",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-f6gg-v967-vm35"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-151222.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-1yx7-9v6p-cqt6",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-150267: Sessions Encrypted with SodiumMarshaller Are Stored in Plaintext When PHP Only Updates Their Timestamp",
+                "cve": "CVE-2026-150267",
+                "link": "https://symfony.com/cve-2026-150267",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-x8q7-mw72-xcc7"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-150267.yaml"
+                    }
+                ],
+                "severity": "low"
+            },
+            {
+                "advisoryId": "PKSA-9324-b785-svmw",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149601: Session Handlers That Don't Lock Let a Concurrent Request Recreate a Session Destroyed by a Logout",
+                "cve": "CVE-2026-149601",
+                "link": "https://symfony.com/cve-2026-149601",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-x5cx-7px6-whv4"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-149601.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-n8ny-bp75-h811",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149622: Trusted Forwarded Headers Sent on Several Lines Let Clients Choose Their IP",
+                "cve": "CVE-2026-149622",
+                "link": "https://symfony.com/cve-2026-149622",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-qv5c-256r-43qx"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-149622.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-pvfq-js7f-y1vd",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149603: Crafted Multipart Requests Make FileBag Create Uploaded Files That Point to Any Server File",
+                "cve": "CVE-2026-149603",
+                "link": "https://symfony.com/cve-2026-149603",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-6gx6-v73q-47p5"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-149603.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            {
+                "advisoryId": "PKSA-mz8x-xq3c-5zzg",
+                "packageName": "symfony/http-foundation",
+                "affectedVersions": ">=4.1.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149602: Malformed or Long Values in a Trusted Forwarded Header Let Clients Choose Their IP",
+                "cve": "CVE-2026-149602",
+                "link": "https://symfony.com/cve-2026-149602",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-m4pr-6pc7-mv3m"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-foundation/CVE-2026-149602.yaml"
+                    }
+                ],
+                "severity": "medium"
+            }
+        ],
+        "symfony/http-kernel": {
+            "2": {
+                "advisoryId": "PKSA-thh1-j7h2-5qrt",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149636: Malformed Payloads Exhaust the Memory While the Serializer Collects Denormalization Errors",
+                "cve": "CVE-2026-149636",
+                "link": "https://symfony.com/cve-2026-149636",
+                "reportedAt": "2026-12-16T08:16:58+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-2563-v3g9-73rj"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149636.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            "3": {
+                "advisoryId": "PKSA-26wt-g5xn-x985",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149646: Colliding xxh128 Digests Let One Response Body Replace the Body of Another URL in the HttpCache Store",
+                "cve": "CVE-2026-149646",
+                "link": "https://symfony.com/cve-2026-149646",
+                "reportedAt": "2026-12-16T08:16:58+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-4hr6-6q26-j77q"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149646.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            "4": {
+                "advisoryId": "PKSA-496j-r5k5-v5rj",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149617: HttpCache Processes ESI Tags Found in CDATA Sections, Letting Clients Exhaust the Server or Inject Markup",
+                "cve": "CVE-2026-149617",
+                "link": "https://symfony.com/cve-2026-149617",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-f86g-j348-2m4q"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149617.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            "5": {
+                "advisoryId": "PKSA-jdkn-5s14-sggj",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149623: Conditional Requests of a Client Make HttpCache Serve an Outdated Response to Everyone",
+                "cve": "CVE-2026-149623",
+                "link": "https://symfony.com/cve-2026-149623",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-5r3j-4v8m-2cj3"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149623.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            "7": {
+                "advisoryId": "PKSA-82fk-r9k2-m2dx",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149618: HttpCache's default_ttl Option Makes Responses Marked Private Public and Serves Them to Other Clients",
+                "cve": "CVE-2026-149618",
+                "link": "https://symfony.com/cve-2026-149618",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-83g4-qcjw-vqpp"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149618.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            "8": {
+                "advisoryId": "PKSA-1mg7-jt5s-rp42",
+                "packageName": "symfony/http-kernel",
+                "affectedVersions": ">=2.3.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149630: \"{exception}\" in Exception Messages Makes ErrorListener and ErrorHandler Log the Whole Exception Once per Occurrence",
+                "cve": "CVE-2026-149630",
+                "link": "https://symfony.com/cve-2026-149630",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-2hvp-j574-xwc3"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/http-kernel/CVE-2026-149630.yaml"
+                    }
+                ],
+                "severity": "medium"
+            }
+        },
+        "symfony/mailer": [
+            {
+                "advisoryId": "PKSA-mzwg-8xqj-5r9c",
+                "packageName": "symfony/mailer",
+                "affectedVersions": ">=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-151733: S/MIME Encrypted Messages Reveal Their Blind Copies to the Other Recipients",
+                "cve": "CVE-2026-151733",
+                "link": "https://symfony.com/cve-2026-151733",
+                "reportedAt": "2026-12-16T08:28:43+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-rpwr-p5vx-g652"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mailer/CVE-2026-151733.yaml"
+                    }
+                ],
+                "severity": "low"
+            },
+            {
+                "advisoryId": "PKSA-79z7-fk71-yjw2",
+                "packageName": "symfony/mailer",
+                "affectedVersions": ">=4.3.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149610: Bare Line Feeds in Messages Let SmtpTransport Send Content as SMTP Commands",
+                "cve": "CVE-2026-149610",
+                "link": "https://symfony.com/cve-2026-149610",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-2784-qcgm-6hwq"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mailer/CVE-2026-149610.yaml"
+                    }
+                ],
+                "severity": "medium"
+            }
+        ],
+        "symfony/mime": [
+            {
+                "advisoryId": "PKSA-1kc1-w81y-wqbk",
+                "packageName": "symfony/mime",
+                "affectedVersions": ">=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149608: DkimSigner Doesn't Sign the Headers of the Body Part, Letting Recipients Change What a Signed Email Shows",
+                "cve": "CVE-2026-149608",
+                "link": "https://symfony.com/cve-2026-149608",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-x6ch-gcfq-43v6"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mime/CVE-2026-149608.yaml"
+                    }
+                ],
+                "severity": "low"
+            },
+            {
+                "advisoryId": "PKSA-1ppf-wnsj-s4hr",
+                "packageName": "symfony/mime",
+                "affectedVersions": ">=5.4.45,<5.4.59|>=6.4.13,<6.4.53|>=7.1.6,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149606: Long Runs of White Space in Email Headers Make Mime Take Quadratic Time",
+                "cve": "CVE-2026-149606",
+                "link": "https://symfony.com/cve-2026-149606",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-6g86-9gc6-82p4"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mime/CVE-2026-149606.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            {
+                "advisoryId": "PKSA-jdbf-c13g-8q6r",
+                "packageName": "symfony/mime",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149607: Mime Sends Emails to Another Domain When a Valid Address Has Angle Brackets in Its Local Part",
+                "cve": "CVE-2026-149607",
+                "link": "https://symfony.com/cve-2026-149607",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-hf6m-5222-9hwj"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mime/CVE-2026-149607.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-97vq-1md9-z7p4",
+                "packageName": "symfony/mime",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149604: Invalid UTF-8 in an Email Header Makes Mime Exhaust the Memory of the Process",
+                "cve": "CVE-2026-149604",
+                "link": "https://symfony.com/cve-2026-149604",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-ccrv-mvvc-r998"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mime/CVE-2026-149604.yaml"
+                    }
+                ],
+                "severity": "high"
+            },
+            {
+                "advisoryId": "PKSA-yccg-mxty-vx8r",
+                "packageName": "symfony/mime",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149605: Crafted Display Names Make Mime Backtrack for Seconds When Rendering an Email",
+                "cve": "CVE-2026-149605",
+                "link": "https://symfony.com/cve-2026-149605",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-4wh3-jg2c-wgp3"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/mime/CVE-2026-149605.yaml"
+                    }
+                ],
+                "severity": "high"
+            }
+        ],
+        "symfony/routing": [
+            {
+                "advisoryId": "PKSA-t5qc-gtvd-vkhd",
+                "packageName": "symfony/routing",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149620: Localized Routes Spelled With {!_locale} Match Any Locale, Bypassing access_control Rules",
+                "cve": "CVE-2026-149620",
+                "link": "https://symfony.com/cve-2026-149620",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-9379-7gwm-r37r"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/routing/CVE-2026-149620.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-8qgr-1ghh-b84r",
+                "packageName": "symfony/routing",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149619: Routes Made Only of Optional Variables Match URLs With an Empty First Segment, Bypassing access_control Rules",
+                "cve": "CVE-2026-149619",
+                "link": "https://symfony.com/cve-2026-149619",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-6hj3-p7rv-3rqf"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/routing/CVE-2026-149619.yaml"
+                    }
+                ],
+                "severity": "medium"
+            },
+            {
+                "advisoryId": "PKSA-4zzt-jcfh-tjrm",
+                "packageName": "symfony/routing",
+                "affectedVersions": ">=2.0.0,<3.0.0|>=3.0.0,<4.0.0|>=4.0.0,<5.0.0|>=5.0.0,<5.1.0|>=5.1.0,<5.2.0|>=5.2.0,<5.3.0|>=5.3.0,<5.4.0|>=5.4.0,<5.4.59|>=6.0.0,<6.1.0|>=6.1.0,<6.2.0|>=6.2.0,<6.3.0|>=6.3.0,<6.4.0|>=6.4.0,<6.4.53|>=7.0.0,<7.1.0|>=7.1.0,<7.2.0|>=7.2.0,<7.3.0|>=7.3.0,<7.4.0|>=7.4.0,<7.4.27|>=8.0.0,<8.1.0|>=8.1.0,<8.1.15|>=8.2.0,<8.2.2",
+                "title": "CVE-2026-149621: RedirectController Lets the Kept Query String Choose the Host of the Redirection: Incomplete Fix for CVE-2026-133754",
+                "cve": "CVE-2026-149621",
+                "link": "https://symfony.com/cve-2026-149621",
+                "reportedAt": "2026-12-16T08:12:16+00:00",
+                "sources": [
+                    {
+                        "name": "GitHubRepository",
+                        "remoteId": "GHSA-xg54-hm27-cc7c"
+                    },
+                    {
+                        "name": "FriendsOfPHP/security-advisories",
+                        "remoteId": "symfony/routing/CVE-2026-149621.yaml"
+                    }
+                ],
+                "severity": "low"
+            }
+        ]
+    },
+    "abandoned": []
+}

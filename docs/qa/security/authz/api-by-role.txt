@@ -1,0 +1,99 @@
+# API GET sweep. Columns: super_admin branch_admin collector data_entry accountant
+200 200 200 200 200 GET api/mobile/v1/brand
+403 200 200 403 200 GET api/mobile/v1/cash-boxes
+200 200 200 403 403 GET api/mobile/v1/collections
+422 422 422 403 403 GET api/mobile/v1/collections/reference-status
+200 200 200 403 200 GET api/mobile/v1/collections/subscriptions
+200 200 200 403 200 GET api/mobile/v1/collections/subscriptions/{subscription}
+200 200 403 403 403 GET api/mobile/v1/collections/subscriptions/{subscription}/messages
+200 200 403 403 200 GET api/mobile/v1/collections/subscriptions/{subscription}/transactions
+200 200 200 200 200 GET api/mobile/v1/me
+200 200 403 403 403 GET api/mobile/v1/messages/subscriptions
+200 200 403 200 403 GET api/mobile/v1/reading-assignments
+200 200 403 403 403 GET api/mobile/v1/reading-distribution
+200 200 403 200 200 GET api/mobile/v1/readings
+200 200 403 200 403 GET api/mobile/v1/subscriptions
+200 200 200 200 200 GET api/v2/app/version
+200 303 403 403 403 GET api/v2/branch-performance
+200 200 403 403 403 GET api/v2/branch-performance/{branch}
+200 200 403 403 403 GET api/v2/branches/{branch}/cash-boxes
+200 200 200 200 200 GET api/v2/brand
+404 404 404 404 404 GET api/v2/cash-box-entries/{entry}/bank-audit
+403 200 200 403 200 GET api/v2/cash-boxes/mine
+403 200 200 403 200 GET api/v2/collections/summary
+200 200 200 403 403 GET api/v2/collections/today
+200 200 200 200 200 GET api/v2/dashboard
+200 200 403 403 403 GET api/v2/dashboard/debts
+200 200 403 403 403 GET api/v2/dashboard/latest-payments
+200 200 403 403 403 GET api/v2/disconnection-lists
+404 404 404 404 404 GET api/v2/disconnection-lists/{disconnectionList}
+200 200 403 403 403 GET api/v2/ledger
+200 200 200 200 200 GET api/v2/me
+200 200 403 403 403 GET api/v2/messages/subscribers
+200 200 403 403 200 GET api/v2/meter-boxes/options
+200 200 403 200 200 GET api/v2/meter-readings
+200 200 200 200 200 GET api/v2/notifications
+422 422 422 403 403 GET api/v2/payments/reference-status
+200 200 403 200 403 GET api/v2/reading-assignments
+200 200 403 200 403 GET api/v2/reading-cycles/current
+200 200 403 200 403 GET api/v2/reading-cycles/{readingCycle}/submissions
+200 200 403 403 403 GET api/v2/reading-distribution
+200 200 403 200 200 GET api/v2/readings
+200 200 403 403 403 GET api/v2/receivables
+200 200 403 403 200 GET api/v2/reports/summary
+200 200 200 403 200 GET api/v2/subscriptions
+200 200 403 403 403 GET api/v2/subscriptions/new
+200 200 200 403 200 GET api/v2/subscriptions/{subscription}
+200 200 403 403 403 GET api/v2/subscriptions/{subscription}/edit
+200 200 403 403 403 GET api/v2/subscriptions/{subscription}/messages
+404 404 404 404 404 GET api/v2/subscriptions/{subscription}/payments/{transaction}/receipt
+200 200 403 403 200 GET api/v2/subscriptions/{subscription}/statement
+200 200 403 403 200 GET api/v2/subscriptions/{subscription}/transactions
+200 200 403 403 403 GET api/v2/tariff-segments
+200 200 403 403 403 GET api/v2/transaction-audit
+
+# API write sweep (empty body). Columns: collector data_entry accountant
+422 422 422 POST api/mobile/v1/audit-notes/{note}/reply
+422 422 422 POST api/mobile/v1/cash-boxes/sync
+422 422 422 POST api/mobile/v1/cash-boxes/{action}/{record}
+422 403 403 POST api/mobile/v1/collections
+403 403 403 POST api/mobile/v1/collections/subscriptions/{subscription}/adjustments
+403 403 403 POST api/mobile/v1/collections/subscriptions/{subscription}/messages
+429 429 429 POST api/mobile/v1/diagnostics
+422 422 422 POST api/mobile/v1/login
+403 422 403 POST api/mobile/v1/reading-assignments/sync
+403 403 403 POST api/mobile/v1/reading-distribution/{readingCycle}/approve
+403 403 403 POST api/mobile/v1/reading-distribution/{readingCycle}/assign
+403 422 403 POST api/mobile/v1/readings
+422 403 403 POST api/mobile/v1/split-payments
+422 403 422 POST api/v2/audit-notes/{note}/reply
+422 422 422 POST api/v2/auth/login
+404 404 404 POST api/v2/branches/{branch}/cash-boxes/actions/{action}
+404 404 404 POST api/v2/cash-box-entries/{entry}/bank-audit
+404 403 404 POST api/v2/cash-boxes/{box}/confirm
+404 404 404 POST api/v2/cash-boxes/{cashBox}/audit
+422 422 422 POST api/v2/diagnostics
+404 404 404 POST api/v2/disconnection-lists/{disconnectionList}/items/confirm
+404 404 404 POST api/v2/disconnection-lists/{disconnectionList}/items/preview
+404 404 404 POST api/v2/disconnection-lists/{disconnectionList}/items/warn
+403 403 403 PUT api/v2/me/work-branch
+403 403 422 POST api/v2/meter-readings/approve
+204 204 204 POST api/v2/notifications/read
+422 422 422 POST api/v2/password
+403 403 403 POST api/v2/period-audits
+403 422 403 POST api/v2/reading-assignments/sync
+403 403 403 POST api/v2/reading-cycles/{readingCycle}/assignments
+403 403 403 POST api/v2/reading-cycles/{readingCycle}/assignments/approve
+404 404 404 POST api/v2/reading-submissions/{readingSubmission}/review
+403 422 403 POST api/v2/readings
+422 403 403 POST api/v2/split-payments
+403 403 403 POST api/v2/subscriptions
+403 403 403 PUT api/v2/subscriptions/{subscription}
+403 403 422 POST api/v2/subscriptions/{subscription}/charges
+403 403 422 POST api/v2/subscriptions/{subscription}/clearings
+403 403 422 POST api/v2/subscriptions/{subscription}/discounts
+403 403 403 POST api/v2/subscriptions/{subscription}/messages
+422 403 403 POST api/v2/subscriptions/{subscription}/payments
+403 403 403 PATCH api/v2/subscriptions/{subscription}/phone
+403 403 403 POST api/v2/tariff-segments
+403 403 403 PUT api/v2/tariff-segments/{tariff_segment}

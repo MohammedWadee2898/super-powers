@@ -1,0 +1,14 @@
+# gh api repos/MohammedWadee2898/super-powers/branches/main
+{"protected":false,"protection":{"enabled":false,"required_status_checks":{"checks":[],"contexts":[],"enforcement_level":"off"}}}
+# gh api repos/MohammedWadee2898/super-powers (subset)
+{"allow_auto_merge":false,"default_branch":"main","forks":0,"private":false,"security_and_analysis":{"dependabot_security_updates":{"status":"disabled"},"secret_scanning":{"status":"disabled"},"secret_scanning_non_provider_patterns":{"status":"disabled"},"secret_scanning_push_protection":{"status":"disabled"},"secret_scanning_validity_checks":{"status":"disabled"}},"visibility":"public"}
+# gh api repos/MohammedWadee2898/super-powers/rulesets
+[]
+# releases
+{"assets":["powercollect.apk"],"draft":false,"name":"PowerCollect Android 1.0.8","prerelease":false,"tag_name":"android-v1.0.8"}
+# tags
+android-v1.0.8
+# environments
+{"message":"Access to this GitHub API path is not permitted through this proxy.","documentation_url":"https://docs.anthropic.com/en/docs/claude-code/github-actions"}gh: Access to this GitHub API path is not permitted through this proxy. (HTTP 403)
+# actions permissions (may need admin)
+{"message":"Access to this GitHub Actions path is not permitted through this proxy.","documentation_url":"https://docs.anthropic.com/en/docs/claude-code/github-actions"}gh: Access to this GitHub Actions path is not permitted through this proxy. (HTTP 403)
