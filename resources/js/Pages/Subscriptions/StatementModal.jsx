@@ -1,5 +1,5 @@
 import StatementTitle from './StatementTitle';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import Modal from '@/Components/UI/Modal';
 import Icon from '@/Components/UI/Icon';
@@ -51,22 +51,38 @@ export default function StatementModal({ subscription, statement, initialForm = 
     const [openForm, setOpenForm] = useState(null);
     const loaded = Boolean(statement);
 
-    // The form asked for at once opens once the statement window is settled: opened in the same moment, its window is left inert under the statement's.
+    const panelRef = useRef(null);
+
+    // The form asked for at once opens once the statement window has settled (its entrance animations are over): opened in the
+    // same moment, its window is left inert under the statement's and a click on its fields would close it. A new
+    // `initialForm` replaces whatever form was open.
     useEffect(() => {
-        if (!initialForm || !loaded) {
+        if (!loaded) {
             return undefined;
         }
 
-        const timer = setTimeout(() => setOpenForm(initialForm), 150);
+        if (!initialForm) {
+            setOpenForm(null);
 
-        return () => clearTimeout(timer);
+            return undefined;
+        }
+
+        let current = true;
+        const animations = panelRef.current?.closest('.modal__backdrop, [data-react-aria-top-layer]')?.getAnimations?.({ subtree: true }).filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)) ?? [];
+        // Without the animations API (or with none running) one frame is enough to let the window mount.
+        const settled = animations.length > 0 ? Promise.race([Promise.allSettled(animations.map((animation) => animation.finished)), new Promise((resolve) => setTimeout(resolve, 1000))]) : new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        settled.then(() => current && setOpenForm(initialForm));
+
+        return () => {
+            current = false;
+        };
     }, [initialForm, loaded]);
     const header = statement?.subscription ?? subscription;
 
     return (
         <>
             <Modal show onClose={onClose} maxWidth="full">
-                <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="gl-statement flex min-h-0 flex-col">
+                <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="gl-statement flex min-h-0 flex-col">
                     <header className="gl-dialog-head grid shrink-0 gap-4 px-4 py-4 sm:px-6">
                         <div className="flex items-start gap-4">
                             <span className="gl-st-av" data-status={header.status} aria-hidden="true">
