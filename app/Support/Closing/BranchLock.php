@@ -31,6 +31,11 @@ class BranchLock
     public static function runForSubscription(int $subscriptionId, callable $operation): mixed
     {
         // Read past the branch view: the lock is the subscription's own branch, whatever branch the actor is looking at.
-        return self::run((int) Subscription::query()->withoutGlobalScope(BranchDomainScope::class)->whereKey($subscriptionId)->value('branch_id'), $operation);
+        $subscriptions = Subscription::query();
+        if (Subscription::hasGlobalScope(BranchDomainScope::class)) {
+            $subscriptions->acrossBranches();
+        }
+
+        return self::run((int) $subscriptions->whereKey($subscriptionId)->value('branch_id'), $operation);
     }
 }
