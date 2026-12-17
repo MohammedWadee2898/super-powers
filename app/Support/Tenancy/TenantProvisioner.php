@@ -151,6 +151,8 @@ class TenantProvisioner
         }
 
         $databaseAttributes = collect($database)->filter(fn (?string $value): bool => filled($value))->mapWithKeys(fn (string $value, string $key): array => ["tenancy_db_{$key}" => $value])->all();
+        // The name is kept on the company, so a later TENANCY_DATABASE_PREFIX never points it at another database.
+        $databaseAttributes['tenancy_db_name'] ??= (new Tenant)->forceFill(['id' => $id])->database()->getName();
         $this->ensureDatabaseIsUsable((new Tenant)->forceFill(['id' => $id, ...$databaseAttributes]));
 
         $tenant = Tenant::query()->create([

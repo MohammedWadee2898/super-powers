@@ -27,9 +27,6 @@ class CompanyArchive
     /** The company's folder that keeps the archive's and the delete's backups, which backup:run never prunes. */
     public const DIRECTORY = 'archive';
 
-    /** The folders of a company's files that a delete keeps: its backups. */
-    private const KEPT = [RunBackup::DIRECTORY, self::DIRECTORY];
-
     /**
      * A backup of the company alone (its database and files), through
      * backup:run inside it, then kept in its archive folder on every disk
@@ -181,7 +178,7 @@ class CompanyArchive
     {
         $storage = Storage::disk($disk);
         $folder = config('tenancy.filesystem.suffix_base').$tenant->getTenantKey();
-        $kept = array_map(fn (string $directory): string => "{$folder}/{$directory}", self::KEPT);
+        $kept = array_map(fn (string $directory): string => "{$folder}/{$directory}", RunBackup::KEPT_APART);
 
         foreach ($storage->directories($folder) as $directory) {
             if (! in_array($directory, $kept, true)) {

@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\TenantStatus;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
+use App\Models\Tenant;
 use App\Support\Ledger\Money;
+use App\Support\Operations\Heartbeat;
 use ArrayObject;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -160,9 +163,10 @@ class BackupCommandTest extends TestCase
         }
     }
 
-    public function test_a_second_backup_does_not_include_the_first(): void
+    public function test_a_second_backup_does_not_include_the_first_nor_the_final_backups_of_an_archive(): void
     {
         Storage::disk('local')->put('cash-transfers/proof.jpg', 'x');
+        Storage::disk('local')->put('archive/powercollect-20260901-030000-database.sqlite.gz', 'final');
         $this->artisan('backup:run')->assertSuccessful();
         $this->travelTo('2026-10-08 02:30:00');
         $this->artisan('backup:run')->assertSuccessful();
@@ -170,8 +174,38 @@ class BackupCommandTest extends TestCase
         $target = $this->restoreFiles('backups/powercollect-20261008-023000-files.tar.gz');
         $this->assertFileExists($target.'/cash-transfers/proof.jpg');
         $this->assertDirectoryDoesNotExist($target.'/backups');
+        $this->assertDirectoryDoesNotExist($target.'/archive');
         File::deleteDirectory($target);
         $this->assertCount(6, $this->backups());
+    }
+
+    public function test_a_public_backup_disk_is_refused_but_the_local_copy_kept_and_a_manual_run_clears_a_failed_backup(): void
+    {
+        // A run of the whole platform, as the scheduler starts it (the test's company is passed by:
+        // its database in memory sits in the test's transaction), on disks of the test's own.
+        tenancy()->end();
+        // This class's tests share the platform's database without a transaction: the company is reopened after.
+        Tenant::query()->update(['status' => TenantStatus::Suspended]);
+        $this->beforeApplicationDestroyed(fn () => Tenant::query()->update(['status' => TenantStatus::Active]));
+        $disks = sys_get_temp_dir().'/powercollect-backup-disks-'.uniqid();
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($disks));
+        config(['filesystems.disks.local.root' => "{$disks}/local", 'filesystems.disks.public.root' => "{$disks}/public", 'powercollect.backup.disk' => 'public']);
+        Storage::forgetDisk(['local', 'public']);
+
+        // Refused, but the copy on this server is still made, and the health check shows the failure.
+        $this->artisan('backup:run')->expectsOutputToContain('is public')->assertFailed();
+        $this->assertCount(1, Storage::disk('local')->files('backups'));
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertFalse(Heartbeat::last('backup:run')['ok']);
+
+        // Fixed, then backed up by hand: the health check passes again without waiting for the night's run.
+        config(['powercollect.backup.disk' => null]);
+        $this->artisan('backup:run')->assertSuccessful();
+        $this->assertTrue(Heartbeat::last('backup:run')['ok']);
+
+        // Back in the test's company, whose database this class keeps out of a transaction.
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        DB::connection('tenant')->rollBack();
     }
 
     public function test_an_empty_disk_still_gives_an_archive(): void

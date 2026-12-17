@@ -24,13 +24,14 @@ class RecordReading
      * The subscription should come with its tariff, circuit breaker and
      * standing discount.
      */
-    public static function handle(Subscription $subscription, CarbonInterface $weekStart, float $currentReading, User $recorder, ?string $notes, ?string $mobileOperationId = null): MeterReading
+    public static function handle(Subscription $subscription, CarbonInterface $weekStart, float $currentReading, User $recorder, ?string $notes, ?string $mobileOperationId = null, ?float $previousReading = null): MeterReading
     {
         $weekStart = Carbon::instance($weekStart);
-        if ($subscription->meterReadings()->where('week_start', '<', $weekStart)->where('requires_reentry', true)->exists()) {
+        // A caller that passes the previous reading has checked the earlier weeks itself, in the same transaction.
+        if ($previousReading === null && $subscription->meterReadings()->where('week_start', '<', $weekStart)->where('requires_reentry', true)->exists()) {
             throw ValidationException::withMessages(['current_reading' => __('Enter the pending current reading before recording a new week.')]);
         }
-        $previousReading = $subscription->previousReadingBefore($weekStart);
+        $previousReading ??= $subscription->previousReadingBefore($weekStart);
         $consumption = ReadingConsumption::consumptionBetween($previousReading, $currentReading);
         $discount = $subscription->standingDiscount;
         $unitPrice = $subscription->kilowattPrice();

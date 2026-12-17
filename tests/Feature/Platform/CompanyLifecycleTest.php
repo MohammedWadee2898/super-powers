@@ -158,11 +158,30 @@ class CompanyLifecycleTest extends TestCase
         $this->get($this->panel())->assertInertia(fn (AssertableInertia $page) => $page->where('overview.digest.day', today()->toDateString())->where('overview.digest.summary.suspended', ['late']));
     }
 
+    public function test_a_digest_no_owner_could_be_emailed_fails_stays_in_the_panel_and_is_sent_on_the_next_run(): void
+    {
+        $this->admin();
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('mail server down'));
+
+        $this->artisan('platform:daily-digest')->assertFailed();
+        // Kept for the panel, not counted as sent.
+        $this->assertNull(DailyDigest::query()->sole()->emailed_at);
+
+        // The mail works again.
+        Mail::clearResolvedInstances();
+        $this->app->forgetInstance('mail.manager');
+        Mail::fake();
+        $this->artisan('platform:daily-digest')->assertSuccessful();
+        $this->artisan('platform:daily-digest')->expectsOutputToContain('already sent')->assertSuccessful();
+        Mail::assertSent(PlatformDigest::class, 1);
+        $this->assertNotNull(DailyDigest::query()->sole()->emailed_at);
+    }
+
     public function test_the_lifecycle_runs_every_day_without_overlapping(): void
     {
         $events = collect($this->app->make(Schedule::class)->events());
 
-        foreach (['platform:send-reminders' => '10 9 * * *', 'platform:archive-companies' => '0 3 * * *', 'platform:daily-digest' => '40 7 * * *'] as $command => $expression) {
+        foreach (['platform:send-reminders' => '10 9 * * *', 'platform:archive-companies' => '0 3 * * *', 'platform:daily-digest' => '40 * * * *'] as $command => $expression) {
             $event = $events->first(fn (Event $event): bool => str_contains($event->command, $command));
             $this->assertSame([$expression, true, true], [$event?->expression, $event?->withoutOverlapping, $event?->onOneServer], $command);
         }

@@ -135,7 +135,7 @@ class MobileReadingAssignmentController extends Controller
         $validated = $request->validated();
 
         return response()->json([
-            'results' => array_map(fn (array $reading): array => $this->sync->submit($reader, $reading), $validated['readings']),
+            'results' => $this->sync->submit($reader, $validated['readings']),
         ]);
     }
 
