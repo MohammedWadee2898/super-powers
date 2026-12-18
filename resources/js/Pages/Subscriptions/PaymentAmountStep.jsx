@@ -133,7 +133,7 @@ export default function PaymentAmountStep({
                 )}
                 {data.currency !== 'ILS' && inShekels !== null && (
                     <p role="status" className="mt-3 text-sm text-gray-600">
-                        القيمة المسجلة على حساب المشترك: <bdi className="font-display font-semibold">{formatMoney(inShekels)}</bdi> شيكل.
+                        القيمة المسجلة على حساب المشترك: <bdi className="font-display font-semibold">{formatMoney(inShekels)}</bdi> ₪.
                     </p>
                 )}
             </div>

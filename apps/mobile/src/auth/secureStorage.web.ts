@@ -1,8 +1,8 @@
 import { newOperationId } from '@/lib/ids';
 
-import type { StoredSession } from './secureStorage';
+import type { PendingRevoke, StoredSession } from './secureStorage';
 
-export type { StoredSession } from './secureStorage';
+export type { PendingRevoke, StoredSession } from './secureStorage';
 
 /**
  * The web app keeps no secret in the page: its token is in an HttpOnly
@@ -48,3 +48,12 @@ export async function readDeviceId(): Promise<string> {
   window.localStorage.setItem(DEVICE_KEY, id);
   return id;
 }
+
+/** The web app cannot sign out offline (its token is in a cookie the page cannot clear), so nothing is ever kept to revoke later. */
+export async function readPendingRevokes(): Promise<PendingRevoke[]> {
+  return [];
+}
+
+export async function addPendingRevoke(_revoke: PendingRevoke): Promise<void> {}
+
+export async function removePendingRevokes(_tokens: string[]): Promise<void> {}

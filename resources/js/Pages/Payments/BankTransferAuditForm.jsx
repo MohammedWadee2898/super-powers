@@ -67,10 +67,10 @@ export default function BankTransferAuditForm({ entry, onClose }) {
                 <h3 className="text-base font-bold text-gray-900">توزيع الواصل على المشتركين</h3>
                 <p className="text-sm leading-7 text-gray-600">أدخل الواصل لكل حصة. عند عدم الوصول تُصبح جميع الحصص صفرًا؛ لا يُوزّع النقص أو الزيادة تلقائيًا.</p>
                 {split.parts.map((part, index) => <div key={part.transaction_id} className="grid items-end gap-3 border-b border-gray-100 pb-4 last:border-0 last:pb-0 sm:grid-cols-2">
-                    <div><p className="font-semibold text-gray-900">{part.subscriptionName}</p><p className="mt-1 text-sm text-gray-600">الاشتراك <bdi>{part.accountNumber}</bdi>، الصندوق <bdi>{part.boxNumber}</bdi></p><p className="text-sm text-gray-600">الحصة المسجّلة: <bdi>{formatMoney(part.recorded)}</bdi> شيكل</p></div>
+                    <div><p className="font-semibold text-gray-900">{part.subscriptionName}</p><p className="mt-1 text-sm text-gray-600">الاشتراك <bdi>{part.accountNumber}</bdi>، الصندوق <bdi>{part.boxNumber}</bdi></p><p className="text-sm text-gray-600">الحصة المسجّلة: <bdi>{formatMoney(part.recorded)}</bdi> ₪</p></div>
                     <FormField id={`${id}-part-${part.transaction_id}`} label="الواصل لهذه الحصة (شيكل)" required error={errors[`parts.${index}.bank_amount`]}><TextInput type="number" min="0" max="1000000" step="0.01" value={data.parts[index]?.bank_amount ?? ''} onChange={(event) => setData('parts', data.parts.map((item, itemIndex) => itemIndex === index ? { ...item, bank_amount: event.target.value } : item))} required disabled={processing} className="block w-full" /></FormField>
                 </div>)}
-                <p role="status" className={`text-base font-semibold ${allocationMismatch ? 'text-brand-600' : 'text-gray-900'}`}>مجموع التوزيع: <bdi>{formatMoney(allocated / 100)}</bdi> من <bdi>{formatMoney(data.bank_amount)}</bdi> شيكل</p>
+                <p role="status" className={`text-base font-semibold ${allocationMismatch ? 'text-brand-600' : 'text-gray-900'}`}>مجموع التوزيع: <bdi>{formatMoney(allocated / 100)}</bdi> من <bdi>{formatMoney(data.bank_amount)}</bdi> ₪</p>
                 <InputError message={errors.parts || (allocationMismatch ? 'يجب أن يساوي مجموع التوزيع إجمالي المبلغ الواصل.' : '')} />
             </div>}
             <div>

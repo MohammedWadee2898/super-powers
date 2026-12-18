@@ -122,6 +122,20 @@ class CashBoxReportTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())->get(route('payments.cash-boxes.report', ['box' => $foreignOpen->id]))->assertOk();
     }
 
+    public function test_report_opens_in_branch_view_and_keeps_the_row_filter(): void
+    {
+        $owner = User::factory()->superAdmin()->create();
+        $box = CashBox::factory()->create(['user_id' => $owner->id, 'status' => 'received', 'closed_at' => now()]);
+        $this->entry($box, '10.00');
+        $this->entry($box, '5.00', ['status' => 'returned']);
+
+        $this->actingAs($owner)->put(route('branch-view.update'), ['branch_id' => $box->branch_id])->assertRedirect();
+        $this->get(route('payments.cash-boxes.report', ['box' => $box->id]))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('report.filter', 'active')->where('report.counts.all', 2));
+        $this->get(route('payments.cash-boxes.report', ['box' => $box->id, 'filter' => 'returned']))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('report.filter', 'returned'));
+    }
+
     public function test_report_requires_authentication_and_valid_filters(): void
     {
         $this->get(route('payments.cash-boxes.report'))->assertRedirect(route('login'));

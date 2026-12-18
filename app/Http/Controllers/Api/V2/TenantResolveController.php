@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V2;
 
-use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V2\ResolveTenantRequest;
 use App\Models\Tenant;
@@ -25,8 +24,8 @@ class TenantResolveController extends Controller
             throw ApiError::notFound();
         }
 
-        // A stopped company says only that it is stopped, for the app to say "contact your company".
-        if ($tenant->status === TenantStatus::Suspended) {
+        // A closed company (suspended, cancelled, archived) says only that it is stopped, for the app to say "contact your company".
+        if (! $tenant->isActive()) {
             return response()->json(['code' => $tenant->id, 'status' => 'suspended']);
         }
 

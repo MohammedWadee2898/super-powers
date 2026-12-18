@@ -21,6 +21,11 @@ import type {
 export const endpoints = {
   login: (api: ApiClient, body: { username: string; password: string; remember: boolean; device_name?: string; client?: 'web' }) =>
     api.request<LoginResponse>('auth/login', { method: 'POST', body }),
+  /** A temporary password replaced with the sign-in's change ticket, then signed in as login is. */
+  changePassword: (
+    api: ApiClient,
+    body: { change_ticket: string; current_password: string; password: string; password_confirmation: string; remember: boolean; device_name?: string; client?: 'web' },
+  ) => api.request<LoginResponse>('password', { method: 'POST', body }),
   logout: (api: ApiClient) => api.request<null>('auth/logout', { method: 'POST' }),
   me: (api: ApiClient) => api.request<Me>('me'),
 

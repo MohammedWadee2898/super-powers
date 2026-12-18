@@ -215,7 +215,7 @@ class CashBoxController extends Controller
         return response()->json([
             'today' => [
                 'date' => DailySeries::today()->toDateString(),
-                'count' => $today['count'], 'total' => $today['total'], 'cash' => $today['cash'], 'transfers' => $today['transfers'],
+                'count' => $today['count'], 'total' => $today['total'], 'cash' => $today['cash'], 'transfers' => $today['transfers'], 'refunds' => $today['refunds'],
                 'payments' => array_map(fn (array $payment): array => [
                     'id' => $payment['id'], 'subscription_id' => $payment['subscriptionId'], 'full_name' => $payment['subscriptionName'], 'amount' => $payment['amount'], 'method_label' => $payment['methodLabel'],
                     'bank_name' => $payment['bankName'], 'voucher_number' => $payment['voucherNumber'], 'time' => $payment['time'],

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { ApiError } from '@/api/errors';
-import { forgetCompany, restoreSession, signIn } from '@/auth/session';
+import { forgetCompany, hasPendingPasswordChange, restoreSession, signIn } from '@/auth/session';
 import { ar } from '@/i18n/ar';
 import { useSessionStore } from '@/store/session';
 import { useTenantStore } from '@/store/tenant';
@@ -39,6 +39,10 @@ export default function LoginScreen() {
   }, []);
 
   async function submit() {
+    // The company's server is resolved first (the page's company is fetched on a direct visit).
+    if (!useTenantStore.getState().tenant) {
+      return;
+    }
     if (username.trim() === '' || password === '') {
       setError(ar.login.missing);
       return;
@@ -49,6 +53,12 @@ export default function LoginScreen() {
       await signIn({ username, password, remember });
       router.replace('/home');
     } catch (caught) {
+      // A temporary password: replaced on the next screen, which then goes home.
+      if (caught instanceof ApiError && caught.code === 'password_change_required' && hasPendingPasswordChange()) {
+        setPassword('');
+        router.push('/change-password');
+        return;
+      }
       setError(caught instanceof ApiError ? caught.message : ar.common.offline);
     } finally {
       setBusy(false);
@@ -73,7 +83,7 @@ export default function LoginScreen() {
       <TextInputField label={ar.login.password} value={password} onChangeText={setPassword} secureTextEntry ltr onSubmitEditing={() => void submit()} />
       <CheckBox label={ar.login.remember} checked={remember} onChange={setRemember} />
       {error ? <Notice tone="bad" title={error} /> : null}
-      <PrimaryKey onPress={() => void submit()} isDisabled={busy}>
+      <PrimaryKey onPress={() => void submit()} isDisabled={busy || !tenant}>
         {busy ? ar.login.signingIn : ar.login.submit}
       </PrimaryKey>
       <QuietKey onPress={() => void changeCompany()}>{ar.login.changeCompany}</QuietKey>

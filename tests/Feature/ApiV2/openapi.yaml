@@ -18,8 +18,9 @@ info:
     - كل الطلبات التالية تذهب إلى `api_base_url`؛ **المضيف (Host) هو ما يحدد الشركة**، كما في
       الويب (القسم 6). لا يوجد رأس `X-Tenant`: رأس يرسله العميل لا يصلح لاختيار قاعدة بيانات.
     - التوكن مخزّن في قاعدة الشركة نفسها، فتوكن شركة لا يعمل على مضيف شركة أخرى (401).
-    - شركة في فترة السماح: القراءة مسموحة والكتابة ترجع 423 `tenant_read_only`.
-      شركة موقوفة: كل الطلبات ترجع 423 `tenant_suspended` عدا `/brand` و`/app/version` و`/auth/logout`.
+    - شركة في فترة السماح: تعمل كاملة (قراءة وكتابة)، والتطبيق يعرض تنبيه الاشتراك للمدير العام فقط (`/me` → `subscription`).
+      شركة موقوفة: كل الطلبات ترجع 423 `tenant_suspended` عدا `/brand` و`/app/version` و`/auth/logout`
+      على عنوان الشركة (ليعرض التطبيق شاشة الإيقاف ويعرف إن كان تحديثه إلزامياً).
 
     ## الرؤوس
     | الرأس | إلزامي | المعنى |
@@ -222,6 +223,7 @@ paths:
         - غير ذلك يُفسَح مكان ضمن `users.max_devices` (تُحذف أقدم الأجهزة) ويصدر توكن جديد.
         - مدة التوكن 30 يوماً مع `remember=true`، و12 ساعة بدونه (`MobileAccessToken::issue`).
         - حساب "مدقق فقط" (`User::isAuditOnly()`) يُرفض بـ403 `audit_only` في 5أ (انظر GAPS G9).
+        - مستخدم بكلمة مرور مؤقتة (`must_change_password`، أول مدير لشركة جديدة) يأخذ 403 `password_change_required` دون توكن، ومعه `change_ticket` (تذكرة مشفّرة، 10 دقائق، تُستعمل مرة واحدة) لـ `POST /password` وحده؛ لا يقبلها أي مسار آخر كتوكن.
 
         **امتداد على النموذج** (لا تبديل لنظام المصادقة): أعمدة جديدة في `mobile_access_tokens`:
         `device_id`، `device_name`، `platform`، `app_build`، `view_branch_id`. السبب في عدم الانتقال
@@ -272,17 +274,88 @@ paths:
                   token: { type: [string, 'null'], description: 'نص صريح 64 حرفاً؛ يُخزَّن في المخزن الآمن فقط. null لتطبيق الويب (`client: web`): التوكن في الكوكي' }
                   expires_at: { type: string, format: date-time }
                   me: { $ref: '#/components/schemas/Me' }
+                  signed_out_devices: { type: array, items: { type: string, enum: [web, app] }, description: 'أجهزة سُجّل خروجها لإفساح مكان لهذا الدخول (حد الأجهزة مشترك بين الموقع والتطبيق)' }
+                  notice: { type: [string, 'null'], description: 'جملة عربية تُعرض للمستخدم حين سُجّل خروج جهاز آخر، وإلا null' }
         '403':
-          description: حساب مدقق فقط أو حساب معطّل
+          description: 'حساب مدقق فقط (`audit_only`)، أو كلمة مرور مؤقتة (`password_change_required` مع `change_ticket` و`change_ticket_expires_at`)'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      change_ticket: { type: string, description: 'مع password_change_required فقط: لـ POST /password' }
+                      change_ticket_expires_at: { type: string, format: date-time }
         '422':
           description: 'بيانات الدخول غير صحيحة (`code: invalid_credentials`، رسالة `auth.failed` العربية)'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '426': { $ref: '#/components/responses/UpgradeRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /password:
+    post:
+      tags: [auth]
+      operationId: changeTemporaryPassword
+      summary: تغيير كلمة المرور المؤقتة ثم الدخول
+      description: |
+        لمستخدم أخذ 403 `password_change_required` من `/auth/login`: التذكرة + كلمة المرور المؤقتة + الجديدة وتأكيدها
+        (قواعد الموقع نفسها، `PasswordController`). عند النجاح يُلغى شرط التغيير ويُجاب بما يجيب به `/auth/login`
+        (توكن الجهاز، أو كوكي تطبيق الويب مع `client: web`). التذكرة صالحة 10 دقائق، مرة واحدة، في شركتها فقط
+        (`App\Support\Api\PasswordChangeTicket`). كلمة المرور المؤقتة تُحسب ضمن حدود محاولات الدخول.
+      security: []
+      x-source:
+        support: App\Support\Api\PasswordChangeTicket
+        form_request: ChangeTemporaryPasswordRequest
+      parameters:
+        - $ref: '#/components/parameters/AppBuild'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change_ticket, current_password, password, password_confirmation]
+              properties:
+                change_ticket: { type: string }
+                current_password: { type: string, format: password, description: كلمة المرور المؤقتة }
+                password: { type: string, format: password }
+                password_confirmation: { type: string, format: password }
+                remember: { type: boolean, default: false }
+                device_name: { type: string, maxLength: 100 }
+                client: { type: [string, 'null'], enum: [web, null] }
+      responses:
+        '200':
+          description: تغيّرت كلمة المرور وتم الدخول (كجواب /auth/login)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at, me]
+                properties:
+                  token: { type: [string, 'null'] }
+                  expires_at: { type: string, format: date-time }
+                  me: { $ref: '#/components/schemas/Me' }
+        '401':
+          description: 'التذكرة منتهية أو مستعملة أو لشركة أخرى (`unauthenticated`): يعود التطبيق إلى الدخول'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: طلب تطبيق الويب من غير صفحته (`forbidden`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: 'كلمة المرور المؤقتة غير صحيحة (`errors.current_password`) أو الجديدة لا توافق القواعد'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '426': { $ref: '#/components/responses/UpgradeRequired' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -300,6 +373,7 @@ paths:
       responses:
         '204': { description: تم الخروج }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /me:
     get:
@@ -361,6 +435,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /diagnostics:
     post:
@@ -555,6 +630,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-distribution:
     get:
@@ -645,6 +721,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-cycles/{cycle}/assignments/approve:
     post:
@@ -689,6 +766,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /meter-readings:
     get:
@@ -803,6 +881,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /reading-cycles/current:
     get:
@@ -924,6 +1003,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── collections ─────────────────────────────
   /subscriptions:
@@ -1004,6 +1084,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}:
     get:
@@ -1062,6 +1143,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/transactions:
     get:
@@ -1166,6 +1248,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/new:
     get:
@@ -1321,6 +1404,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /tariff-segments/{segment}:
     put:
@@ -1353,6 +1437,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/payments:
     post:
@@ -1464,6 +1549,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/discounts:
     post:
@@ -1499,6 +1585,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /subscriptions/{subscription}/clearings:
     post:
@@ -1535,6 +1622,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /payments/reference-status:
     get:
@@ -1607,6 +1695,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /collections/today:
     get:
@@ -1668,6 +1757,7 @@ paths:
                       total: { $ref: '#/components/schemas/Money' }
                       cash: { $ref: '#/components/schemas/Money' }
                       transfers: { $ref: '#/components/schemas/Money' }
+                      refunds: { $ref: '#/components/schemas/Money', description: 'ما رُدّ اليوم من دفعات أيام سابقة' }
                       payments:
                         type: array
                         items:
@@ -1689,6 +1779,7 @@ paths:
                         date: { type: string, format: date }
                         cash: { $ref: '#/components/schemas/Money' }
                         transfers: { $ref: '#/components/schemas/Money' }
+                        refunds: { $ref: '#/components/schemas/Money', description: 'ما رُدّ في هذا اليوم من دفعات أيام سابقة؛ تبقى الدفعة في يومها كما في التقارير' }
                   started: { type: boolean, description: 'هل بدأ الفرع العمل بالصناديق' }
                   current_boxes:
                     type: array
@@ -1891,6 +1982,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /audit-notes/{note}/reply:
     post:
@@ -1926,6 +2018,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /branches/{branch}/cash-boxes:
     get:
@@ -2004,6 +2097,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /cash-boxes/{box}/audit:
     post:
@@ -2036,6 +2130,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /period-audits:
     post:
@@ -2071,6 +2166,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /cash-box-entries/{entry}/bank-audit:
     get:
@@ -2150,6 +2246,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── management (5b) ─────────────────────────────
   /dashboard:
@@ -2731,6 +2828,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /disconnection-lists/{list}/items/warn:
     post:
@@ -2832,6 +2930,7 @@ paths:
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
         '423': { $ref: '#/components/responses/TenantLocked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ───────────────────────────── system ─────────────────────────────
   /notifications:
@@ -2902,6 +3001,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '409': { $ref: '#/components/responses/OperationConflict' }
         '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
 components:
   securitySchemes:
@@ -3027,10 +3127,22 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     TenantLocked:
-      description: 'الشركة في فترة السماح والكتابة ممنوعة (`tenant_read_only`)، أو موقوفة (`tenant_suspended`)'
+      description: 'الشركة موقوفة (`tenant_suspended`). فترة السماح لا تمنع شيئاً. يحمل مع `message` و`code`: اسم الشركة (`company`) وسبب الإيقاف (`reason`) وطرق التواصل مع المنصة للتجديد (`contact`، كلها اختيارية وقد تكون null)'
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Error' }
+              - type: object
+                properties:
+                  company: { type: string }
+                  reason: { type: string }
+                  contact:
+                    type: object
+                    properties:
+                      phone: { type: [string, 'null'] }
+                      whatsapp: { type: [string, 'null'] }
+                      email: { type: [string, 'null'] }
     UpgradeRequired:
       description: 'البناء أقل من الحد الأدنى (`upgrade_required`)؛ يحمل `update` بروابط التحديث'
       content:
@@ -3072,6 +3184,15 @@ components:
               balance_after: { $ref: '#/components/schemas/Money' }
 
   schemas:
+    Subscription:
+      type: object
+      required: [ends_on, days_left, state, on_trial, grace_ends_on]
+      properties:
+        ends_on: { type: string, format: date, description: آخر يوم مفتوح (نهاية التجربة أثناءها) }
+        days_left: { type: integer, description: 'الأيام الباقية؛ سالبة في فترة السماح' }
+        state: { type: string, enum: [active, ending_soon, grace], description: 'ending_soon ضمن أول تذكير (7 أيام افتراضياً)، grace بعد الانتهاء حتى الإيقاف' }
+        on_trial: { type: boolean }
+        grace_ends_on: { type: string, format: date, description: آخر يوم قبل الإيقاف التلقائي }
     Error:
       type: object
       required: [message, code]
@@ -3084,6 +3205,7 @@ components:
             - device_limit
             - forbidden
             - audit_only
+            - password_change_required
             - plan_feature_missing
             - plan_limit_reached
             - not_found
@@ -3092,7 +3214,6 @@ components:
             - invalid_credentials
             - validation_failed
             - cycle_closed
-            - tenant_read_only
             - tenant_suspended
             - upgrade_required
             - rate_limited
@@ -3268,6 +3389,11 @@ components:
             limits: { type: object, additionalProperties: { type: [integer, 'null'] } }
             status: { type: string, enum: [trial, active, grace] }
             ends_at: { type: [string, 'null'], format: date-time }
+        subscription:
+          description: 'اشتراك الشركة في المنصة، للمدير العام فقط (لافتة الصفحة الرئيسية)؛ null لغيره أو لشركة دون تاريخ انتهاء (CompanyLifecycle)'
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Subscription'
         screens:
           type: array
           items: { $ref: '#/components/schemas/Screen' }
@@ -3685,7 +3811,7 @@ components:
             tariff_name: { type: [string, 'null'] }
             kilowatt_price: { type: [string, 'null'] }
             minimum_payment: { type: [string, 'null'] }
-            circuit_breaker_ampere: { type: [string, 'null'] }
+            circuit_breaker_ampere: { type: [integer, 'null'] }
             initial_reading: { type: [number, 'null'] }
         last_reading:
           type: [object, 'null']

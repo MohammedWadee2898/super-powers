@@ -1,0 +1,94 @@
+/*
+ * Ctrl+P on an ordinary page prints its content alone: no side bar, top bar,
+ * tabs, breadcrumb, skip link, footer, floating keys or filters. (A page with
+ * its own printout, as a report or the account statement, hides what it must
+ * itself; see print-reports.css and row-actions.css.)
+ */
+@media print {
+    .tn-shell > a[href='#main-content'],
+    .tn-backdrop,
+    .tn-header,
+    .tn-sub-header,
+    .tn-trail,
+    .tn-page-tabs,
+    .tn-drawer,
+    .tn-scrim,
+    .gl-footer,
+    .gl-st-dock,
+    .ma-form-dock,
+    .pd-screen-only,
+    [data-testid='subscription-banner'],
+    [role='region'][aria-label='الإشعارات'],
+    .toast-region {
+        display: none !important;
+    }
+
+    html,
+    body,
+    .tn-shell {
+        background: #fff !important;
+    }
+
+    /* The content takes the whole sheet: the side bar's room, the bar's height and the page's side gutters are screen geometry. */
+    .tn-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: auto !important;
+        transition: none !important;
+    }
+
+    .tn-content > main {
+        max-width: none !important;
+        padding: 0 !important;
+    }
+
+    /* Filters and search belong to the screen. */
+    .gl-st-tb,
+    .data-table-toolbar,
+    .ledger-page .tb,
+    .ledger-page #ledger-filters,
+    .ledger-page .ledger-pagination {
+        display: none !important;
+    }
+
+    /* The statement's table fits the landscape sheet, every column, none cut off at the edge. */
+    .account-statement .gl-st-scroll {
+        overflow: visible !important;
+        padding: 0 !important;
+    }
+
+    .account-statement .gl-st-table {
+        min-width: 0 !important;
+        width: 100%;
+        table-layout: auto;
+        border-collapse: collapse;
+        font-size: 8pt;
+    }
+
+    .account-statement .gl-st-table thead th {
+        position: static;
+        padding: 3px 4px;
+        font-size: 8pt;
+        white-space: normal;
+    }
+
+    .account-statement .gl-st-table tbody td {
+        padding: 3px 4px;
+        font-size: 8pt;
+        white-space: normal;
+    }
+
+    .account-statement .gl-st-table :is(th, td) {
+        min-width: 0 !important;
+        width: auto !important;
+        max-width: none !important;
+    }
+
+    .account-statement .gl-st-table :is(.gl-st-pin, thead .gl-st-pin) {
+        position: static;
+    }
+
+    .account-statement .gl-st-table tr {
+        break-inside: avoid;
+    }
+}

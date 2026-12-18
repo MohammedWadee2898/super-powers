@@ -8,12 +8,15 @@ use App\Http\Requests\ViewLedgerRequest;
 use App\Models\Branch;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Branches\BranchDomainContext;
 use App\Support\Exports\CsvCells;
+use App\Support\Exports\ExportRows;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Reports\DailySeries;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -36,6 +39,40 @@ class LedgerPage
     public const DEBIT = 'debit';
 
     /**
+     * What row() reads from each line, loaded with a page of lines.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function rowRelations(): array
+    {
+        return [
+            // A line stays in its branch's log after its subscriber moves away, and still names them.
+            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(),
+            'branch', 'recordedBy', 'splitPayment',
+        ];
+    }
+
+    /**
+     * Narrows lines to those the user may read, by the branch each was
+     * recorded in and the same branch rule as their subscribers
+     * (Subscription::readableTo with the audit log's reach): a subscriber who
+     * moved leaves their earlier lines in the old branch's log, so a
+     * branch's ledger totals equal its reports. Their whole history stays
+     * on their statement.
+     *
+     * @param  Builder<SubscriptionTransaction>  $lines
+     */
+    public static function readableLines(Builder $lines, User $actor): void
+    {
+        $column = 'subscription_transactions.branch_id';
+        if ($actor->canViewAllSubscriberAccounts() || $actor->hasFinancialAuditAccess()) {
+            $actor->scopeAuditBranches($lines, $column);
+        } elseif (! $actor->isSuperAdmin() || BranchDomainContext::id() !== null) {
+            $lines->where($column, $actor->workBranchId());
+        }
+    }
+
+    /**
      * The lines the user may see — of subscriptions in their own branch (any
      * branch for the Super Admin) — narrowed by the search box and the
      * filters. Unordered, so it can be totalled.
@@ -50,9 +87,9 @@ class LedgerPage
         $recordedBy = self::filterValue($request, 'recorded_by');
 
         return SubscriptionTransaction::query()
-            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions
-                ->readableTo($actor, true)
-                ->when($branchId, fn (Builder $query) => $query->where('branch_id', $branchId)))
+            ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
+            // A line is filtered and totalled by the branch it was recorded in, as the reports do.
+            ->when($branchId, fn (Builder $query) => $query->where('subscription_transactions.branch_id', $branchId))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $matches) => $matches
                 ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->where(fn (Builder $inner) => $inner
                     ->where('full_name', 'like', "%{$search}%")
@@ -177,10 +214,9 @@ class LedgerPage
     public static function branchTotals(Builder $headline): array
     {
         $totals = $headline
-            ->join('subscriptions', 'subscriptions.id', '=', 'subscription_transactions.subscription_id')
             ->toBase()
-            ->selectRaw('subscriptions.branch_id, sum(abs(subscription_transactions.amount)) as total, count(*) as entries')
-            ->groupBy('subscriptions.branch_id')
+            ->selectRaw('subscription_transactions.branch_id, sum(abs(subscription_transactions.amount)) as total, count(*) as entries')
+            ->groupBy('subscription_transactions.branch_id')
             ->get();
 
         $names = Branch::query()->whereIn('id', $totals->pluck('branch_id'))->pluck('name', 'id');
@@ -235,7 +271,7 @@ class LedgerPage
             'subscriptionPhone' => $transaction->subscription->contactPhone(),
             'subscriptionStatus' => $transaction->subscription->status->value,
             'subscriptionStatusLabel' => __($transaction->subscription->status->label()),
-            'branchName' => $transaction->subscription->branch->name,
+            'branchName' => $transaction->branch?->name,
             'type' => $transaction->type,
             'typeLabel' => LinePresenter::typeLabel($transaction),
             'isCredit' => $transaction->isCredit(),
@@ -293,7 +329,7 @@ class LedgerPage
             ->map(fn (PaymentMethod $method): array => ['value' => $method->value, 'label' => __($method->label())])->all());
 
         $groups[] = DataTableFilters::filterGroup('bank_name', __('Bank'), SubscriptionTransaction::query()
-            ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+            ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
             ->whereNotNull('bank_name')->where('bank_name', '!=', '')
             ->distinct()->orderBy('bank_name')->pluck('bank_name')
             ->map(fn (string $bank): array => ['value' => $bank, 'label' => $bank])->all());
@@ -301,7 +337,7 @@ class LedgerPage
         $groups[] = DataTableFilters::filterGroup('recorded_by', __('Recorded by'), DataTableFilters::staffOptions(
             User::query()
                 ->whereIn('id', SubscriptionTransaction::query()
-                    ->whereHas('subscription', fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
+                    ->tap(fn (Builder $lines) => self::readableLines($lines, $actor))
                     ->select('recorded_by'))
                 ->orderBy('name')
                 ->get(),
@@ -407,22 +443,33 @@ class LedgerPage
     }
 
     /**
+     * The ledger's lines in the page's order as a CSV file. Like the reports
+     * download, the file opens with whose lines and which period it holds,
+     * so a copy shared later still says what it covers.
+     *
      * @param  Builder<SubscriptionTransaction>  $lines
      */
-    public static function export(Builder $lines): StreamedResponse
+    public static function export(Builder $lines, string $scope, ?CarbonImmutable $from, CarbonImmutable $until, string $dateBasis): StreamedResponse
     {
-        return response()->streamDownload(function () use ($lines): void {
+        $timezone = config('app.business_timezone');
+        $period = ($from ? $from->setTimezone($timezone)->format('d/m/Y') : __('From the beginning')).' – '.$until->setTimezone($timezone)->subDay()->format('d/m/Y')
+            .($dateBasis === 'recorded' ? '' : ' · '.__('By the actual payment date'));
+
+        return response()->streamDownload(function () use ($lines, $scope, $period): void {
             $file = fopen('php://output', 'w');
             fwrite($file, "\xEF\xBB\xBF");
+            fputcsv($file, CsvCells::safe([__(':scope — Ledger', ['scope' => $scope])]));
+            fputcsv($file, [__('Period: :period', ['period' => $period])]);
+            fputcsv($file, []);
             fputcsv($file, [__('Date'), __('Time'), __('Subscriber'), __('Account'), __('Branch'), __('Type'), __('Voucher'), __('Method'), __('Bank'), __('Reference'), __('Recorded by'), __('Debit'), __('Credit'), __('Balance after'), __('Balance status'), __('Cancelled'), __('Actual payment date'), __('Reason for late recording'), __('Date the transfer reached the bank')]);
 
-            foreach ($lines->lazy(500) as $transaction) {
+            foreach (ExportRows::lazy($lines) as $transaction) {
                 $row = self::row($transaction);
                 $cells = [$row['day'], $row['time'], $row['subscriptionName'], $row['subscriptionAccountNumber'], $row['branchName'], $row['typeLabel'], $row['voucherNumber'], $row['paymentMethodLabel'], $row['bankName'], $row['referenceNumber'], $row['recordedByName'], $row['isCredit'] ? '' : Money::amount($row['amount']), $row['isCredit'] ? Money::amount($row['amount']) : '', $row['balanceAfter'] === null ? '' : Money::amount($row['balanceAfter']), self::balanceWord($row['balanceAfter']), $row['isCancelled'] ? __('Yes') : __('No')];
                 $cells[] = $row['paidOn'];
                 $cells[] = $row['lateReason'];
                 $cells[] = $row['bankReceivedOn'];
-                fputcsv($file, CsvCells::safe($cells));
+                fputcsv($file, CsvCells::safe($cells, textColumns: [6]));
             }
 
             fclose($file);

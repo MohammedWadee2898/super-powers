@@ -18,6 +18,16 @@ use Closure;
  */
 class LinePresenter
 {
+    /**
+     * The types whose description reads a related record other than the
+     * weekly reading (the line taken back, the bank audit, a reading
+     * discount's segment), so plainDescription() leaves them to description().
+     */
+    public const RELATED_DESCRIPTION_TYPES = [
+        SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT, SubscriptionTransaction::TYPE_READING_DISCOUNT,
+        SubscriptionTransaction::TYPE_REVERSAL, SubscriptionTransaction::TYPE_CANCELLATION, SubscriptionTransaction::TYPE_REFUND,
+    ];
+
     /** A final box number after closure, retaining legacy values for ungrouped payments. */
     public static function cashBoxNumber(SubscriptionTransaction $transaction): ?string
     {
@@ -42,46 +52,77 @@ class LinePresenter
      */
     public static function description(SubscriptionTransaction $transaction): string
     {
-        return match ($transaction->type) {
+        return self::plainDescription($transaction->type, $transaction->payment_method?->value, $transaction->sender_name, $transaction->discount_method?->value, $transaction->discount_value, $transaction->discount_base)
+            ?? match ($transaction->type) {
+                SubscriptionTransaction::TYPE_METER_READING => self::readingDescription(
+                    $transaction->meterReading?->week_start?->toDateString(),
+                    $transaction->meterReading?->week_end?->toDateString(),
+                    $transaction->meterReading ? self::billedConsumption($transaction) : null,
+                ),
+                SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT => self::bankAuditDescription($transaction),
+                SubscriptionTransaction::TYPE_READING_DISCOUNT => implode(' · ', array_filter([
+                    __('Weekly reading discount'),
+                    match ($transaction->discount_method) {
+                        DiscountMethod::Percentage => __('Rate ').LedgerAmounts::formatAmount($transaction->discount_value).'%',
+                        DiscountMethod::Kilowatt => LedgerAmounts::formatAmount($transaction->discount_value).__(' free kWh'),
+                        default => LedgerAmounts::formatAmount($transaction->discount_value).__(' shekels off the kWh price'),
+                    },
+                    self::readingDiscountSegment($transaction),
+                ])),
+                SubscriptionTransaction::TYPE_REVERSAL, SubscriptionTransaction::TYPE_CANCELLATION => $transaction->referenceTransaction
+                    ? __('Cancellation: ').self::description($transaction->referenceTransaction).($transaction->referenceTransaction->voucher_number ? __(' · voucher ').self::printedVoucherNumber($transaction->referenceTransaction) : '')
+                    : __('Reversing entry'),
+                SubscriptionTransaction::TYPE_REFUND => $transaction->referenceTransaction
+                    ? __('Refund: ').self::description($transaction->referenceTransaction).($transaction->referenceTransaction->voucher_number ? __(' · voucher ').self::printedVoucherNumber($transaction->referenceTransaction) : '')
+                    : __('Payment refund'),
+                default => self::typeLabel($transaction),
+            };
+    }
+
+    /**
+     * A weekly reading's البيان from its week (Y-m-d) and the consumption
+     * billed (already formatted), or the bare type when the reading is gone.
+     */
+    public static function readingDescription(?string $weekStart, ?string $weekEnd, ?string $consumption): string
+    {
+        if ($weekStart === null || $weekEnd === null) {
+            return __('Weekly reading');
+        }
+        $printed = fn (string $date): string => implode('/', array_reverse(explode('-', substr($date, 0, 10))));
+
+        return implode(' · ', array_filter([
+            sprintf(__('Weekly reading from %s to %s'), $printed($weekStart), $printed($weekEnd)),
+            $consumption === null ? null : $consumption.__(' kWh'),
+        ]));
+    }
+
+    /**
+     * The البيان of a line that reads nothing but its own columns, from those
+     * columns as stored; null for the types whose description reads a
+     * related record (description() handles those). A large download builds
+     * most of its lines from this without loading a model.
+     */
+    public static function plainDescription(string $type, ?string $paymentMethod, ?string $senderName, ?string $discountMethod, string|int|float|null $discountValue, string|int|float|null $discountBase): ?string
+    {
+        return match ($type) {
             SubscriptionTransaction::TYPE_SUBSCRIPTION_FEE => __('New subscription fee'),
-            SubscriptionTransaction::TYPE_METER_READING => $transaction->meterReading
-                ? implode(' · ', array_filter([
-                    sprintf(__('Weekly reading from %s to %s'), $transaction->meterReading->week_start->format('d/m/Y'), $transaction->meterReading->week_end->format('d/m/Y')),
-                    self::billedConsumption($transaction) === null ? null : self::billedConsumption($transaction).__(' kWh'),
-                ]))
-                : __('Weekly reading'),
-            SubscriptionTransaction::TYPE_PAYMENT => match ($transaction->payment_method) {
+            SubscriptionTransaction::TYPE_PAYMENT => match (PaymentMethod::tryFrom((string) $paymentMethod)) {
                 PaymentMethod::Cash => __('Cash payment'),
-                PaymentMethod::BankTransfer => $transaction->sender_name ? __('Bank transfer payment from ').$transaction->sender_name : __('Bank transfer payment'),
+                PaymentMethod::BankTransfer => $senderName ? __('Bank transfer payment from ').$senderName : __('Bank transfer payment'),
                 PaymentMethod::Cheque => __('Cheque payment'),
                 PaymentMethod::EWallet => __('E-wallet payment'),
                 default => __('Payment'),
             },
-            SubscriptionTransaction::TYPE_DISCOUNT => __('One-off discount · ').match ($transaction->discount_method) {
-                DiscountMethod::Percentage => sprintf(__('%s%% of the balance owed (%s shekels)'), LedgerAmounts::formatAmount($transaction->discount_value), LedgerAmounts::formatAmount($transaction->discount_base)),
-                DiscountMethod::Kilowatt => sprintf(__('%s kWh × %s shekels'), LedgerAmounts::formatAmount($transaction->discount_value), LedgerAmounts::formatAmount($transaction->discount_base)),
+            SubscriptionTransaction::TYPE_DISCOUNT => __('One-off discount · ').match (DiscountMethod::tryFrom((string) $discountMethod)) {
+                DiscountMethod::Percentage => sprintf(__('%s%% of the balance owed (%s shekels)'), LedgerAmounts::formatAmount($discountValue), LedgerAmounts::formatAmount($discountBase)),
+                DiscountMethod::Kilowatt => sprintf(__('%s kWh × %s shekels'), LedgerAmounts::formatAmount($discountValue), LedgerAmounts::formatAmount($discountBase)),
                 default => __('Fixed amount'),
             },
             SubscriptionTransaction::TYPE_CLEARING => __('Clearing for a service to the company'),
-            SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT => self::bankAuditDescription($transaction),
             SubscriptionTransaction::TYPE_INVOICE => __('Invoice'),
             SubscriptionTransaction::TYPE_CREDIT => __('Credit balance'),
-            SubscriptionTransaction::TYPE_READING_DISCOUNT => implode(' · ', array_filter([
-                __('Weekly reading discount'),
-                match ($transaction->discount_method) {
-                    DiscountMethod::Percentage => __('Rate ').LedgerAmounts::formatAmount($transaction->discount_value).'%',
-                    DiscountMethod::Kilowatt => LedgerAmounts::formatAmount($transaction->discount_value).__(' free kWh'),
-                    default => LedgerAmounts::formatAmount($transaction->discount_value).__(' shekels off the kWh price'),
-                },
-                self::readingDiscountSegment($transaction),
-            ])),
-            SubscriptionTransaction::TYPE_REVERSAL, SubscriptionTransaction::TYPE_CANCELLATION => $transaction->referenceTransaction
-                ? __('Cancellation: ').self::description($transaction->referenceTransaction).($transaction->referenceTransaction->voucher_number ? __(' · voucher ').self::printedVoucherNumber($transaction->referenceTransaction) : '')
-                : __('Reversing entry'),
-            SubscriptionTransaction::TYPE_REFUND => $transaction->referenceTransaction
-                ? __('Refund: ').self::description($transaction->referenceTransaction).($transaction->referenceTransaction->voucher_number ? __(' · voucher ').self::printedVoucherNumber($transaction->referenceTransaction) : '')
-                : __('Payment refund'),
-            default => self::typeLabel($transaction),
+            SubscriptionTransaction::TYPE_METER_READING => null,
+            default => in_array($type, self::RELATED_DESCRIPTION_TYPES, true) ? null : self::typeLabels()[$type] ?? __('Transaction'),
         };
     }
 
@@ -189,7 +230,9 @@ class LinePresenter
      */
     public static function typeLabels(): array
     {
-        return [
+        static $labels = [];
+
+        return $labels[app()->getLocale()] ??= [
             SubscriptionTransaction::TYPE_INVOICE => __('Invoice'),
             SubscriptionTransaction::TYPE_METER_READING => __('Weekly reading'),
             SubscriptionTransaction::TYPE_SUBSCRIPTION_FEE => __('Subscription fee'),

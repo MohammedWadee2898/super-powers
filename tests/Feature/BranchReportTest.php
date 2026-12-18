@@ -7,6 +7,7 @@ use App\Enums\CorrectionReason;
 use App\Enums\DiscountMethod;
 use App\Enums\PermissionKey;
 use App\Enums\TransactionAction;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Branch;
 use App\Models\Closing;
 use App\Models\ClosingSetting;
@@ -15,15 +16,21 @@ use App\Models\Permission;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Branches\BranchViewContext;
 use App\Support\Ledger\CancelLine;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Ledger\RecordCharge;
 use App\Support\Ledger\RecordDiscount;
 use App\Support\Ledger\RecordPayment;
 use App\Support\Ledger\TransactionActions;
+use App\Support\Reports\BranchReport;
+use App\Support\Reports\FinancialReportPage;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class BranchReportTest extends TestCase
@@ -160,6 +167,91 @@ class BranchReportTest extends TestCase
             ->where('branchScope.subscribers', 1));
     }
 
+    public function test_moving_a_subscriber_after_a_closing_leaves_the_old_branchs_period_and_sealed_box_unchanged(): void
+    {
+        $this->at('2026-09-28 09:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', null));
+        $box = $this->at('2026-09-29 09:00', fn () => $this->pay('30'))->boxEntry->box;
+        $box->update(['status' => 'received', 'closed_at' => Carbon::parse('2026-09-30 18:00', 'Asia/Gaza'), 'received_at' => Carbon::parse('2026-09-30 19:00', 'Asia/Gaza')]);
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->withSession([BranchViewContext::sessionKey($admin) => $this->north->id]);
+        $closedWeek = ['branch' => $this->north->id, 'from' => '2026-09-28', 'to' => '2026-09-30'];
+        $figures = fn (array $query): array => [
+            $this->get(route('reports.index', $query))->viewData('page')['props'],
+            $this->get(route('reports.index', [...$query, 'section' => 'boxes']))->viewData('page')['props']['detailTable']['rows'],
+        ];
+        $before = $figures($closedWeek);
+
+        request()->attributes->remove('view_branch');
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $southCollector = User::factory()->collector()->create(['branch_id' => $this->south->id]);
+        $this->at('2026-10-01 08:00', fn () => RecordPayment::handle($this->subscription, $southCollector, ['amount' => '10', 'currency' => 'ILS', 'payment_method' => 'cash']));
+
+        [$report, $boxes] = $figures($closedWeek);
+        $this->assertSame([$before[0]['flow'], $before[0]['collections']['total'], $before[0]['days']], [$report['flow'], $report['collections']['total'], $report['days']]);
+        $this->assertSame(['100.00', '70.00', '30.00'], [$report['flow']['chargesTotal'], $report['flow']['closing'], $report['collections']['total']]);
+        $this->assertSame($before[1], $boxes);
+        $this->assertSame([[$box->id, '30.00', 1]], array_map(fn (array $row): array => [$row['boxId'], $row['amount'], $row['count']], $boxes));
+        $this->assertSame(0, $this->get(route('reports.index', [...$closedWeek, 'to' => '2026-10-01']))->viewData('page')['props']['days'][3]['lines']);
+
+        $this->withSession([BranchViewContext::sessionKey($admin) => $this->south->id]);
+        $this->get(route('reports.index', ['branch' => $this->south->id, 'from' => '2026-09-28', 'to' => '2026-10-01']))->assertInertia(fn ($page) => $page
+            ->where('flow.opening', '0.00')
+            ->where('flow.chargesTotal', '0.00')
+            ->where('collections.total', '10.00')
+            ->where('flow.closing', '-10.00')
+            ->has('transactions.data', 1));
+    }
+
+    public function test_cancelling_refunding_or_reversing_after_a_move_books_the_correction_where_the_line_was_recorded(): void
+    {
+        $penalty = $this->at('2026-09-29 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', null));
+        $refunded = $this->at('2026-09-29 08:10', fn () => $this->pay('40'));
+        $reversed = $this->at('2026-09-29 08:20', fn () => $this->pay('15'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $southHead = User::factory()->branchAdmin()->create(['branch_id' => $this->south->id]);
+
+        $corrections = $this->at('2026-10-01 08:00', fn () => [
+            TransactionActions::applyAction($penalty, $southHead, TransactionAction::Cancel, ['correction_reason' => 'other']),
+            TransactionActions::applyAction($refunded, $southHead, TransactionAction::Refund, []),
+            CancelLine::cancel($reversed, $southHead, CorrectionReason::Duplicate, null),
+        ]);
+
+        $this->assertSame([$this->north->id, $this->north->id, $this->north->id], array_map(fn (SubscriptionTransaction $line): int => $line->fresh()->branch_id, $corrections));
+        $north = new BranchReport(collect([$this->north]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-10-01'));
+        $south = new BranchReport(collect([$this->south]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-10-01'));
+        $this->assertSame(['3', '-45.00', '0.00'], [(string) $north->flow()['corrections']['count'], $north->flow()['corrections']['total'], $north->flow()['closing']]);
+        $this->assertSame(['0', '0.00', '0.00', 0], [(string) $south->flow()['corrections']['count'], $south->flow()['corrections']['total'], $south->flow()['closing'], $south->lines()->count()]);
+    }
+
+    public function test_after_a_move_each_branchs_ledger_holds_the_lines_it_recorded_and_agrees_with_its_report(): void
+    {
+        $this->at('2026-09-29 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', null));
+        $this->at('2026-09-29 08:10', fn () => $this->pay('40'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $this->at('2026-09-30 09:00', fn () => RecordPayment::handle($this->subscription, User::factory()->collector()->create(['branch_id' => $this->south->id]), ['amount' => '10', 'currency' => 'ILS', 'payment_method' => 'cash']));
+        $period = ['period' => 'custom', 'from' => '2026-09-29', 'to' => '2026-09-30'];
+
+        foreach ([[$this->north, 2, '60.00'], [$this->south, 1, '-10.00']] as [$branch, $lines, $net]) {
+            $report = (new BranchReport(collect([$branch]), CarbonImmutable::parse('2026-09-29'), CarbonImmutable::parse('2026-09-30')))->flow();
+            $this->actingAs(User::factory()->branchAdmin()->create(['branch_id' => $branch->id]))
+                ->get(route('ledger.index', $period))->assertOk()->assertInertia(fn ($page) => $page
+                ->where('entries.total', $lines)
+                ->where('ledgerTotals.net', $net)
+                ->where('ledgerTotals.net', $report['change']));
+        }
+    }
+
+    public function test_the_old_branchs_box_pages_still_name_a_subscriber_who_moved_away(): void
+    {
+        $this->subscription->update(['full_name' => 'Moved Away']);
+        $this->at('2026-09-30 09:00', fn () => $this->pay('30'));
+        $this->subscription->update(['branch_id' => $this->south->id]);
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin)->withSession([BranchViewContext::sessionKey($admin) => $this->north->id]);
+
+        $this->get(route('payments.cash-boxes.entries'))->assertOk()->assertSee('Moved Away');
+    }
+
     public function test_a_report_across_branches_counts_each_branchs_payments_by_its_own_cutoff(): void
     {
         ClosingSetting::create(['branch_id' => $this->north->id, 'cutoff_time' => '18:00', 'auto_open' => true]);
@@ -246,10 +338,88 @@ class BranchReportTest extends TestCase
         $this->assertStringContainsString(rawurlencode('التقارير_North_2026-10-01_2026-10-01.csv'), $response->headers->get('Content-Disposition'));
 
         $this->assertStringStartsWith("\u{FEFF}\"North — التقارير المالية\"\n\"الفترة: 01/10/2026 – 01/10/2026\"\n\nالتاريخ,الوقت,الفرع", $csv);
-        $this->assertStringContainsString(LinePresenter::printedVoucherNumber($payment), $csv);
+        // Written as text, so a spreadsheet keeps the voucher's leading zeros.
+        $this->assertStringContainsString(',"=""'.LinePresenter::printedVoucherNumber($payment).'""",', $csv);
         $this->assertStringNotContainsString(__(ChargeType::Penalty->label()), $csv);
         $this->get(route('reports.index', ['kind' => 'charges']))->assertInertia(fn ($page) => $page
             ->where('transactions.data', fn ($lines): bool => collect($lines)->pluck('type')->all() === ['penalty']));
+    }
+
+    public function test_the_csv_download_reads_a_fixed_number_of_queries_however_many_lines_it_holds(): void
+    {
+        $this->actingAs($this->preparer());
+        $queries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('reports.export'))->assertOk()->streamedContent();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $others = Subscription::factory()->count(40)->create(['branch_id' => $this->north->id, 'circuit_breaker_id' => $this->subscription->circuit_breaker_id]);
+        $this->at('2026-10-01 08:00', fn () => $this->pay('1'));
+        $this->at('2026-10-01 08:00', fn () => $this->pay('1', [], $others->first()));
+        $queries();
+        $few = $queries();
+        $others->skip(1)->each(fn (Subscription $other) => $this->at('2026-10-01 08:00', fn () => $this->pay('1', [], $other)));
+
+        $this->assertSame($few, $queries());
+        $this->assertSame(41 + 4, substr_count($this->get(route('reports.export'))->streamedContent(), "\n"));
+    }
+
+    public function test_the_report_debts_and_dashboard_read_a_fixed_number_of_queries_however_many_subscribers_they_cover(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $pages = [
+            route('reports.index', ['branch' => 'all', 'from' => '2026-09-01', 'to' => '2026-10-01']),
+            route('reports.index', ['branch' => 'all', 'section' => 'debts']),
+            route('dashboard', ['days' => 90]),
+        ];
+        $queries = function (string $page) use ($admin): int {
+            Cache::flush();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($admin)->get($page)->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $record = function (Subscription $subscription): void {
+            $this->at('2026-09-10 09:00', fn () => RecordCharge::handle($subscription, $this->collector, ChargeType::Penalty, '50', null));
+            $this->at('2026-09-20 09:00', fn () => $this->pay('20', [], $subscription));
+            $this->at('2026-10-01 08:00', fn () => $this->pay('5', ['payment_method' => 'bank_transfer', 'bank_name' => 'Bank', 'reference_number' => 'R-'.$subscription->id], $subscription));
+        };
+        $others = Subscription::factory()->count(12)->create(['branch_id' => $this->south->id, 'circuit_breaker_id' => $this->subscription->circuit_breaker_id]);
+        $record($this->subscription);
+        $record($others->first());
+        array_map($queries, $pages);
+        $few = array_map($queries, $pages);
+        $others->skip(1)->each($record);
+
+        $this->assertSame($few, array_map($queries, $pages));
+    }
+
+    public function test_the_csv_builds_every_kind_of_line_exactly_as_the_report_rows_do(): void
+    {
+        $this->at('2026-09-30 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '100', 'late'));
+        $this->at('2026-09-30 08:10', fn () => $this->pay('40'));
+        $this->at('2026-09-30 08:20', fn () => $this->pay('25.5', ['payment_method' => 'bank_transfer', 'bank_name' => 'Bank of Palestine', 'sender_name' => 'Sender', 'reference_number' => 'T-9']));
+        $this->at('2026-09-30 08:30', fn () => RecordDiscount::handle($this->subscription, $this->collector, DiscountMethod::Shekel, '5', null));
+        $mistake = $this->at('2026-09-30 08:40', fn () => $this->pay('15'));
+        $this->at('2026-10-01 08:45', fn () => CancelLine::cancel($mistake, $this->collector, CorrectionReason::Duplicate, null));
+        foreach ([null, '12.50'] as $index => $billed) {
+            $reading = MeterReading::factory()->create(['subscription_id' => $this->subscription->id, 'recorded_by' => $this->collector->id, 'week_start' => '2026-09-'.(20 + $index), 'week_end' => '2026-09-'.(26 + $index)]);
+            SubscriptionTransaction::factory()->for($this->subscription)->create(['type' => SubscriptionTransaction::TYPE_METER_READING, 'amount' => '30', 'meter_reading_id' => $reading->id, 'billed_consumption' => $billed, 'source_key' => 'meter-reading:'.$reading->id, 'created_at' => Carbon::parse('2026-09-30 09:0'.$index, 'Asia/Gaza')]);
+        }
+        $lines = (new BranchReport(collect([$this->north]), Carbon::parse('2026-09-30')->toImmutable(), Carbon::parse('2026-10-01')->toImmutable()))->lines();
+
+        $expected = (clone $lines)->with(FinancialReportPage::rowRelations())->orderBy('subscription_transactions.created_at')->orderBy('subscription_transactions.id')->get()
+            ->map(fn (SubscriptionTransaction $line): array => FinancialReportPage::row($line))->all();
+
+        $this->assertCount(8, $expected);
+        $this->assertSame($expected, FinancialReportPage::exportRows($lines)->all());
+        // The Excel editor's pages carry the same rows.
+        $this->assertSame($expected, $this->actingAs($this->preparer())->getJson(route('reports.lines', ['from' => '2026-09-30', 'to' => '2026-10-01']))->assertOk()->json('lines'));
     }
 
     public function test_the_excel_editor_gets_every_line_oldest_first_with_the_pages_filters(): void
@@ -553,6 +723,27 @@ class BranchReportTest extends TestCase
             ->where('detailTable.totals.balance', '120.00')
             ->where('printData.rows.2.cells.الرصيد عليه', '120.00'));
         $this->get(route('reports.index', ['section' => 'debts', 'search' => ['invalid']]))->assertSessionHasErrors('search');
+    }
+
+    public function test_viewing_without_the_export_permission_gets_the_screen_but_not_the_excel_rows_or_a_full_print(): void
+    {
+        $this->at('2026-10-01 08:00', fn () => RecordCharge::handle($this->subscription, $this->collector, ChargeType::Penalty, '10', null));
+        $viewer = User::factory()->accountant()->create(['branch_id' => $this->north->id]);
+        $viewer->permissions()->sync(Permission::idsFor([PermissionKey::ViewFinancialReports]));
+        $this->actingAs($viewer);
+
+        $this->get(route('reports.index', ['section' => 'debts']))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('canExport', false)
+            ->has('detailTable.rows', 1));
+        $this->get(route('reports.index', ['section' => 'debts']), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Reports/Index',
+            'X-Inertia-Partial-Data' => 'detailExport',
+        ])->assertForbidden();
+        $this->get(route('reports.index', ['section' => 'debts', 'print' => 1]))->assertForbidden();
+        $this->get(route('reports.index', ['print' => 1, 'print_view' => 'lines', 'per_page' => 100]))->assertForbidden();
+        $this->get(route('reports.export'))->assertForbidden();
     }
 
     public function test_detail_tables_send_one_page_and_load_every_matching_row_only_for_export(): void

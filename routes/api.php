@@ -81,11 +81,13 @@ Route::prefix('mobile')->name('mobile.')->middleware('mobile.supported')->group(
  * `operation_id` (`v2.idempotent`). The phase 5a (field) routes.
  */
 Route::prefix('v2')->name('v2.')->group(function (): void {
-    Route::get('/app/version', AppVersionController::class)->middleware('throttle:v2-public')->name('app.version');
+    Route::get('/app/version', AppVersionController::class)->middleware('throttle:v2-version')->name('app.version');
 
     Route::middleware('v2.supported')->group(function (): void {
         Route::get('/brand', BrandController::class)->middleware('throttle:v2-public')->name('brand');
         Route::post('/auth/login', [SessionController::class, 'store'])->name('auth.login');
+        // A temporary password replaced with the sign-in's change ticket (no session yet): the only route the ticket opens.
+        Route::post('/password', [SessionController::class, 'changePassword'])->name('password');
 
         Route::middleware(['v2.auth', 'v2.feature:mobile_app'])->group(function (): void {
             Route::post('/auth/logout', [SessionController::class, 'destroy'])->name('auth.logout');

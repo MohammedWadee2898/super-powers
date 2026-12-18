@@ -156,6 +156,48 @@ describe('the offline reading queue', () => {
     expect((await listQueue(db, 5))[0]).toMatchObject({ state: 'error', sync_error: 'أُرسلت هذه العملية من قبل ببيانات مختلفة.' });
   });
 
+  it('sends a batch refused with 409 operation_conflict one by one, so only the conflicting reading is refused', async () => {
+    const db = await memoryDb();
+    const queue = await queueReadings(db, { 1: '120', 2: '130', 3: '140' });
+    const { api } = fakeApi((path, { body }) => {
+      const readings = (body as SyncBody).readings;
+      if (readings.some((reading) => reading.subscription_id === 2)) {
+        throw new ApiError({ status: 409, code: 'operation_conflict', message: 'أُرسلت هذه العملية من قبل ببيانات مختلفة.' });
+      }
+      return { results: readings.map((reading) => ({ operation_id: reading.operation_id, status: 'accepted' })) };
+    });
+
+    const report = await uploadReadings({ db, api, readings: queue, deviceId: null });
+
+    expect(report).toMatchObject({ sent: 2, failed: 1 });
+    expect((await listQueue(db, 5)).map((reading) => [reading.subscription_id, reading.state, reading.sync_error])).toEqual([[2, 'error', 'أُرسلت هذه العملية من قبل ببيانات مختلفة.']]);
+  });
+
+  it('with one 409 in a batch the earlier ones are kept by the server, the conflicting one is refused, and the later ones still go one by one', async () => {
+    const db = await memoryDb();
+    const queue = await queueReadings(db, { 1: '120', 2: '130', 3: '140', 4: '150' });
+    const recorded = new Set<string>();
+    const { api, request } = fakeApi((path, { body }) => {
+      // Like the server: readings are handled in order and a conflict stops the request, the ones before it stay recorded.
+      const results: { operation_id: string; status: string }[] = [];
+      for (const reading of (body as SyncBody).readings) {
+        if (reading.subscription_id === 3) {
+          throw new ApiError({ status: 409, code: 'operation_conflict', message: 'تعارض.' });
+        }
+        recorded.add(reading.operation_id);
+        results.push({ operation_id: reading.operation_id, status: 'accepted' });
+      }
+      return { results };
+    });
+
+    const report = await uploadReadings({ db, api, readings: queue, deviceId: null });
+
+    expect(request.mock.calls.map(([, { body }]) => (body as SyncBody).readings.map((reading) => reading.subscription_id))).toEqual([[1, 2, 3, 4], [1], [2], [3], [4]]);
+    expect(recorded.size).toBe(3);
+    expect(report).toMatchObject({ sent: 3, failed: 1 });
+    expect((await listQueue(db, 5)).map((reading) => [reading.subscription_id, reading.state, reading.sync_error])).toEqual([[3, 'error', 'تعارض.']]);
+  });
+
   it('sends batches of 50, and a batch refused as a whole goes again one by one', async () => {
     const db = await memoryDb();
     const values = Object.fromEntries(Array.from({ length: 51 }, (_, index) => [index + 1, '120']));

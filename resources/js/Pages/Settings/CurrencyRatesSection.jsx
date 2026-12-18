@@ -34,7 +34,7 @@ function CurrencyEditor({ currency }) {
             </TextField>
             <div className="gl-set-currency-foot">
                 <p className="gl-set-hint">
-                    {isPayable ? <>10 {currency.label} = <bdi className="gl-num font-bold text-[var(--ma-ink)]">{formatMoney(rate * 10)}</bdi> شيكل</> : 'أدخل سعرًا لتظهر هذه العملة عند تسجيل الدفعات.'}
+                    {isPayable ? <>10 {currency.label} = <bdi className="gl-num font-bold text-[var(--ma-ink)]">{formatMoney(rate * 10)}</bdi> ₪</> : 'أدخل سعرًا لتظهر هذه العملة عند تسجيل الدفعات.'}
                 </p>
                 <SaveButton processing={form.processing} isDisabled={!form.isDirty}>حفظ السعر</SaveButton>
             </div>

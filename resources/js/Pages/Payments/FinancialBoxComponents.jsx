@@ -74,7 +74,7 @@ export function FinancialBoxStatus({ box }) {
 export function FinancialBoxAmount({ box, large = false }) {
     const totals = financialBoxTotals(box);
     const others = foreignAmounts(totals);
-    return <><p className="flex flex-wrap items-baseline gap-x-2"><b dir="ltr" className={`font-display text-gray-900 ${large ? 'text-[1.75rem] leading-tight' : 'text-[1.0625rem]'}`}>{formatMoney(totals.ILS)}</b><span className={`${large ? 'text-sm' : 'text-[13px]'} text-gray-600`}>شيكل</span></p><p className={`${large ? 'min-h-[1.4rem]' : ''} font-display text-[13px] text-gray-600`}>{others ? `و${others}` : ''}</p></>;
+    return <><p className="flex flex-wrap items-baseline gap-x-2"><b dir="ltr" className={`font-display text-gray-900 ${large ? 'text-[1.75rem] leading-tight' : 'text-[1.0625rem]'}`}>{formatMoney(totals.ILS)}</b><span className={`${large ? 'text-sm' : 'text-[13px]'} text-gray-600`}>₪</span></p><p className={`${large ? 'min-h-[1.4rem]' : ''} font-display text-[13px] text-gray-600`}>{others ? `و${others}` : ''}</p></>;
 }
 
 export function FinancialBoxEntries({ box, card = false }) {
@@ -159,7 +159,7 @@ export function FinancialBoxCard({ box, period, onOpen }) {
             <BoxPerson name={boxPersonName(box)} note={`${count} حركة`} />
             <div className="gl-cb-card-amount">
                 <small>إجمالي الحركات السارية</small>
-                <b><bdi dir="ltr">{formatMoney(totals.ILS)}</bdi> <span>شيكل</span></b>
+                <b><bdi dir="ltr">{formatMoney(totals.ILS)}</bdi> <span>₪</span></b>
                 {others && <small>و{others}</small>}
             </div>
             <FinancialBoxEntries box={box} card />

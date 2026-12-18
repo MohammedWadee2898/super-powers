@@ -6,7 +6,13 @@ export const ACTIONS = {
     'company.created': 'إنشاء شركة',
     'company.status': 'تغيير حالة شركة',
     'company.plan': 'تغيير خطة شركة',
-    'company.expired': 'إيقاف شركة انتهت خطتها',
+    'company.expired': 'إيقاف شركة بعد فترة السماح',
+    'company.archived': 'أرشفة شركة (بعد نسخة أخيرة)',
+    'company.deleted': 'حذف شركة نهائياً',
+    'company.delete_failed': 'تعذّر حذف شركة',
+    'company.contact': 'تعديل تواصل شركة',
+    'payment.recorded': 'تسجيل دفعة وتمديد الاشتراك',
+    'payment.voided': 'التراجع عن دفعة',
     'company.failed': 'تعذّر تجهيز شركة',
     'credentials.viewed': 'نسخ بيانات دخول مدير شركة',
     'request.status': 'تغيير حالة طلب اشتراك',
@@ -14,6 +20,27 @@ export const ACTIONS = {
     'plan.updated': 'تعديل خطة',
     'plan.deleted': 'حذف خطة',
     'identity.updated': 'تعديل هوية المنصة',
+};
+
+/** What each fact in a line's details is called. */
+const FACTS = {
+    domain: 'النطاق',
+    status: 'الحالة',
+    plan: 'الخطة',
+    name: 'الاسم',
+    database: 'قاعدة البيانات',
+    number: 'رقم الدفعة',
+    amount: 'المبلغ',
+    phone: 'الجوال',
+    email: 'البريد',
+    request: 'الطلب',
+    username: 'المستخدم',
+    before: 'قبل',
+    error: 'الخطأ',
+    logos: 'الشعارات',
+    ended_on: 'انتهى في',
+    grace_days: 'أيام السماح',
+    suspended_at: 'أُوقفت في',
 };
 
 /** A line's details in a few words: from → to, else the key facts. */
@@ -27,7 +54,7 @@ function describe(details) {
 
     return Object.entries(details)
         .filter(([, value]) => value !== null && typeof value !== 'object')
-        .map(([key, value]) => `${key}: ${value}`)
+        .map(([key, value]) => `${FACTS[key] ?? key}: ${value}`)
         .join('، ');
 }
 

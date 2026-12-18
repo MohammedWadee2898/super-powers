@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
+use App\Support\Messaging\ProviderUrlGuard;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,6 +50,10 @@ abstract class TestCase extends BaseTestCase
 
         $this->withoutVite();
         config(['inertia.ssr.enabled' => false]);
+
+        // Host names in tests stand for a public address; real DNS is never asked.
+        ProviderUrlGuard::resolveUsing(fn (string $host): array => ['93.184.216.34']);
+        $this->beforeApplicationDestroyed(fn () => ProviderUrlGuard::resolveUsing(null));
     }
 
     /**

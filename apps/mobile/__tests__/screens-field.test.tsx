@@ -84,6 +84,40 @@ describe('reading entry (F05), offline', () => {
     expect(await screen.findByText(/حُفظت قراءة واحدة على الهاتف/)).toBeOnTheScreen();
   });
 
+  it('skips subscribers already read when moving next or back, and keeps the card and its keys', async () => {
+    const base = roster(true);
+    const withThree = {
+      ...base,
+      subscribers: [1, 2, 3, 4].map((id) => ({ ...base.subscribers[0], id, full_name: `مشترك ${id}`, account_number: `A${id}`, reading_status: id === 2 || id === 3 ? ('approved' as const) : null })),
+    };
+    await writeCache(db, 'roster', withThree);
+    jest.mocked(useLocalSearchParams).mockReturnValue({ box: '7' });
+    mockServer({});
+
+    await renderScreen(<ReadingBoxScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('القراءة الحالية — مشترك 1'), '112');
+    expect(screen.getByRole('button', { name: 'السابق' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'التالي' }));
+
+    // 2 and 3 were read before: the card moves on to 4 and still has its input and keys.
+    expect(await screen.findByLabelText('القراءة الحالية — مشترك 4')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'التالي' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'السابق' }));
+    expect(await screen.findByLabelText('القراءة الحالية — مشترك 1')).toBeOnTheScreen();
+  });
+
+  it('keeps the card on an open subscriber after the current one is saved', async () => {
+    await writeCache(db, 'roster', roster(true));
+    jest.mocked(useLocalSearchParams).mockReturnValue({ box: '7' });
+    mockServer({});
+
+    await renderScreen(<ReadingBoxScreen />);
+    await fireEvent.changeText(await screen.findByLabelText('القراءة الحالية — مشترك 1'), '112');
+    await fireEvent.press(screen.getByRole('button', { name: 'حفظ القراءات الجاهزة (1)' }));
+
+    expect(await screen.findByLabelText('القراءة الحالية — مشترك 2')).toBeOnTheScreen();
+  });
+
   it('keeps entry closed outside the reading window', async () => {
     await writeCache(db, 'roster', roster(false));
     jest.mocked(useLocalSearchParams).mockReturnValue({ box: '7' });
@@ -141,7 +175,7 @@ describe('subscriber page (F10)', () => {
     await renderScreen(<SubscriberScreen />);
 
     expect(await screen.findByText('استهلاك أسبوعي')).toBeOnTheScreen();
-    expect(screen.getByLabelText('الرصيد المستحق: 150.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('الرصيد المستحق: 150 ₪')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'تسجيل دفعة' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'حوالة موزّعة' })).toBeNull();
   });
@@ -193,7 +227,7 @@ describe('payment (F11)', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[1].operation_id).toBe(kept.operation_id);
-    expect(screen.getByLabelText('الرصيد بعد الدفعة: 100.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('الرصيد بعد الدفعة: 100 ₪')).toBeOnTheScreen();
     expect(await listPendingMoney(db, 5)).toEqual([]);
   });
 

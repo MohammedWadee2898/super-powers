@@ -60,13 +60,16 @@ export function inShekelsCents(amount: string, rate: string): number | null {
   return Number((product + divisor / 2n) / divisor);
 }
 
-/** 1250.5 → "1,250.50", as money is shown (always left to right). */
+/**
+ * Money as the website writes it (resources/js/lib/format.js formatMoney), always
+ * left to right: two decimals only when there are any. 1250.5 → "1,250.50", 1250 → "1,250".
+ */
 export function formatMoney(value: string | number | null | undefined): string {
   const number = Number(value ?? 0);
-  const fixed = (Number.isFinite(number) ? number : 0).toFixed(2);
-  const negative = fixed.startsWith('-');
-  const [whole, fraction] = (negative ? fixed.slice(1) : fixed).split('.');
-  return `${negative ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
+  const cents = Math.round((Number.isFinite(number) ? number : 0) * 100) || 0;
+  const fixed = (Math.abs(cents) / 100).toFixed(cents % 100 === 0 ? 0 : 2);
+  const [whole, fraction] = fixed.split('.');
+  return `${cents < 0 ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}`;
 }
 
 /**

@@ -107,5 +107,5 @@ textarea.sm-input { resize: vertical; min-height: 84px; line-height: 1.7; }
 .sm-send { border-radius: 13px; background: var(--ma-act); color: #fff; font-weight: 800; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 10px 22px -12px rgb(10 12 16 / 0.7); }
 .sm-stat { border: 0; background: rgb(255 255 255 / 0.08); }
 .sm-segments-wrap { min-width: 0; margin: 0; padding: 0; border: 0; }
-.sm-seg .gl-seg-item small { margin-inline-start: 8px; font: 500 12px var(--font-body, 'Zain'), sans-serif; direction: ltr; opacity: 0.75; }
+.sm-seg .gl-seg-item small { margin-inline-start: 8px; font: 500 12px var(--font-body, 'Zain'), sans-serif; direction: ltr; color: var(--ma-muted); }
 .sm-seg .gl-seg-item[data-selected] { background: var(--ma-solid); color: var(--ma-ink); box-shadow: var(--ma-depth); }

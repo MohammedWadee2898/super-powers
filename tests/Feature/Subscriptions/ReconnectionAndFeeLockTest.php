@@ -11,6 +11,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ReconnectionAndFeeLockTest extends TestCase
@@ -180,9 +181,15 @@ class ReconnectionAndFeeLockTest extends TestCase
             'subscription_date' => '2026-01-01',
         ]);
 
-        $this->actingAs($this->admin)
-            ->post(route('subscriptions.bulk-changes.store'), ['field' => 'status', 'value' => 'active', 'ids' => [$reconnected->id, $firstTime->id]])
+        $activeInTheList = fn (int $count) => $this->get(route('subscriptions.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('listSummary.byStatus.active', $count));
+        $this->actingAs($this->admin);
+        $activeInTheList(0);
+
+        $this->post(route('subscriptions.bulk-changes.store'), ['field' => 'status', 'value' => 'active', 'ids' => [$reconnected->id, $firstTime->id]])
             ->assertSessionHasNoErrors();
+        // The list's figures, kept between visits, follow a bulk change and its undo.
+        $activeInTheList(2);
 
         $reconnected->refresh();
         $firstTime->refresh();
@@ -193,6 +200,7 @@ class ReconnectionAndFeeLockTest extends TestCase
         $this->assertNotNull($firstTime->activated_at);
 
         $this->post(route('subscriptions.bulk-changes.undo', SubscriptionBulkChange::sole()))->assertSessionHasNoErrors();
+        $activeInTheList(0);
 
         $reconnected->refresh();
         $firstTime->refresh();

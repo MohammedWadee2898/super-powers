@@ -8,9 +8,12 @@ use App\Models\SubscriptionTransaction;
 use App\Models\TransactionAmendment;
 use App\Models\TransactionDeletion;
 use App\Models\User;
+use App\Support\Branches\BranchDomainContext;
+use App\Support\Branches\BranchViewContext;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Reports\DailySeries;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -34,31 +37,36 @@ class TransactionAuditPage
         $search = DataTableFilters::searchTerm($request);
         $branchId = $actor->hasFinancialAuditAccess() ? self::filterValue($request, 'branch_id') : null;
         $userId = self::filterValue($request, 'user_id');
-        $narrowsSubscriptions = ($actor->hasFinancialAuditAccess() && $actor->auditSettings()['scope'] === 'selected') || ! $actor->hasFinancialAuditAccess() || $branchId !== null || $search !== '';
+        $auditor = $actor->hasFinancialAuditAccess();
+        $narrowsSubscriptions = ! $auditor || $search !== '';
+        $auditBranchIds = $auditor && ! $actor->isSuperAdmin() && $actor->auditSettings()['scope'] === 'selected' ? $actor->auditSettings()['branch_ids'] : null;
 
         $amendments = DB::table('transaction_amendments')
             ->join('subscription_transactions', 'subscription_transactions.id', '=', 'transaction_amendments.transaction_id')
-            ->selectRaw("'amendment' as kind, transaction_amendments.id as event_id, transaction_amendments.created_at as happened_at, transaction_amendments.user_id as user_id, subscription_transactions.subscription_id as subscription_id");
+            ->selectRaw("'amendment' as kind, transaction_amendments.id as event_id, transaction_amendments.created_at as happened_at, transaction_amendments.user_id as user_id, subscription_transactions.subscription_id as subscription_id, subscription_transactions.branch_id as branch_id");
 
         $reversals = DB::table('subscription_transactions as reversal')
             ->whereIn('reversal.type', SubscriptionTransaction::REVERSAL_TYPES)
             ->selectRaw(
                 "case when reversal.type = ? then 'refund' "
                 ."when reversal.type = ? and exists (select 1 from subscription_transactions as replacement where replacement.corrects_id = reversal.reverses_id) then 'correction' "
-                ."else 'cancellation' end as kind, reversal.id as event_id, reversal.created_at as happened_at, reversal.recorded_by as user_id, reversal.subscription_id as subscription_id",
+                ."else 'cancellation' end as kind, reversal.id as event_id, reversal.created_at as happened_at, reversal.recorded_by as user_id, reversal.subscription_id as subscription_id, reversal.branch_id as branch_id",
                 [SubscriptionTransaction::TYPE_REFUND, SubscriptionTransaction::TYPE_REVERSAL],
             );
 
         $deletions = DB::table('transaction_deletions')
-            ->selectRaw("'deletion' as kind, id as event_id, created_at as happened_at, user_id, subscription_id");
+            ->selectRaw("'deletion' as kind, id as event_id, created_at as happened_at, user_id, subscription_id, branch_id");
 
         return DB::query()
             ->fromSub($amendments->unionAll($reversals)->unionAll($deletions), 'events')
             ->when($narrowsSubscriptions, fn (QueryBuilder $query) => $query->whereIn('subscription_id', Subscription::query()
-                ->readableTo($actor, true)
-                ->when($branchId, fn (Builder $subscriptions) => $subscriptions->where('branch_id', $branchId))
+                ->when($auditor, fn (Builder $subscriptions) => $subscriptions->acrossBranches(), fn (Builder $subscriptions) => $subscriptions->readableTo($actor, true))
                 ->when($search !== '', fn (Builder $subscriptions) => $subscriptions->matchingSearch($search))
                 ->select('subscriptions.id')))
+            // A change stays in the branch it was recorded in after its subscriber moves, as the money reports do.
+            ->when($auditBranchIds !== null, fn (QueryBuilder $query) => $query->whereIn('branch_id', $auditBranchIds))
+            ->when($branchId, fn (QueryBuilder $query) => $query->where('branch_id', $branchId))
+            ->when(BranchDomainContext::id() ?? BranchViewContext::id(), fn (QueryBuilder $query, int $viewed) => $query->where('branch_id', $viewed))
             ->when($userId, fn (QueryBuilder $query) => $query->where('user_id', $userId));
     }
 
@@ -83,12 +91,18 @@ class TransactionAuditPage
     public static function rows(Collection $events): Collection
     {
         $ids = fn (array $kinds): array => $events->whereIn('kind', $kinds)->pluck('event_id')->all();
-        $amendments = TransactionAmendment::query()->with(['user', 'transaction.subscription.branch', 'transaction.boxEntry.box'])->findMany($ids(['amendment']))->keyBy('id');
-        $reversals = SubscriptionTransaction::query()
-            ->with(['recordedBy', 'subscription.branch', 'reverses.correction', 'reverses.boxEntry.box'])
+        // The events are already narrowed to what the user may read; a subscriber who moved branch is still named.
+        $across = fn (Relation $relation) => $relation->acrossBranches();
+        $amendments = TransactionAmendment::query()->acrossBranches()
+            ->with(['user', 'transaction' => $across, 'transaction.subscription' => $across, 'transaction.subscription.branch' => $across, 'transaction.boxEntry.box'])
+            ->findMany($ids(['amendment']))->keyBy('id');
+        $reversals = SubscriptionTransaction::query()->acrossBranches()
+            ->with(['recordedBy', 'subscription' => $across, 'subscription.branch' => $across, 'reverses.correction', 'reverses.boxEntry.box'])
             ->findMany($ids(['cancellation', 'correction', 'refund']))
             ->keyBy('id');
-        $deletions = TransactionDeletion::query()->with(['user', 'subscription.branch'])->findMany($ids(['deletion']))->keyBy('id');
+        $deletions = TransactionDeletion::query()->acrossBranches()
+            ->with(['user', 'subscription' => $across, 'subscription.branch' => $across])
+            ->findMany($ids(['deletion']))->keyBy('id');
 
         return $events
             ->map(fn (object $event): ?array => match ($event->kind) {

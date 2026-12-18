@@ -6,6 +6,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionBulkChange;
 use App\Models\SubscriptionBulkChangeItem;
 use App\Models\User;
+use App\Support\Reports\ReportCache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,6 +38,8 @@ class UndoBulkChange
             });
 
             $change->update(['undone_at' => now(), 'undone_by' => $actor->id, 'restored_count' => $restored]);
+            // Put back without the model's events: the figures they feed are marked out of date here.
+            ReportCache::touch(ReportCache::ACTIVITY);
 
             return true;
         });

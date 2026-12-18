@@ -103,11 +103,23 @@ class ApiV2TenancyTest extends TestCase
 
     public function test_a_suspended_company_answers_tenant_suspended(): void
     {
+        $token = $this->beta->run(fn (): string => MobileAccessToken::issue(User::factory()->create()));
         $this->beta->update(['status' => 'suspended']);
 
-        $this->asApp()->getJson('http://beta.test/api/v2/brand')->assertStatus(423)
+        $this->asApp()->withToken($token)->getJson('http://beta.test/api/v2/me')->assertStatus(423)
             ->assertJsonPath('code', 'tenant_suspended')->assertJsonPath('message', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.');
+        $this->getJson('http://beta.test/api/v2/subscriptions')->assertStatus(423)->assertJsonPath('code', 'tenant_suspended');
         $this->getJson('http://beta.test/api/mobile/v1/brand')->assertForbidden();
+    }
+
+    public function test_a_suspended_company_still_answers_what_the_app_needs_to_show_the_suspension(): void
+    {
+        $token = $this->beta->run(fn (): string => MobileAccessToken::issue(User::factory()->create()));
+        $this->beta->update(['status' => 'suspended']);
+
+        $this->asApp()->getJson('http://beta.test/api/v2/brand')->assertOk();
+        $this->getJson('http://beta.test/api/v2/app/version')->assertOk();
+        $this->withToken($token)->postJson('http://beta.test/api/v2/auth/logout')->assertSuccessful();
     }
 
     public function test_the_company_code_is_resolved_on_the_platform_domain_only(): void
@@ -120,6 +132,9 @@ class ApiV2TenancyTest extends TestCase
             'code' => 'alpha', 'name' => 'شركة alpha', 'status' => 'active',
             'api_base_url' => 'http://alpha.test/api/v2', 'web_url' => 'http://alpha.test', 'brand_url' => 'http://alpha.test/api/v2/brand',
         ]);
+        $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=beta')->assertOk()->assertExactJson(['code' => 'beta', 'status' => 'suspended']);
+        // Any closed company says the same, an archived one too: the app then says "contact your company".
+        $this->beta->update(['status' => 'archived']);
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=beta')->assertOk()->assertExactJson(['code' => 'beta', 'status' => 'suspended']);
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=nobody')->assertNotFound()->assertJsonPath('code', 'not_found');
         $this->getJson('http://superpowers.test/api/v2/tenants/resolve?code=Bad%20Code')->assertUnprocessable()->assertJsonPath('errors.code.0', 'رمز الشركة غير صحيح.');

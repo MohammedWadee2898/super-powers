@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\V2;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V2\ChangeTemporaryPasswordRequest;
 use App\Http\Requests\Api\V2\LoginRequest;
 use App\Http\Resources\Api\V2\MeResource;
 use App\Models\MobileAccessToken;
 use App\Models\User;
+use App\Notifications\ActionCompleted;
 use App\Support\Api\ApiError;
+use App\Support\Api\PasswordChangeTicket;
 use App\Support\Api\WebAppSession;
 use App\Support\SignInThrottle;
 use App\Support\UserDeviceAccess;
@@ -42,16 +45,70 @@ class SessionController extends Controller
         }
 
         $user = User::query()->where('username', $validated['username'])->first();
-        if (! $user || ! $user->is_active || ! Hash::check($validated['password'], $user->password)) {
+        if (! SignInThrottle::passwordMatches($user, $validated['password'])) {
+            SignInThrottle::failed($validated['username'], $request->ip());
+
             throw new ApiError(422, 'invalid_credentials', trans('auth.failed'), ['errors' => ['username' => [trans('auth.failed')]]]);
         }
 
         SignInThrottle::succeeded($validated['username'], $request->ip());
 
-        if ($user->isAuditOnly()) {
-            throw new ApiError(403, 'audit_only', __('Audit-only accounts work on the website, not in the app.'));
+        $refusal = $user->appSignInRefusal();
+        // A temporary password is replaced in the app: a ticket for POST /password, never a session.
+        if ($refusal !== null && $refusal['code'] === 'password_change_required') {
+            throw new ApiError(403, $refusal['code'], __('Choose a new password in place of the temporary one.'), PasswordChangeTicket::issue($user));
+        }
+        if ($refusal !== null) {
+            throw new ApiError(403, $refusal['code'], $refusal['message']);
         }
 
+        return $this->startSession($request, $user, $validated);
+    }
+
+    /**
+     * A temporary password replaced from the app (the sign-in's change
+     * ticket, the temporary password, the new one under the website's
+     * rules), then signed in as POST /auth/login would. The ticket is good
+     * once, for a few minutes, in its company only (PasswordChangeTicket).
+     */
+    public function changePassword(ChangeTemporaryPasswordRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        if (WebAppSession::wanted($request) && ! WebAppSession::fromOwnPage($request)) {
+            throw new ApiError(403, 'forbidden', __('This request did not come from the app.'));
+        }
+
+        $user = PasswordChangeTicket::user($validated['change_ticket']);
+        if ($user === null) {
+            throw new ApiError(401, 'unauthenticated', __('The time to change the password ran out. Sign in again.'));
+        }
+
+        // The temporary password is checked under the sign-in's own limits.
+        $wait = SignInThrottle::attempt($user->username, $request->ip());
+        if ($wait !== null) {
+            throw ApiError::rateLimited($wait);
+        }
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            SignInThrottle::failed($user->username, $request->ip());
+
+            throw new ApiError(422, 'validation_failed', __('validation.current_password'), ['errors' => ['current_password' => [__('validation.current_password')]]]);
+        }
+        SignInThrottle::succeeded($user->username, $request->ip());
+
+        $user->forceFill(['password' => Hash::make($validated['password']), 'must_change_password' => false])->save();
+        $user->notify(new ActionCompleted('password-updated'));
+
+        return $this->startSession($request, $user, $validated);
+    }
+
+    /**
+     * This device's session for a user just signed in: the token in the body
+     * for the APK, in an HttpOnly cookie for the web app, with `me`.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function startSession(Request $request, User $user, array $validated): JsonResponse
+    {
         $web = WebAppSession::wanted($request);
         $existingToken = WebAppSession::token($request);
         // The web app's token is rotated on every sign-in: the one its cookie held is revoked, never extended.
@@ -77,6 +134,9 @@ class SessionController extends Controller
             'token' => $web ? null : $plainTextToken,
             'expires_at' => $token->expires_at->toIso8601String(),
             'me' => new MeResource($user),
+            // Another device was signed out to make room (the user's limit is shared by the website and the app).
+            'signed_out_devices' => app(UserDeviceAccess::class)->signedOutDevices(),
+            'notice' => UserDeviceAccess::signedOutNotice(app(UserDeviceAccess::class)->signedOutDevices()),
         ]);
 
         return $web ? $response->withCookie(WebAppSession::cookie($plainTextToken, $token->expires_at, $request)) : $response;

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\BankTransferAuditController;
+use App\Http\Controllers\BillingSettingController;
 use App\Http\Controllers\BranchAccessController;
 use App\Http\Controllers\BranchClosingController;
 use App\Http\Controllers\BranchController;
@@ -77,6 +78,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
+// Browsers ask for /favicon.ico on any response without its own icon link (a JSON lookup opened in a tab, a download).
+Route::redirect('/favicon.ico', '/images/platform/icon.svg', 301)->name('favicon');
+
 Route::get('/', function (Request $request): RedirectResponse {
     return redirect()->route($request->user() ? 'dashboard' : 'login');
 });
@@ -87,7 +91,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/branch-view', BranchViewController::class)->name('branch-view.update');
     Route::get('/auth/session', SessionStatusController::class)->name('auth.session');
     Route::post('/print-selections', [PrintSelectionController::class, 'store'])->middleware('throttle:30,1')->name('print-selections.store');
-    Route::get('/reading-cycles/print', [ReadingPrintController::class, 'index'])->name('reading-cycles.print');
+    Route::get('/reading-cycles/print', [ReadingPrintController::class, 'index'])->middleware('throttle:60,1,prints')->name('reading-cycles.print');
     Route::get('/paper-sheets', [PaperSheetController::class, 'index'])->name('paper-sheets.index');
     Route::get('/settings/mobile-app', [MobileAppDownloadController::class, 'index'])->name('settings.mobile-app.index');
     Route::get('/settings/mobile-app/download', [MobileAppDownloadController::class, 'download'])->middleware('throttle:12,1')->name('settings.mobile-app.download');
@@ -132,7 +136,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/company-documents', [CompanyDocumentController::class, 'store'])->name('company-documents.store');
     Route::get('/company-documents/{company_document}/source', [CompanyDocumentController::class, 'source'])->name('company-documents.source');
     Route::get('/company-documents/{company_document}', [CompanyDocumentController::class, 'show'])->name('company-documents.show');
-    Route::get('/reports/lines.csv', [ReportController::class, 'export'])->name('reports.export');
+    Route::get('/reports/lines.csv', [ReportController::class, 'export'])->middleware('throttle:30,1,exports')->name('reports.export');
     Route::get('/reports/lines.json', [ReportController::class, 'lines'])->name('reports.lines');
     Route::get('/branch-performance', [BranchPerformanceController::class, 'index'])->name('branch-performance.index');
     Route::get('/branch-performance/{branch}', [BranchPerformanceController::class, 'show'])->name('branch-performance.show');
@@ -141,6 +145,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/branch-domains/{branch}', [BranchDomainController::class, 'update'])->name('branch-domains.update');
     Route::get('/branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
     Route::resource('user-types', UserTypeController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::post('users/{user}/apply-preset', [UserController::class, 'applyPreset'])->name('users.apply-preset');
     Route::resource('users', UserController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
     Route::get('/subscriptions/bulk-changes', [SubscriptionBulkChangeController::class, 'index'])->name('subscriptions.bulk-changes.index');
     Route::get('/subscriptions/{subscription}/messages', [SubscriptionMessageController::class, 'index'])->name('subscriptions.messages.index');
@@ -152,7 +157,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/subscriptions/{subscription}/archive', [SubscriptionArchiveController::class, 'store'])->name('subscriptions.archive.store');
     Route::delete('/subscriptions/{subscription}/archive', [SubscriptionArchiveController::class, 'destroy'])->name('subscriptions.archive.destroy');
     Route::resource('subscriptions', SubscriptionController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
-    Route::get('/subscriptions/statement-print', [SubscriptionStatementController::class, 'preview'])->name('subscriptions.statement.print');
+    Route::get('/subscriptions/statement-print', [SubscriptionStatementController::class, 'preview'])->middleware('throttle:60,1,prints')->name('subscriptions.statement.print');
     Route::get('/subscriptions/{subscription}/statement', [SubscriptionStatementController::class, 'show'])->name('subscriptions.statement');
     Route::get('/subscriptions/{subscription}/payments/reference-status', [SubscriptionPaymentController::class, 'referenceStatus'])->name('subscriptions.payments.reference-status');
     Route::post('/subscriptions/{subscription}/payments', [SubscriptionPaymentController::class, 'store'])->name('subscriptions.payments.store');
@@ -172,7 +177,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('circuit-breakers', CircuitBreakerController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
     Route::resource('meter-boxes', MeterBoxController::class)->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
     Route::get('/meter-boxes/options', [MeterBoxOptionController::class, 'index'])->name('meter-boxes.options');
-    Route::get('/meter-boxes/subscriptions-print', [MeterBoxController::class, 'printSubscriptions'])->name('meter-boxes.subscriptions.print');
+    Route::get('/meter-boxes/subscriptions-print', [MeterBoxController::class, 'printSubscriptions'])->middleware('throttle:60,1,prints')->name('meter-boxes.subscriptions.print');
     Route::get('/meter-boxes/{meter_box}/subscriptions', [MeterBoxSubscriptionController::class, 'index'])->name('meter-boxes.subscriptions.index');
     Route::resource('meter-readings', MeterReadingController::class)->only(['index', 'store', 'update']);
     Route::post('/meter-readings/approve', [MeterReadingController::class, 'approve'])->name('meter-readings.approve');
@@ -205,6 +210,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/banks', [BankController::class, 'store'])->name('settings.banks.store');
     Route::put('/settings/banks/{bank}', [BankController::class, 'update'])->name('settings.banks.update');
     Route::get('/settings/appearance', [BrandSettingController::class, 'edit'])->name('settings.appearance.edit');
+    Route::get('/settings/billing', [BillingSettingController::class, 'index'])->name('settings.billing.index');
     Route::post('/settings/appearance', [BrandSettingController::class, 'update'])->name('settings.appearance.update');
     Route::get('/settings/sms', [SmsSettingController::class, 'edit'])->name('settings.sms.edit');
     Route::put('/settings/sms', [SmsSettingController::class, 'update'])->name('settings.sms.update');
@@ -219,7 +225,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/messages/recipients', [MessageController::class, 'recipients'])->name('messages.recipients.preview');
     Route::post('/messages', [MessageController::class, 'store'])->middleware('throttle:20,1')->name('messages.store');
     Route::get('/messages/{batch}', [MessageController::class, 'show'])->name('messages.show');
-    Route::post('/messages/{batch}/retry', [MessageController::class, 'retry'])->name('messages.retry');
+    Route::post('/messages/{batch}/retry', [MessageController::class, 'retry'])->middleware('throttle:10,1,message-retries')->name('messages.retry');
     Route::put('/messages/{batch}/messages/{message}/sent', [MessageController::class, 'markSent'])->scopeBindings()->name('messages.sent');
     Route::put('/messages/{batch}/messages/{message}/unconfirmed', [MessageController::class, 'settleUnconfirmed'])->scopeBindings()->name('messages.unconfirmed');
     Route::resource('message-templates', MessageTemplateController::class)->only(['store', 'update', 'destroy']);

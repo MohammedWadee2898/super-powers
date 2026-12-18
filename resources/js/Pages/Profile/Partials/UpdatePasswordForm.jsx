@@ -24,7 +24,7 @@ export default function UpdatePasswordForm() {
 
     return (
         <form onSubmit={submit}>
-            <FormSection icon="key" title="تغيير كلمة المرور" description="8 خانات على الأقل، ويمكن استخدام حروف فقط أو أرقام فقط." columns={1}>
+            <FormSection icon="key" title="تغيير كلمة المرور" description="10 خانات على الأقل، فيها حروف وأرقام، وليست كلمة شائعة ولا اسم المستخدم." columns={1}>
                 <FormField id="current_password" label="كلمة المرور الحالية" required error={bag.current_password}>
                     <PasswordInput dir="ltr" toggleTabIndex={0} className="w-full" value={data.current_password} autoComplete="current-password" onChange={(e) => setData('current_password', e.target.value)} required />
                 </FormField>
@@ -36,7 +36,7 @@ export default function UpdatePasswordForm() {
                         <div className="bars">{[1, 2, 3, 4].map((level) => <i key={level} className={level <= strength.score ? 'filled' : ''} />)}</div>
                         <div className="lbl"><span>قوة كلمة المرور (إرشادية فقط)</span><b>{STRENGTH_LABELS[strength.score]}</b></div>
                     </div>
-                    <ul className="pp-rules" aria-label="الحد الأدنى لكلمة المرور"><li className={strength.checks[0] ? 'on' : ''}><i><Icon name="check" /></i>8 خانات على الأقل</li></ul>
+                    <ul className="pp-rules" aria-label="الحد الأدنى لكلمة المرور">{['10 خانات على الأقل', 'حرف واحد على الأقل', 'رقم واحد على الأقل'].map((rule, index) => <li key={rule} className={strength.checks[index] ? 'on' : ''}><i><Icon name="check" /></i>{rule}</li>)}</ul>
                 </div>
                 <FormField
                     id="password_confirmation"

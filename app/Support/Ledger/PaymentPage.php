@@ -22,6 +22,7 @@ use App\Support\Closing\ClosingPeriods;
 use App\Support\Queries\DataTableFilters;
 use App\Support\Queries\SubscriptionListQuery;
 use App\Support\Reports\DailySeries;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -233,23 +234,24 @@ class PaymentPage
 
     /**
      * What the user collected on each of the last `$days` days, business
-     * time, oldest first: cash and transfers apart. Cancelled payments stay
-     * out.
+     * time, oldest first: cash and transfers apart, by the reports' rule
+     * (BranchReport): a payment stays on the day it was recorded unless it
+     * was cancelled before that day ended, and a refund or cancellation made
+     * on a later day shows on its own day as `refunds`, never taking the
+     * payment off its day.
      *
-     * @return list<array{date: string, cash: string, transfers: string}>
+     * @return list<array{date: string, cash: string, transfers: string, refunds: string}>
      */
     public static function recentDays(User $actor, int $days = 7): array
     {
-        $payments = SubscriptionTransaction::query()
-            ->where('type', SubscriptionTransaction::TYPE_PAYMENT)
-            ->whereNull('cancelled_at')
-            ->where('recorded_by', $actor->id)
-            ->where('created_at', '>=', DailySeries::startOfDay($days - 1))
-            ->get(['amount', 'payment_method', 'created_at'])
-            ->groupBy(fn (SubscriptionTransaction $payment): string => DailySeries::localDate($payment->created_at));
+        $periods = ClosingPeriods::for($actor->workBranchId());
+        $since = DailySeries::startOfDay($days - 1);
+        $payments = self::standingPayments($actor, $periods, $since, columns: ['amount', 'payment_method', 'created_at', 'cancelled_at'])
+            ->groupBy(fn (SubscriptionTransaction $payment): string => $periods->dayOf($payment->created_at));
+        $refunds = self::laterRefunds($actor, $periods, $since);
         $sum = fn (Collection $lines): string => number_format($lines->sum(fn (SubscriptionTransaction $payment): float => -(float) $payment->amount), 2, '.', '');
 
-        return collect(range($days - 1, 0))->map(function (int $daysAgo) use ($payments, $sum): array {
+        return collect(range($days - 1, 0))->map(function (int $daysAgo) use ($payments, $refunds, $sum): array {
             $date = DailySeries::today()->subDays($daysAgo)->toDateString();
             $lines = $payments->get($date, collect());
 
@@ -257,15 +259,60 @@ class PaymentPage
                 'date' => $date,
                 'cash' => $sum($lines->filter(fn (SubscriptionTransaction $payment): bool => $payment->payment_method === PaymentMethod::Cash)),
                 'transfers' => $sum($lines->reject(fn (SubscriptionTransaction $payment): bool => $payment->payment_method === PaymentMethod::Cash)),
+                'refunds' => number_format($refunds->get($date, 0) / 100, 2, '.', ''),
             ];
         })->all();
     }
 
     /**
-     * What the user has collected in the current business day: the totals
-     * (cancelled payments left out), and their latest payments.
+     * The user's payments recorded since `$since` that count on the day they
+     * were recorded: not a reversal, and not cancelled before that day ended.
      *
-     * @return array{count: int, total: string, cash: string, transfers: string, payments: array<int, array<string, mixed>>}
+     * @param  array<int, string>  $columns
+     * @return Collection<int, SubscriptionTransaction>
+     */
+    private static function standingPayments(User $actor, ClosingPeriods $periods, CarbonInterface $since, ?CarbonInterface $until = null, array $columns = ['*']): Collection
+    {
+        return SubscriptionTransaction::query()
+            ->where('type', SubscriptionTransaction::TYPE_PAYMENT)
+            ->whereNull('reverses_id')
+            ->where('recorded_by', $actor->id)
+            ->where('created_at', '>=', $since)
+            ->when($until, fn (Builder $query) => $query->where('created_at', '<', $until))
+            ->get($columns)
+            ->reject(fn (SubscriptionTransaction $payment): bool => $payment->cancelled_at !== null
+                && $payment->cancelled_at->lessThan($periods->dayEnd($periods->dayOf($payment->created_at))))
+            ->values();
+    }
+
+    /**
+     * What was taken back from the user's earlier payments on each day since
+     * `$since`, in cents: refunds and cancellations recorded on a later day
+     * than the payment. One made the same day takes the payment off that day
+     * instead, so it is not counted twice.
+     *
+     * @return Collection<string, int>
+     */
+    private static function laterRefunds(User $actor, ClosingPeriods $periods, CarbonInterface $since): Collection
+    {
+        return SubscriptionTransaction::query()
+            ->whereNotNull('reverses_id')
+            ->where('created_at', '>=', $since)
+            ->whereHas('reverses', fn (Builder $payment) => $payment->where('type', SubscriptionTransaction::TYPE_PAYMENT)->where('recorded_by', $actor->id))
+            ->with('reverses:id,created_at,cancelled_at')
+            ->get(['id', 'reverses_id', 'amount', 'created_at'])
+            ->reject(fn (SubscriptionTransaction $refund): bool => $refund->reverses->cancelled_at !== null
+                && $refund->reverses->cancelled_at->lessThan($periods->dayEnd($periods->dayOf($refund->reverses->created_at))))
+            ->groupBy(fn (SubscriptionTransaction $refund): string => $periods->dayOf($refund->created_at))
+            ->map(fn (Collection $refunds): int => $refunds->sum(fn (SubscriptionTransaction $refund): int => (int) round(abs((float) $refund->amount) * 100)));
+    }
+
+    /**
+     * What the user has collected in the current business day: the totals
+     * (payments cancelled today left out), what was taken back today from
+     * earlier days' payments, and their latest payments.
+     *
+     * @return array{count: int, total: string, cash: string, transfers: string, refunds: string, payments: array<int, array<string, mixed>>}
      */
     public static function todaysPayments(User $actor): array
     {
@@ -273,15 +320,8 @@ class PaymentPage
         $day = $periods->dayOf(now());
         [$from, $until] = $periods->utcRange($day, $day);
 
-        $payments = SubscriptionTransaction::query()
-            ->where('type', SubscriptionTransaction::TYPE_PAYMENT)
-            ->whereNull('cancelled_at')
-            ->where('recorded_by', $actor->id)
-            ->where('created_at', '>=', $from)
-            ->where('created_at', '<', $until)
-            ->with('subscription')
-            ->latest('id')
-            ->get();
+        $payments = self::standingPayments($actor, $periods, $from, $until)->load('subscription')->sortByDesc('id')->values();
+        $refunds = self::laterRefunds($actor, $periods, $from)->get($day, 0);
 
         $sumOf = fn (Collection $lines): string => number_format($lines->sum(fn (SubscriptionTransaction $payment): float => -(float) $payment->amount), 2, '.', '');
         $cash = $payments->filter(fn (SubscriptionTransaction $payment): bool => $payment->payment_method === PaymentMethod::Cash);
@@ -291,6 +331,7 @@ class PaymentPage
             'total' => $sumOf($payments),
             'cash' => $sumOf($cash),
             'transfers' => $sumOf($payments->reject(fn (SubscriptionTransaction $payment): bool => $payment->payment_method === PaymentMethod::Cash)),
+            'refunds' => number_format($refunds / 100, 2, '.', ''),
             'payments' => $payments->take(self::RECENT_PAYMENTS)->map(fn (SubscriptionTransaction $payment): array => [
                 'id' => $payment->id,
                 'subscriptionId' => $payment->subscription_id,

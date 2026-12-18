@@ -367,6 +367,8 @@ class TransactionActions
         ]);
 
         $cancellation = $transaction->subscription->transactions()->create([
+            // Booked where the line it takes back was recorded, even after the subscriber moved branch.
+            'branch_id' => $transaction->branch_id,
             'recorded_by' => $actor->id,
             'reverses_id' => $transaction->id,
             'reference_transaction_id' => $transaction->id,
@@ -426,6 +428,8 @@ class TransactionActions
                 ?? Money::amount(Money::decimal($refund->amount)->abs()->dividedBy($exchangeRate, 2, RoundingMode::HalfUp)))));
 
         $refund = $transaction->subscription->transactions()->create([
+            // Booked where the line it takes back was recorded, even after the subscriber moved branch.
+            'branch_id' => $transaction->branch_id,
             'recorded_by' => $actor->id,
             'reverses_id' => $transaction->id,
             'reference_transaction_id' => $transaction->id,

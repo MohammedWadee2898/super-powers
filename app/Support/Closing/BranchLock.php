@@ -3,6 +3,8 @@
 namespace App\Support\Closing;
 
 use App\Models\Branch;
+use App\Models\Subscription;
+use App\Support\Branches\BranchDomainScope;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,5 +21,21 @@ class BranchLock
 
             return $operation();
         }, 3);
+    }
+
+    /**
+     * Runs the operation under the lock of the subscription's branch, taken
+     * before any of the subscription's own rows (its readings, its lines),
+     * so it locks in the same order as the ledger: branch first.
+     */
+    public static function runForSubscription(int $subscriptionId, callable $operation): mixed
+    {
+        // Read past the branch view: the lock is the subscription's own branch, whatever branch the actor is looking at.
+        $subscriptions = Subscription::query();
+        if (Subscription::hasGlobalScope(BranchDomainScope::class)) {
+            $subscriptions->acrossBranches();
+        }
+
+        return self::run((int) $subscriptions->whereKey($subscriptionId)->value('branch_id'), $operation);
     }
 }

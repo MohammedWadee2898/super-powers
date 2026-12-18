@@ -43,6 +43,8 @@ export interface ApiClientOptions {
   onUnauthorized?: (token: string | null, error: ApiError) => void;
   /** A 426: this build is too old; the app shows the update screen (F03). */
   onUpgradeRequired?: (error: ApiError) => void;
+  /** A 423 `tenant_suspended`: the company's subscription is closed; the app shows the suspended screen. */
+  onSuspended?: (error: ApiError) => void;
   /** Whether the server answered at all (the connection pill). */
   onReachability?: (online: boolean) => void;
   fetchImpl?: FetchLike;
@@ -102,6 +104,7 @@ export function createApiClient({
   getSession,
   onUnauthorized,
   onUpgradeRequired,
+  onSuspended,
   onReachability,
   fetchImpl = fetch,
 }: ApiClientOptions): ApiClient {
@@ -149,7 +152,10 @@ export function createApiClient({
         clearTimeout(timeout);
       }
 
-      onReachability?.(true);
+      // A 429 says nothing sure about the connection (a busy shared address): the pill stays as it was.
+      if (response.status !== 429) {
+        onReachability?.(true);
+      }
       observeServerTime(response.headers.get('Date'), sentAt, Date.now());
       const payload = await readJson(response);
       // Android's networking follows redirects whatever `redirect` says; an
@@ -164,6 +170,8 @@ export function createApiClient({
           onUnauthorized?.(session ?? null, error);
         } else if (response.status === 426) {
           onUpgradeRequired?.(error);
+        } else if (response.status === 423 && error.code === 'tenant_suspended') {
+          onSuspended?.(error);
         }
         throw error;
       }

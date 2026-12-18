@@ -45,7 +45,7 @@ $readers = collect(range(1, (int) getenv('LOAD_USERS')))->map(function (int $ind
 $collectors = collect(range(1, (int) getenv('LOAD_USERS')))->map(function (int $index) use ($branch, $password, $payments): array {
     $collector = User::factory()->create(['branch_id' => $branch->id, 'username' => "load-collector-{$index}", 'password' => $password]);
     $collector->permissions()->sync($payments);
-    $subscription = Subscription::factory()->create(['branch_id' => $branch->id]);
+    $subscription = Subscription::factory()->create(['branch_id' => $branch->id, 'circuit_breaker_id' => null]);
     SubscriptionTransaction::factory()->for($subscription)->create(['amount' => '1000000.00']);
 
     return ['username' => $collector->username, 'subscriptionId' => $subscription->id];

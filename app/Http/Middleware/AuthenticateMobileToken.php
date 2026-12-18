@@ -21,7 +21,13 @@ class AuthenticateMobileToken
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $token = MobileAccessToken::findByPlainText($this->plainTextToken($request));
+        $plainTextToken = $this->plainTextToken($request);
+        $token = MobileAccessToken::findByPlainText($plainTextToken);
+
+        if (! $token && UserDeviceAccess::pullAppEndedNote($plainTextToken)) {
+            // Signed out to make room for a sign-in on another device: say so, not just "unauthenticated".
+            return $this->deviceLimit();
+        }
 
         if (! $token || $token->expires_at->isPast() || ! $token->user?->is_active) {
             return $this->unauthenticated();

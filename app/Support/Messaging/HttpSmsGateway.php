@@ -3,7 +3,9 @@
 namespace App\Support\Messaging;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -15,6 +17,9 @@ use Illuminate\Support\Str;
  * needs (an API key, a message type). A reply that isn't 2xx — or, when
  * `success_match` is set, doesn't contain that text — counts as refused.
  * No connection, a 429 or a 5xx is a temporary refusal, worth trying again.
+ * The address must be public (ProviderUrlGuard), the request goes to the
+ * address checked, redirects are not followed, and the provider's answer is
+ * logged for the platform, never shown to the company.
  */
 class HttpSmsGateway implements SmsGateway
 {
@@ -49,11 +54,7 @@ class HttpSmsGateway implements SmsGateway
             }
         }
 
-        $request = Http::timeout(20)->acceptJson();
-
-        if (filled($this->config['token'])) {
-            $request = $request->withToken($this->config['token']);
-        }
+        $request = $this->request();
 
         try {
             $response = strtolower($this->config['method']) === 'get'
@@ -65,17 +66,39 @@ class HttpSmsGateway implements SmsGateway
                 throw new SmsDeliveryFailed(__('The SMS gateway did not confirm the message in time; check it was not delivered before sending it again.'), previous: $exception, isUnconfirmed: true);
             }
 
-            throw new SmsDeliveryFailed(__('Could not reach the SMS gateway: ').$exception->getMessage(), isTemporary: true, previous: $exception);
+            Log::warning('SMS gateway unreachable', ['error' => $exception->getMessage()]);
+
+            throw new SmsDeliveryFailed(__('Could not reach the SMS gateway.'), isTemporary: true, previous: $exception);
         }
 
         $successMatch = $this->config['success_match'];
 
         if (! $response->successful() || (filled($successMatch) && ! str_contains($response->body(), $successMatch))) {
+            Log::warning('SMS gateway refused', ['status' => $response->status(), 'body' => Str::limit($response->body(), 300)]);
+
             throw new SmsDeliveryFailed(
-                __('The SMS gateway refused to send (').$response->status().'): '.Str::limit($response->body(), 150),
+                __('The SMS gateway refused to send (HTTP :status).', ['status' => $response->status()]),
                 isTemporary: $response->tooManyRequests() || $response->serverError(),
             );
         }
+    }
+
+    /**
+     * The request to the provider: its address checked (ProviderUrlGuard)
+     * and pinned, no redirects, short timeouts, and its token if any.
+     *
+     * @throws SmsDeliveryFailed when the address is not allowed
+     */
+    public function request(): PendingRequest
+    {
+        $pinnedAddress = ProviderUrlGuard::check((string) $this->config['url']);
+        $request = Http::connectTimeout(5)->timeout(15)->withoutRedirecting()->acceptJson();
+
+        if ($pinnedAddress !== null) {
+            $request = $request->withOptions(['curl' => [CURLOPT_RESOLVE => [$pinnedAddress]]]);
+        }
+
+        return filled($this->config['token']) ? $request->withToken($this->config['token']) : $request;
     }
 
     public function deliversMessages(): bool

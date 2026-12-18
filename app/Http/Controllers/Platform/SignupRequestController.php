@@ -31,7 +31,7 @@ class SignupRequestController extends Controller
                     ...$signup->only(['id', 'company_name', 'contact_name', 'phone', 'subscriber_count', 'note', 'tenant_id']),
                     'plan' => $signup->plan?->name,
                     'status' => $signup->status->value,
-                    'createdAt' => $signup->created_at->toDateTimeString(),
+                    'createdAt' => $signup->created_at->copy()->setTimezone(config('app.business_timezone'))->toDateTimeString(),
                 ]),
         ]);
     }

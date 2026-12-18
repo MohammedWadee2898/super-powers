@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureBranchDomainAccess;
 use App\Http\Middleware\EnsureFinancialAuditorAccess;
 use App\Http\Middleware\EnsureIdempotentOperation;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformArea;
 use App\Http\Middleware\EnsureSupportedApiV2App;
@@ -18,6 +19,7 @@ use App\Http\Middleware\ResolveBranchView;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\Api\ApiError;
 use App\Support\Api\ApiErrors;
+use App\Support\Tenancy\MissingCompanyDatabase;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -67,6 +69,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureBranchDomainAccess::class,
             ResolveBranchView::class,
             EnsureAccountIsActive::class,
+            EnsurePasswordChanged::class,
             EnsureUserDeviceAccess::class,
             EnsureFinancialAuditorAccess::class,
             HandleInertiaRequests::class,
@@ -76,6 +79,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // A company whose database is missing is that company's problem: still reported in full (trace and tracking),
+        // marked with its id, and answered with a 503 page or JSON error.
+        $exceptions->context(fn (Throwable $exception): array => MissingCompanyDatabase::matches($exception) ? MissingCompanyDatabase::context() : []);
+        $exceptions->render(fn (Throwable $exception, Request $request) => MissingCompanyDatabase::matches($exception) ? MissingCompanyDatabase::render($request) : null);
 
         // API v2 answers every error in its one shape, in Arabic, with a stable code.
         $exceptions->dontReport(ApiError::class);

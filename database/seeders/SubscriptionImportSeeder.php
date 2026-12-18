@@ -27,6 +27,7 @@ class SubscriptionImportSeeder extends Seeder
         Artisan::call('subscriptions:import', [
             'file' => __DIR__.'/data/subscriptions.csv',
             '--user' => $manager->username,
+            '--without-readings' => true,
         ]);
 
         $this->command?->getOutput()->write(Artisan::output());

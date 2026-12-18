@@ -4,7 +4,7 @@ import { admin } from '@/api/adminEndpoints';
 import { appApi, endSession } from '@/api/appClient';
 import { endpoints } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
-import type { Me } from '@/api/types';
+import type { LoginResponse, Me } from '@/api/types';
 import { queryClient } from '@/api/queryClient';
 import { clearCaches, clearSavedDashboards, readCache, writeCache } from '@/db/cache';
 import { openDatabase } from '@/db/database';
@@ -16,7 +16,9 @@ import { useTenantStore } from '@/store/tenant';
 import { pendingMoneyCount } from '@/sync/moneySubmitter';
 import { pendingWriteCount } from '@/sync/pendingWrites';
 
-import { deleteStoredSession, readDeviceId, readStoredSession, writeStoredSession } from './secureStorage';
+import { createApiClient } from '@/api/client';
+
+import { addPendingRevoke, deleteStoredSession, readDeviceId, readPendingRevokes, readStoredSession, removePendingRevokes, writeStoredSession } from './secureStorage';
 import { loginClient } from './webSession';
 
 /**
@@ -29,9 +31,21 @@ async function ownersOfQueuedReadings(db: Db): Promise<number[]> {
 }
 
 export const OTHER_ACCOUNT_HAS_WORK = 'على هذا الهاتف قراءات لم تُرسل لحساب آخر. سجّل الدخول بذلك الحساب وأرسلها أولًا.';
+
+/** The server's own words for a change ticket that ran out (PasswordChangeTicket). */
+export const PASSWORD_CHANGE_EXPIRED = 'انتهت مهلة تغيير كلمة المرور. سجّل الدخول من جديد.';
 /** Signing out needs the server to end the session there too. */
 export const SIGN_OUT_OFFLINE = 'تعذّر تسجيل الخروج دون اتصال، حاول عند عودة الاتصال.';
 export const SIGN_OUT_BLOCKED = 'لا يمكن الخروج وعلى الهاتف قراءات لم تُرسل. أرسلها أو احذف المرفوض منها أولًا.';
+
+export const SIGN_OUT_OFFLINE_BLOCKED = 'لا يمكن الخروج دون اتصال وعلى الهاتف دفعات أو عمليات لم يُؤكَّد إرسالها. اتصل بالإنترنت أولًا لتأكيدها ثم اخرج.';
+
+/** Unconfirmed money and online writes of one user (both are kept per user, pending_money.user_id and pending_writes.user_id). */
+async function ownPendingWorkCount(db: Db, userId: number): Promise<number> {
+  const money = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM pending_money WHERE user_id = ?', userId);
+  const writes = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM pending_writes WHERE user_id = ?', userId);
+  return (money?.count ?? 0) + (writes?.count ?? 0);
+}
 
 /** The name «أجهزتي» shows: the phone's brand and model, or the browser's platform on the web. */
 function deviceName(): string {
@@ -51,6 +65,7 @@ function deviceName(): string {
 export async function restoreSession(): Promise<boolean> {
   const store = useSessionStore.getState();
   store.setDeviceId(await readDeviceId());
+  void revokePendingSessions().catch(() => undefined);
   const stored = await readStoredSession();
   if (!stored?.remember) {
     return false;
@@ -61,14 +76,73 @@ export async function restoreSession(): Promise<boolean> {
 }
 
 /**
+ * A sign-in refused for a temporary password: its change ticket, and what the
+ * user typed, kept in memory only until the new password is set
+ * (changeTemporaryPassword) or the ticket runs out.
+ */
+let pendingPasswordChange: { ticket: string; password: string; remember: boolean } | null = null;
+
+/** Whether a sign-in waits for its temporary password to be replaced. */
+export function hasPendingPasswordChange(): boolean {
+  return pendingPasswordChange !== null;
+}
+
+/**
  * POST /auth/login. The token already on the phone is sent so the server
  * extends it instead of using up another device. Another user may not sign in
  * while the last user's readings wait to be sent: the new token is given back.
+ * A temporary password is refused with `password_change_required` and a ticket,
+ * kept for the «غيّر كلمة المرور» screen.
  */
 export async function signIn({ username, password, remember }: { username: string; password: string; remember: boolean }): Promise<Me> {
-  const db = await openDatabase();
   const stored = await readStoredSession();
-  const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
+  pendingPasswordChange = null;
+  try {
+    const response = await endpoints.login(appApi({ token: stored?.token ?? null }), { username: username.trim(), password, remember, device_name: deviceName(), ...loginClient });
+
+    return await startSession(response, remember);
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.code === 'password_change_required' && caught.changeTicket) {
+      pendingPasswordChange = { ticket: caught.changeTicket, password, remember };
+    }
+    throw caught;
+  }
+}
+
+/**
+ * POST /password: the temporary password typed at sign-in replaced with a new
+ * one, then signed in as the sign-in would have. A ticket that ran out (401)
+ * is forgotten: the user signs in again.
+ */
+export async function changeTemporaryPassword({ password, confirmation }: { password: string; confirmation: string }): Promise<Me> {
+  const pending = pendingPasswordChange;
+  if (!pending) {
+    throw new ApiError({ status: 401, code: 'unauthenticated', message: PASSWORD_CHANGE_EXPIRED });
+  }
+  try {
+    const response = await endpoints.changePassword(appApi({ token: null }), {
+      change_ticket: pending.ticket,
+      current_password: pending.password,
+      password,
+      password_confirmation: confirmation,
+      remember: pending.remember,
+      device_name: deviceName(),
+      ...loginClient,
+    });
+    pendingPasswordChange = null;
+
+    return await startSession(response, pending.remember);
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.status === 401) {
+      pendingPasswordChange = null;
+    }
+    throw caught;
+  }
+}
+
+/** The session a sign-in (or a password change) gave this phone. */
+async function startSession(response: LoginResponse, remember: boolean): Promise<Me> {
+  const db = await openDatabase();
   // The web app's token stays in its HttpOnly cookie: the session holds only a marker.
   const token = response.token ?? newCookieSessionMarker();
 
@@ -82,6 +156,7 @@ export async function signIn({ username, password, remember }: { username: strin
   await writeCache(db, 'me', response.me);
   queryClient.clear();
   useSessionStore.getState().signIn(token, response.me);
+  void revokePendingSessions().catch(() => undefined);
   return response.me;
 }
 
@@ -110,13 +185,61 @@ export async function signOut(): Promise<void> {
     await endpoints.logout(appApi());
   } catch (caught) {
     if (!(caught instanceof ApiError && caught.status === 401)) {
-      throw caught instanceof ApiError && caught.status !== 0 ? caught : new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+      if (caught instanceof ApiError && caught.status !== 0) {
+        throw caught;
+      }
+      // No answer. A phone signs out here and ends the session on the server later;
+      // the web app cannot (its cookie is not the page's to clear), so it stays signed in.
+      const token = useSessionStore.getState().token;
+      const apiBaseUrl = useTenantStore.getState().tenant?.apiBaseUrl;
+      if (Platform.OS === 'web' || !token || !apiBaseUrl) {
+        throw new ApiError({ status: 0, code: 'server_error', message: SIGN_OUT_OFFLINE });
+      }
+      // Unconfirmed money and writes of this user wait for a connection too: nothing is left behind a signed-out phone.
+      if (userId !== null && (await ownPendingWorkCount(db, userId)) > 0) {
+        throw new ApiError({ status: 409, code: 'forbidden', message: SIGN_OUT_OFFLINE_BLOCKED });
+      }
+      await addPendingRevoke({ token, apiBaseUrl });
     }
   }
   if (userId !== null) {
     await clearDrafts(db, userId);
   }
   await endSession(null);
+}
+
+/**
+ * Ends on the server the sessions signed out while offline. Each is tried once
+ * per call; one the server answers for (ended, or already unknown: 401) is
+ * forgotten, one it could not be asked about stays for the next time.
+ */
+export function revokePendingSessions(): Promise<void> {
+  // One at a time: a second call while one runs shares it.
+  revokingNow ??= revokeOnce().finally(() => {
+    revokingNow = null;
+  });
+  return revokingNow;
+}
+
+let revokingNow: Promise<void> | null = null;
+
+async function revokeOnce(): Promise<void> {
+  const pending = await readPendingRevokes();
+  const ended: string[] = [];
+  for (const revoke of pending) {
+    const api = createApiClient({ baseUrl: revoke.apiBaseUrl, getToken: () => revoke.token, getSession: () => revoke.token, getDeviceId: () => useSessionStore.getState().deviceId });
+    try {
+      await endpoints.logout(api);
+      ended.push(revoke.token);
+    } catch (caught) {
+      // 401: the server already does not know the token. Anything else (no answer, 403, 404, 426, 429, 5xx) leaves it for later.
+      if (caught instanceof ApiError && caught.status === 401) {
+        ended.push(revoke.token);
+      }
+    }
+  }
+  // Only these go from the list as it is now: a sign-out meanwhile has added its own.
+  await removePendingRevokes(ended);
 }
 
 /**

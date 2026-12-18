@@ -59,7 +59,7 @@ export function LatestPayments({ payments, latestPayments, period, search, onSea
                                         {payment.isCash ? 'نقدي' : `حوالة${payment.bankName ? `، ${payment.bankName}` : ''}`}
                                     </span>
                                 </ListCell>
-                                <ListCell className={`gl-num font-bold ${payment.cancelled ? 'line-through opacity-50' : ''}`}>₪ {formatMoney(payment.amount)}</ListCell>
+                                <ListCell className={`gl-num font-bold ${payment.cancelled ? 'line-through opacity-50' : ''}`}><bdi dir="ltr">{formatMoney(payment.amount)} ₪</bdi></ListCell>
                                 <ListCell className="text-(--gl-muted)!"><span title={new Date(payment.recordedAt).toLocaleString('ar-EG-u-nu-latn')}>{timeAgo(payment.recordedAt)}</span></ListCell>
                                 <ListCell><span className={`gl-pill ${payment.cancelled ? '' : 'gl-ok'}`}>{payment.cancelled ? 'ملغاة' : 'سارية'}</span></ListCell>
                                 {canOpenReceipts && (
@@ -77,7 +77,7 @@ export function LatestPayments({ payments, latestPayments, period, search, onSea
             {payments.total > 0 && (
                 <div className="gl-foot-line">
                     مجموع الدفعات السارية
-                    <b className="gl-num text-(--gl-ink)!">₪ {formatMoney(latestPayments.sum)}</b>
+                    <b className="gl-num text-(--gl-ink)!"><bdi dir="ltr">{formatMoney(latestPayments.sum)} ₪</bdi></b>
                 </div>
             )}
             <Pagination meta={payments} onPageChange={(page) => onVisit({ page }, ['latestPayments'])} />

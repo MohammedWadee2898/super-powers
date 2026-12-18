@@ -26,6 +26,7 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
@@ -182,6 +183,7 @@ class DashboardOverview
         $now = $current->collections(includeReceipts: false);
         $before = $previous->collections(includeReceipts: false);
         $previousDays = array_column($previous->days(), 'payments');
+        $currentDays = $current->days();
 
         return [
             'total' => Money::amount($now['total']),
@@ -195,8 +197,8 @@ class DashboardOverview
                 'date' => $day['day'],
                 'value' => Money::amount($day['payments']),
                 'previous' => Money::amount($previousDays[$index] ?? '0'),
-            ], $current->days(), array_keys($current->days())),
-            'byBranch' => $this->branches->count() > 1 ? $this->collectionsByBranch($now['total']) : null,
+            ], $currentDays, array_keys($currentDays)),
+            'byBranch' => $this->branches->count() > 1 ? $this->collectionsByBranch($current, $now['total']) : null,
             'byCollector' => $this->branches->count() === 1
                 ? collect($now['collectors'])->take(8)->map(fn (array $collector): array => [
                     'name' => $collector['name'],
@@ -211,11 +213,11 @@ class DashboardOverview
     /**
      * @return array<int, array{id: int, name: string, governorate: ?string, total: string, share: int}>
      */
-    private function collectionsByBranch(string $total): array
+    private function collectionsByBranch(BranchReport $current, string $total): array
     {
         return $this->branches
-            ->map(function (Branch $branch) use ($total): array {
-                $collected = Money::amount((new BranchReport(collect([$branch]), $this->from, $this->today))->collections(includeReceipts: false)['total']);
+            ->map(function (Branch $branch) use ($current, $total): array {
+                $collected = Money::amount($current->only($branch)->collections(includeReceipts: false)['total']);
 
                 return [
                     'id' => $branch->id,
@@ -431,16 +433,16 @@ class DashboardOverview
             ->where('type', SubscriptionTransaction::TYPE_PAYMENT)
             ->whereNull('reverses_id')
             ->where('created_at', '>=', ClosingPeriods::date($this->from)->utc())
-            ->whereHas('subscription', fn (Builder $subscription) => $subscription
-                ->whereIn('branch_id', $this->branchIds())
-                ->when($search !== '', fn (Builder $query) => $query->matchingSearch($search)))
+            // A payment belongs to the branch it was recorded in, even after its subscriber moves (BranchReport).
+            ->whereIn('subscription_transactions.branch_id', $this->branchIds())
+            ->when($search !== '', fn (Builder $query) => $query->whereHas('subscription', fn (Builder $subscription) => $subscription->acrossBranches()->matchingSearch($search)))
             ->when($method === 'cash', fn (Builder $query) => $query->where('payment_method', PaymentMethod::Cash))
             ->when($method === 'transfer', fn (Builder $query) => $query->where('payment_method', '!=', PaymentMethod::Cash))
-            ->with(['subscription.branch', 'recordedBy'])
+            ->with(['subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(), 'branch', 'recordedBy'])
             ->latest()
             ->latest('id');
-        $sum = Money::sum((clone $payments)->reorder()->whereNull('cancelled_at')->toBase()->select('amount')->cursor()
-            ->map(fn (object $payment): string => Money::amount(Money::decimal($payment->amount)->abs())));
+        // Summed by the database, not by walking every payment of the period.
+        $sum = Money::amount((string) ((clone $payments)->reorder()->whereNull('cancelled_at')->toBase()->selectRaw('coalesce(sum(abs(amount)), 0) as total')->value('total') ?? '0'));
         $rows = $payments->paginate(self::PAYMENTS_PER_PAGE, ['*'], 'page', $page)
             ->withPath(route('dashboard'))
             ->withQueryString()
@@ -450,7 +452,7 @@ class DashboardOverview
                 'subscriber' => $payment->subscription->displayName(),
                 'accountNumber' => $payment->subscription->account_number,
                 'voucherNumber' => LinePresenter::displayVoucherNumber($payment),
-                'branchName' => $payment->subscription->branch?->name,
+                'branchName' => $payment->branch?->name,
                 'recordedBy' => $payment->recordedBy?->name,
                 'isCash' => $payment->payment_method === PaymentMethod::Cash,
                 'bankName' => $payment->bank_name,

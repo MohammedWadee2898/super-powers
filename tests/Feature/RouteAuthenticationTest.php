@@ -33,10 +33,14 @@ class RouteAuthenticationTest extends TestCase
         'GET api/v2/app/version',
         'GET api/v2/brand',
         'POST api/v2/auth/login',
+        // A temporary password replaced with the sign-in's change ticket (PasswordChangeTicket), before any token.
+        'POST api/v2/password',
         // The platform's health for an uptime monitor: the verdict only, its details with the health token.
         'GET health',
         // The field app's web build (WebAppController): static files and the page; its data stays behind the API's token.
         'GET app/{path?}',
+        // The browser's icon request, sent to the platform icon (a public file).
+        'GET favicon.ico',
     ];
 
     /**

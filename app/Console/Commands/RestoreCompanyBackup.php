@@ -34,6 +34,9 @@ class RestoreCompanyBackup extends Command
     /** The safety backup this run took, for the way back when it fails. */
     private ?string $safetyStamp = null;
 
+    /** Whether that safety backup holds the files alone (the database was gone). */
+    private bool $safetyFilesOnly = false;
+
     protected $signature = 'backup:restore
         {company : The company\'s code}
         {--stamp= : The backup to restore, as in its file names (20261007-023000); default the latest}
@@ -75,7 +78,7 @@ class RestoreCompanyBackup extends Command
             $this->components->error('The restore failed: '.$exception->getMessage());
             $this->safetyStamp === null
                 ? $this->components->warn('No safety backup was taken in this run.')
-                : $this->components->warn("To put the company back as it was before: php artisan backup:restore {$tenant->id} --stamp={$this->safetyStamp} --without-safety-backup --force");
+                : $this->components->warn("To put the company back as it was before: php artisan backup:restore {$tenant->id} --stamp={$this->safetyStamp}".($this->safetyFilesOnly ? ' --only=files' : '').' --without-safety-backup --force');
 
             return self::FAILURE;
         } finally {
@@ -117,6 +120,14 @@ class RestoreCompanyBackup extends Command
             return self::FAILURE;
         }
 
+        // The disaster case: the company's database was dropped or lost. It is made again (empty) and filled from the backup.
+        $databaseMissing = ! $tenant->database()->manager()->databaseExists($tenant->database()->getName());
+        if ($databaseMissing && ! in_array('database', $needed, true)) {
+            $this->components->error("The company's database {$tenant->database()->getName()} does not exist: restore its database too (leave out --only=files).");
+
+            return self::FAILURE;
+        }
+
         $what = $only ?? 'database and files';
         $question = "Replace the {$what} of {$tenant->id} ({$tenant->name}) with the backup {$stamp}?"
             .($this->option('without-safety-backup') ? ' No safety backup will be taken: what is there now cannot be brought back.' : '');
@@ -139,8 +150,13 @@ class RestoreCompanyBackup extends Command
         }
 
         if (! $this->option('without-safety-backup')) {
+            // With the database gone, what is there now is the files alone: they are kept before they are replaced.
+            if ($databaseMissing) {
+                $this->components->warn("The company's database does not exist: only its files are backed up as they are now.");
+            }
+            $this->safetyFilesOnly = $databaseMissing;
             $before = array_keys($backups);
-            if (Artisan::call('backup:run', ['--no-upload' => true]) !== self::SUCCESS) {
+            if (Artisan::call('backup:run', ['--no-upload' => true, '--files-only' => $databaseMissing]) !== self::SUCCESS) {
                 $this->components->error('The company could not be backed up as it is now, so nothing was restored (--without-safety-backup skips it): '.trim(Artisan::output()));
 
                 return self::FAILURE;
@@ -153,6 +169,10 @@ class RestoreCompanyBackup extends Command
         }
 
         if (isset($staged['database'])) {
+            if ($databaseMissing) {
+                $this->createDatabase($tenant);
+                $this->components->twoColumnDetail('Database', 'created (it did not exist)');
+            }
             $this->restoreDatabase($staged['database']);
             $this->components->twoColumnDetail('Database', 'restored');
 
@@ -232,6 +252,28 @@ class RestoreCompanyBackup extends Command
         }
     }
 
+    /**
+     * The company's database, made again as the company's creation makes it
+     * (the tenancy database manager: the connection's charset and collation).
+     */
+    private function createDatabase(Tenant $tenant): void
+    {
+        $name = $tenant->database()->getName();
+
+        try {
+            $created = $tenant->database()->manager()->createDatabase($tenant);
+        } catch (Throwable $exception) {
+            $created = false;
+            report($exception);
+        }
+
+        if (! $created) {
+            throw new RuntimeException("The company's database {$name} does not exist and could not be created; create it (utf8mb4, utf8mb4_unicode_ci) on the hosting panel and run the restore again.");
+        }
+
+        DB::purge(DB::getDefaultConnection());
+    }
+
     private function restoreDatabase(string $backup): void
     {
         $connection = DB::connection();
@@ -303,7 +345,8 @@ class RestoreCompanyBackup extends Command
     }
 
     /**
-     * Everything on the disk but its backups is replaced by the archive,
+     * Everything on the disk but the folders kept apart (its backups, an
+     * archived company's final backups) is replaced by the archive,
      * through the Storage API, so a bucket disk is restored like a folder.
      */
     private function restoreFiles(string $archive, string $disk): void
@@ -313,7 +356,7 @@ class RestoreCompanyBackup extends Command
         (new PharData($archive))->extractTo($unpacked, null, true);
 
         foreach ($storage->directories() as $directory) {
-            if ($directory !== RunBackup::DIRECTORY) {
+            if (! RunBackup::isKeptApart($directory)) {
                 $storage->deleteDirectory($directory);
             }
         }
@@ -321,6 +364,10 @@ class RestoreCompanyBackup extends Command
 
         foreach (File::allFiles($unpacked, true) as $file) {
             $folder = str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePath());
+            // An older backup may hold the folders kept apart: what is on the disk now stays.
+            if (RunBackup::isKeptApart($folder)) {
+                continue;
+            }
             if (! $storage->putFileAs($folder, $file->getPathname(), $file->getFilename())) {
                 throw new RuntimeException("Could not write {$file->getRelativePathname()} to {$disk}.");
             }

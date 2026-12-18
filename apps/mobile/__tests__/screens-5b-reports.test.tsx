@@ -86,7 +86,7 @@ describe('dashboard (M01)', () => {
 
     await renderScreen(<DashboardScreen />);
 
-    expect(await screen.findByLabelText('المحصّل في الفترة: 30.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('المحصّل في الفترة: 30 ₪')).toBeOnTheScreen();
     expect(await screen.findByText('محمد سالم')).toBeOnTheScreen();
     expect(screen.queryByText('المشتركون')).toBeNull();
     expect(screen.queryByText('آخر الدفعات')).toBeNull();
@@ -99,7 +99,7 @@ describe('dashboard (M01)', () => {
     await renderScreen(<DashboardScreen />);
 
     expect(await screen.findByText('عرض آخر نسخة محفوظة')).toBeOnTheScreen();
-    expect(screen.getByLabelText('المحصّل في الفترة: 30.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('المحصّل في الفترة: 30 ₪')).toBeOnTheScreen();
   });
 });
 
@@ -118,7 +118,7 @@ describe('financial report (M13)', () => {
     });
 
     await renderScreen(<FinancialReportScreen />);
-    expect(await screen.findByLabelText('الرصيد الختامي: 70.00')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('الرصيد الختامي: 70')).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('من تاريخ (YYYY-MM-DD)'), '2027-01-01');
 
     expect(screen.getByRole('button', { name: 'عرض' })).toBeDisabled();
@@ -185,7 +185,7 @@ describe('disconnections (M16)', () => {
 
     await renderScreen(<DisconnectionListScreen />);
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'اختيار محمد سالم' }));
-    expect(screen.getByText(/رسم القطع .*20\.00.* ₪ لكل مشترك\./)).toBeOnTheScreen();
+    expect(screen.getByText(/رسم القطع .*20.* ₪ لكل مشترك\./)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'إنذار المحدد (1)' }));
     expect(posts).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
@@ -209,7 +209,7 @@ describe('disconnections (M16)', () => {
     expect(screen.queryByRole('button', { name: 'إنذار المحدد (1)' })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('رسم القطع (₪)'), '15');
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد قطع المحدد (1)' }));
-    expect(screen.getByText(/المجموع .*15\.00.* ₪/)).toBeOnTheScreen();
+    expect(screen.getByText(/المجموع .*15.* ₪/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
 
     await waitFor(() => expect(posts).toEqual([{ operation_id: expect.any(String), ids: [11], fees: { 11: '15' }, confirmed: true }]));

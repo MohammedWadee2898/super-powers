@@ -23,12 +23,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
 
 class BranchClosingWorkflowTest extends TestCase
@@ -513,5 +515,23 @@ class BranchClosingWorkflowTest extends TestCase
         DB::table('cash_boxes')->where('id', $box->id)->update(['expected_counts' => json_encode(['JOD' => '1.00', 'ILS' => '2.00', 'USD' => '3.00'])]);
 
         $this->assertSame(['ILS' => '2.00', 'USD' => '3.00', 'JOD' => '1.00'], $box->fresh()->expected_counts);
+    }
+
+    public function test_one_broken_branch_is_reported_and_the_others_still_roll_over(): void
+    {
+        Exceptions::fake();
+        $this->travelTo(now()->setDate(2026, 10, 11)->setTime(10, 0));
+        $broken = Branch::factory()->create();
+        $healthy = Branch::factory()->create();
+        app(BranchClosingWorkflow::class)->start($broken->id, User::factory()->branchAdmin()->for($broken)->create());
+        app(BranchClosingWorkflow::class)->start($healthy->id, User::factory()->branchAdmin()->for($healthy)->create());
+        $week = Closing::query()->where('branch_id', $healthy->id)->sole();
+        Closing::query()->where('branch_id', $broken->id)->delete();
+        $this->travelTo($week->coverage_until->addMinute());
+
+        $this->artisan('closings:process')->assertFailed();
+
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => str_contains($exception->getMessage(), "branch {$broken->id}"));
+        $this->assertSame(2, Closing::query()->where('branch_id', $healthy->id)->count());
     }
 }

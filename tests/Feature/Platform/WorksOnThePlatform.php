@@ -13,6 +13,15 @@ trait WorksOnThePlatform
 {
     protected const PLATFORM = 'http://superpowers.test';
 
+    /**
+     * Midday, where the server's day (UTC) and the companies' business day
+     * (Gaza) are the same date: a test about the two differing sets its own time.
+     */
+    protected function setUpWorksOnThePlatform(): void
+    {
+        $this->travelTo(now()->setTime(12, 0));
+    }
+
     protected function leaveTheCompany(): void
     {
         tenancy()->end();

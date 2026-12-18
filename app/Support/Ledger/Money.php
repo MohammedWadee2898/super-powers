@@ -38,6 +38,18 @@ final class Money
         return self::amount(self::decimal($value)->negated());
     }
 
+    /** An amount in whole cents (agorot), for summing and comparing without decimals. */
+    public static function cents(int|float|string|null $amount): int
+    {
+        return self::decimal(self::amount($amount))->multipliedBy('100')->toInt();
+    }
+
+    /** Whole cents back to a two-decimal amount. */
+    public static function fromCents(int $cents): string
+    {
+        return self::amount(self::decimal($cents)->dividedBy('100', 2));
+    }
+
     /** @param iterable<int|float|string> $amounts */
     public static function sum(iterable $amounts): string
     {

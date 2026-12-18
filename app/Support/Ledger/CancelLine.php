@@ -127,6 +127,8 @@ class CancelLine
             $transaction->setRawAttributes($line->getAttributes(), true);
 
             return $line->subscription->transactions()->create([
+                // A reversal takes the line back where it was recorded, even after the subscriber moved branch.
+                'branch_id' => $line->branch_id,
                 'recorded_by' => $actor->id,
                 'reverses_id' => $line->id,
                 'type' => SubscriptionTransaction::TYPE_REVERSAL,

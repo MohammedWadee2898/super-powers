@@ -24,6 +24,7 @@ export default function Index({
     filters,
     filterOptions,
     userTypeOptions,
+    typePresets = {},
     canCreateUserType,
     userTypeItems,
 }) {
@@ -117,6 +118,7 @@ export default function Index({
                 branches={branches}
                 canChooseBranch={canChooseBranch}
                 userTypeOptions={userTypeOptions}
+                typePresets={typePresets}
                 canCreateUserType={canCreateUserType}
             />
 
@@ -133,6 +135,7 @@ export default function Index({
                     branches={branches}
                     canChooseBranch={canChooseBranch}
                     userTypeOptions={userTypeOptions}
+                typePresets={typePresets}
                     canCreateUserType={canCreateUserType}
                 />
             )}

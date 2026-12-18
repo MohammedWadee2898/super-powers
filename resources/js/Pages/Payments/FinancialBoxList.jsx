@@ -59,7 +59,7 @@ function BoxTotal({ box }) {
 
     return (
         <>
-            <bdi dir="ltr" className="gl-cb-money">{formatMoney(totals.ILS)}</bdi> <span className="gl-cb-muted">شيكل</span>
+            <bdi dir="ltr" className="gl-cb-money">{formatMoney(totals.ILS)}</bdi> <span className="gl-cb-muted">₪</span>
             {others.length > 0 && <small>و{others.join('، ')}</small>}
         </>
     );

@@ -3,7 +3,9 @@
 namespace Tests\Feature\Tenancy;
 
 use App\Models\Branch;
+use App\Models\Plan;
 use App\Models\Tenant;
+use App\Models\TenantPlan;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -69,6 +71,43 @@ class TenantIdentificationTest extends TestCase
         $this->getJson('http://alpha.test/api/mobile/v1/brand')->assertForbidden();
         $this->assertFalse(tenancy()->initialized);
         $this->assertSame(1, Tenant::query()->findOrFail('alpha')->run(fn (): int => User::query()->count()));
+    }
+
+    public function test_the_suspended_page_names_the_company_the_reason_and_how_to_renew(): void
+    {
+        config(['platform.contact' => ['phone' => '0590000000', 'whatsapp' => '970590000001', 'email' => 'billing@example.test']]);
+        Tenant::query()->whereKey('alpha')->update(['status' => 'suspended']);
+
+        $this->get('http://alpha.test/login')->assertForbidden()
+            ->assertSee(Tenant::query()->findOrFail('alpha')->name)
+            ->assertSee('أوقفت إدارة المنصة حساب الشركة')
+            ->assertSee('كيف تجدّد اشتراكك')
+            ->assertSee('https://wa.me/970590000001', false)
+            ->assertSee('billing@example.test');
+        // The app's web build lives on the company's address: it gets the same page.
+        $this->get('http://alpha.test/app')->assertForbidden()->assertSee('كيف تجدّد اشتراكك');
+    }
+
+    public function test_the_suspended_page_says_the_subscription_ended_and_shows_no_contact_when_none_is_set(): void
+    {
+        config(['platform.contact' => ['phone' => null, 'whatsapp' => null, 'email' => null]]);
+        Tenant::query()->whereKey('alpha')->update(['status' => 'suspended']);
+        TenantPlan::query()->create(['tenant_id' => 'alpha', 'plan_id' => Plan::factory()->create()->id, 'starts_at' => today()->subYear(), 'ends_at' => today()->subDays(30)]);
+
+        $this->get('http://alpha.test/login')->assertForbidden()
+            ->assertSee('انتهى اشتراك الشركة بتاريخ '.today()->subDays(30)->toDateString())
+            ->assertDontSee('تواصل مع إدارة المنصة</h2>', false);
+    }
+
+    public function test_the_apis_answer_a_suspended_company_with_a_clear_message_and_code(): void
+    {
+        Tenant::query()->whereKey('alpha')->update(['status' => 'suspended']);
+
+        $this->getJson('http://alpha.test/api/mobile/v1/brand')->assertForbidden()
+            ->assertJsonPath('code', 'tenant_suspended')->assertJsonPath('message', 'حساب الشركة موقوف. تواصل مع إدارة المنصة.')
+            ->assertJsonStructure(['reason', 'contact' => ['phone', 'whatsapp', 'email']]);
+        $this->getJson('http://alpha.test/api/v2/me')->assertStatus(423)
+            ->assertJsonPath('code', 'tenant_suspended')->assertJsonPath('company', Tenant::query()->findOrFail('alpha')->name);
     }
 
     public function test_the_health_check_answers_on_any_address(): void
