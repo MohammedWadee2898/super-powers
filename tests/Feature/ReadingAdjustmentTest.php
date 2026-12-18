@@ -309,6 +309,28 @@ class ReadingAdjustmentTest extends TestCase
         $this->assertTrue($actor->can('view', $reading));
     }
 
+    /**
+     * Around local midnight after the reading day (Gaza runs two hours
+     * ahead of UTC in December) the week that ended on Thursday stays the
+     * one that can be corrected, whichever date UTC shows.
+     */
+    #[TestWith(['2026-12-17 21:59:00'])]
+    #[TestWith(['2026-12-17 22:30:00'])]
+    #[TestWith(['2026-12-18 00:14:00'])]
+    #[TestWith(['2026-12-18 00:31:00'])]
+    public function test_an_approved_reading_of_the_ended_week_can_be_corrected_after_local_midnight(string $now): void
+    {
+        $this->travelTo($now);
+        $actor = User::factory()->branchAdmin()->create();
+        $subscription = Subscription::factory()->for($actor->branch)->create(['kilowatt_price' => '0.50', 'minimum_charge' => 0]);
+        $reading = $this->reading($subscription, '2026-12-11', 200, 210, $actor);
+
+        $this->actingAs($actor)->put(route('meter-readings.update', $reading), ['current_reading' => 220])
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame(220.0, $reading->fresh()->current_reading);
+    }
+
     public function test_the_previous_reading_window_rolls_forward_for_the_super_admin_without_reopening_older_bills(): void
     {
         [, $subscription, $last] = $this->context();
