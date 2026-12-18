@@ -8,6 +8,7 @@ import { saveTenant } from '@/db/tenant';
 import { ar } from '@/i18n/ar';
 import { isValidCompanyCode, normalizeCompanyCode } from '@/tenant/companyCode';
 import { resolveCompany } from '@/tenant/resolve';
+import { openCompanyApp } from '@/tenant/webCompany';
 import { useTenantStore } from '@/store/tenant';
 import { BodyText, PrimaryKey, Screen, TextInputField } from '@/ui';
 
@@ -26,6 +27,10 @@ export default function CompanyCodeScreen() {
     setBusy(true);
     try {
       const tenant = await resolveCompany(normalized, ar.companyCode.suspended);
+      // On the web the app continues on the company's own address (same origin as its API).
+      if (openCompanyApp(tenant.apiBaseUrl)) {
+        return;
+      }
       await saveTenant(await openDatabase(), tenant);
       // A token of another company's server means nothing here.
       await deleteStoredSession();

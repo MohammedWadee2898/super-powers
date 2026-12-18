@@ -99,6 +99,38 @@ class RestoreCompanyBackupTest extends TestCase
         });
     }
 
+    public function test_a_company_whose_database_is_gone_is_restored_into_a_new_one_and_keeps_its_archive_folder(): void
+    {
+        $this->backUpThenChange();
+        $this->alpha->run(fn () => Storage::disk('local')->put('archive/powercollect-20260901-030000-database.sql.gz', 'final'));
+        tenancy()->end();
+        $this->assertTrue($this->alpha->database()->manager()->deleteDatabase($this->alpha));
+
+        $this->artisan('backup:restore', ['company' => 'alpha', '--only' => 'files', '--force' => true])
+            ->expectsOutputToContain('does not exist')
+            ->assertFailed();
+        $this->artisan('backup:restore', ['company' => 'alpha', '--force' => true])
+            ->expectsOutputToContain('only its files are backed up')
+            ->assertSuccessful();
+
+        $this->assertTrue($this->alpha->database()->manager()->databaseExists($this->alpha->database()->getName()));
+        $this->alpha->run(function (): void {
+            $this->assertTrue(User::query()->where('username', 'before-backup')->exists());
+            $this->assertSame('proof-v1', Storage::disk('local')->get('cash-transfers/proof.jpg'));
+            $this->assertSame('final', Storage::disk('local')->get('archive/powercollect-20260901-030000-database.sql.gz'));
+            $this->assertCount(1, preg_grep('/-database\./', Storage::disk('local')->files('backups')));
+            Storage::disk('local')->assertMissing('cash-transfers/later.jpg');
+        });
+
+        // The files there were before the restore (a proof uploaded after the backup) are kept in a safety backup of the files alone.
+        $this->artisan('backup:restore', ['company' => 'alpha', '--list' => true])
+            ->expectsOutputToContain('safety (before restoring 20261007-023000)')
+            ->assertSuccessful();
+        $this->artisan('backup:restore', ['company' => 'alpha', '--stamp' => '20261008-100000', '--only' => 'files', '--without-safety-backup' => true, '--force' => true])
+            ->assertSuccessful();
+        $this->alpha->run(fn () => $this->assertSame('later', Storage::disk('local')->get('cash-transfers/later.jpg')));
+    }
+
     public function test_the_files_alone_can_be_restored(): void
     {
         $this->backUpThenChange();

@@ -1,6 +1,8 @@
 # Super Powers mobile app (Expo)
 
-The React Native app that replaces the Flutter app in `/mobile`. The plan is
+The field app: React Native (Expo) on API v2. It replaced the Flutter app, which
+was removed from the repository (its code is in git history up to `c2099a0`;
+installed copies still use `/api/mobile/v1`). The plan is
 `docs/saas/api-v2/MOBILE-APP.md`; the screens are in `SCREENS.md` and the API in
 `openapi.yaml` (same folder). An independent npm project: run everything here.
 

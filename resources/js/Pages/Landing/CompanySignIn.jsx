@@ -1,13 +1,16 @@
 import '../../../css/platform.css';
-import { Button, Description, Input, Label, Spinner, TextField } from '@heroui/react';
+import { Button, buttonVariants, Description, Input, Label, Spinner, TextField } from '@heroui/react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import AppLinks from '@/Components/Landing/AppLinks';
+import { LANDING_COPY } from '@/Components/Landing/content';
 import PlatformLogo from '@/Components/Landing/PlatformLogo';
 
 /**
  * The landing page's «sign in»: each company signs in on its own address,
  * so the visitor types the company's code and is sent to its sign-in page.
+ * Below it, the field app's ways in for this device (AppLinks).
  */
-export default function CompanySignIn() {
+export default function CompanySignIn({ appDownloadUrl = null }) {
     const { platform } = usePage().props;
 
     return (
@@ -34,6 +37,15 @@ export default function CompanySignIn() {
                         </>
                     )}
                 </Form>
+                <section className="sp-app-links" aria-label="تطبيق الهاتف">
+                    <AppLinks
+                        labels={LANDING_COPY.ar.app}
+                        downloadUrl={appDownloadUrl}
+                        primaryClassName={buttonVariants({ variant: 'secondary', size: 'lg', fullWidth: true })}
+                        secondaryClassName={buttonVariants({ variant: 'ghost', size: 'lg', fullWidth: true })}
+                        hintClassName="sp-muted text-sm"
+                    />
+                </section>
             </div>
         </div>
     );

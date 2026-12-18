@@ -2,11 +2,18 @@
 
 namespace Tests\Concurrency;
 
+use App\Enums\PermissionKey;
+use App\Models\Branch;
+use App\Models\MeterReading;
 use App\Models\MobileAccessToken;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Readings\ApproveReading;
+use App\Support\Readings\ReadingWeeks;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Process\InvokedProcess;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -152,6 +159,38 @@ class ConcurrentLedgerWritesTest extends TestCase
         }
     }
 
+    public function test_correcting_an_approved_reading_takes_the_branch_lock_before_the_reading(): void
+    {
+        $admin = User::factory()->branchAdmin()->withPermissions([PermissionKey::ApproveMeterReadings, PermissionKey::CorrectMeterReadings])->create();
+        $subscription = Subscription::factory()->create(['branch_id' => $admin->branch_id, 'initial_reading' => 1000]);
+        // Only the latest ended week can be corrected; the factory's default is the week holding today, which has ended only on the reading day.
+        $week = ReadingWeeks::latestEndedWeekStart($admin->branch_id);
+        $reading = MeterReading::factory()->for($subscription)->create(['week_start' => $week, 'week_end' => ReadingWeeks::weekEndFor($week, $admin->branch_id), 'recorded_by' => $admin->id, 'previous_reading' => 1000, 'current_reading' => 1010, 'consumption' => 10, 'unit_price' => '3.00', 'minimum_payment' => '0.00', 'amount_due' => '30.00']);
+        ApproveReading::handle($reading, $admin);
+        $connection = $reading->getConnection();
+
+        // Hold the branch as a ledger write (cancelling the reading's charge) does before it locks the reading.
+        $connection->beginTransaction();
+        Branch::query()->whereKey($admin->branch_id)->lockForUpdate()->firstOrFail();
+        $startAt = microtime(true) + 1.5;
+        $correction = $this->worker(['method' => 'PUT', 'uri' => route('meter-readings.update', $reading, false), 'payload' => ['current_reading' => 1020], 'accept' => 'text/html', 'acting_user_id' => $admin->id, 'start_at' => $startAt]);
+        usleep((int) ((max(0, $startAt - microtime(true)) + 1.5) * 1_000_000));
+
+        try {
+            $connection->select('select id from meter_readings where id = ? for update nowait', [$reading->id]);
+            $readingWasFree = true;
+        } catch (QueryException) {
+            $readingWasFree = false;
+        }
+        $connection->rollBack();
+        $answer = $correction->wait();
+
+        // Reading then branch here, and branch then reading in the ledger, deadlocked one of the two (a 500).
+        $this->assertTrue($readingWasFree, 'The correction locked the reading while it waited for the branch.');
+        $this->assertSame(302, json_decode($answer->output(), true, flags: JSON_THROW_ON_ERROR)['status'], $answer->errorOutput().$answer->output());
+        $this->assertSame(1020.0, $reading->fresh()->current_reading);
+    }
+
     /**
      * Runs both jobs in separate PHP processes that start their request at
      * the same instant, and returns what each one answered.
@@ -163,14 +202,7 @@ class ConcurrentLedgerWritesTest extends TestCase
     private function race(array $first, array $second): array
     {
         $startAt = microtime(true) + 1.5;
-        $connection = config('database.connections.mysql');
-        $environment = [
-            'APP_ENV' => 'testing', 'APP_KEY' => config('app.key'), 'APP_URL' => config('app.url'),
-            'DB_CONNECTION' => 'mysql', 'DB_URL' => (string) $connection['url'], 'DB_HOST' => $connection['host'], 'DB_PORT' => (string) $connection['port'],
-            'DB_DATABASE' => $connection['database'], 'DB_USERNAME' => $connection['username'], 'DB_PASSWORD' => (string) $connection['password'],
-            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BROADCAST_CONNECTION' => 'null',
-            'BRANCH_DOMAINS_ENABLED' => 'false', 'PULSE_ENABLED' => 'false', 'TELESCOPE_ENABLED' => 'false', 'NIGHTWATCH_ENABLED' => 'false',
-        ];
+        $environment = $this->workerEnvironment();
 
         $results = Process::pool(function (Pool $pool) use ($first, $second, $startAt, $environment): void {
             foreach ([$first, $second] as $job) {
@@ -187,6 +219,35 @@ class ConcurrentLedgerWritesTest extends TestCase
         $this->assertLessThan(0.05, abs($answers[0]['started_at'] - $answers[1]['started_at']), 'The two requests did not start together.');
 
         return [$answers[0], $answers[1]];
+    }
+
+    /**
+     * Starts one worker in its own PHP process and returns it running.
+     *
+     * @param  array<string, mixed>  $job
+     */
+    private function worker(array $job): InvokedProcess
+    {
+        return Process::path(base_path())->env($this->workerEnvironment())->timeout(60)
+            ->start([PHP_BINARY, 'tests/Concurrency/worker.php', json_encode($job, JSON_THROW_ON_ERROR)]);
+    }
+
+    /**
+     * The environment a worker boots with: this test's MySQL database.
+     *
+     * @return array<string, string>
+     */
+    private function workerEnvironment(): array
+    {
+        $connection = config('database.connections.mysql');
+
+        return [
+            'APP_ENV' => 'testing', 'APP_KEY' => config('app.key'), 'APP_URL' => config('app.url'),
+            'DB_CONNECTION' => 'mysql', 'DB_URL' => (string) $connection['url'], 'DB_HOST' => $connection['host'], 'DB_PORT' => (string) $connection['port'],
+            'DB_DATABASE' => $connection['database'], 'DB_USERNAME' => $connection['username'], 'DB_PASSWORD' => (string) $connection['password'],
+            'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'BROADCAST_CONNECTION' => 'null',
+            'BRANCH_DOMAINS_ENABLED' => 'false', 'PULSE_ENABLED' => 'false', 'TELESCOPE_ENABLED' => 'false', 'NIGHTWATCH_ENABLED' => 'false',
+        ];
     }
 
     /**

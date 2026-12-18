@@ -88,7 +88,7 @@ export default function Index({ branches, filters, scopeLabel, branchScope, pres
                 <PageHeader
                     title="التقارير المالية"
                     info="تقارير التحصيل والقراءات الجاهزة."
-                    actions={hasFigures && ['overview', 'collections', 'movements'].includes(section) ? (
+                    actions={canExport && hasFigures && ['overview', 'collections', 'movements'].includes(section) ? (
                         // As in the redesign: what to print, Excel and print in the page's actions row, under the section tabs.
                         <div className="flex flex-wrap items-center gap-2">
                             <label className="reports-print-view flex items-center gap-2 text-sm text-(--ma-muted)">محتوى الطباعة

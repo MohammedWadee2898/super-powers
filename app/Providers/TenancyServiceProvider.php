@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Http\Middleware\HandlePlatformInertiaRequests;
+use App\Http\Middleware\UsePlatformGuard;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -66,6 +67,7 @@ class TenancyServiceProvider extends ServiceProvider
 
         // The platform's own pages (the landing page and the panel): the web stack without the company's middleware.
         $router->middlewareGroup('central', [
+            UsePlatformGuard::class,
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
             StartSession::class,
@@ -77,6 +79,8 @@ class TenancyServiceProvider extends ServiceProvider
 
         // Loaded before the company routes, so on a central domain its routes are matched first.
         $this->loadRoutesFrom(base_path('routes/central.php'));
+        // The web app, on both the platform's and the companies' addresses.
+        $this->loadRoutesFrom(base_path('routes/app.php'));
     }
 
     /**

@@ -78,7 +78,7 @@ class ReportCacheTest extends TestCase
         $this->assertSame('125.00', $this->opening());
     }
 
-    public function test_moving_a_subscription_to_another_branch_recomputes_the_opening_balance(): void
+    public function test_moving_a_subscription_to_another_branch_leaves_the_old_branchs_opening_balance(): void
     {
         RecordCharge::handle($this->subscription, $this->admin, ChargeType::Penalty, '100', null);
         $this->travelTo(Carbon::parse('2026-11-15 10:00', 'Asia/Gaza'));
@@ -86,7 +86,7 @@ class ReportCacheTest extends TestCase
 
         $this->subscription->update(['branch_id' => Branch::factory()->create()->id]);
 
-        $this->assertSame('0.00', $this->opening());
+        $this->assertSame('100.00', $this->opening());
     }
 
     public function test_the_version_moves_only_once_the_change_is_committed(): void

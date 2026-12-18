@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\CashBox;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
@@ -164,6 +165,24 @@ class BankAuditReportingTest extends TestCase
 
                 return true;
             }));
+    }
+
+    public function test_a_box_sealed_automatically_at_the_end_of_its_week_is_not_confirmed_cash_in_either_section(): void
+    {
+        [$head, $subscription, $bankPayment] = $this->auditPayment('100');
+        $this->actingAs($bankPayment->recordedBy)->post(route('subscriptions.payments.store', $subscription), [
+            'payment_token' => (string) Str::uuid(), 'amount' => '40', 'currency' => 'ILS', 'payment_method' => 'cash',
+        ])->assertSessionHasNoErrors();
+        $box = $subscription->transactions()->where('payment_method', 'cash')->sole()->boxEntry->box;
+        // What the weekly sealing leaves: closed and marked received, with no one recorded as receiving it.
+        $box->update(['status' => 'received', 'closed_at' => now(), 'close_reason' => CashBox::CLOSE_REASON_PERIOD_END, 'open_key' => null]);
+        $this->travel(1)->minutes();
+
+        $this->actingAs($head)->get(route('reports.index'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('collections.receipts.cashConfirmed', '0.00')->where('collections.receipts.cashPending', '40.00'));
+        $this->get(route('reports.index', ['section' => 'boxes']))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('detailTable.rows', fn ($rows): bool => collect($rows)->firstWhere('boxId', $box->id)['status'] === 'مغلق')
+            ->where('boxData.byType.0.stages.2.amount', '0.00')->where('boxData.byType.0.stages.1.amount', '40.00'));
     }
 
     public function test_receipts_separate_open_cash_closed_cash_clearings_and_other_branches(): void

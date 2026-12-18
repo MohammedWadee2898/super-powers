@@ -44,5 +44,10 @@ class SubscriptionListSummaryTest extends TestCase
                 ->where('listSummary.credit', '40.00')
                 ->where('listSummary.creditors', 1)
                 ->where('listSummary.withoutPhone', 1));
+
+        // The figures are kept between pages, until a line changes.
+        SubscriptionTransaction::factory()->create(['subscription_id' => $debtor->id, 'type' => SubscriptionTransaction::TYPE_PAYMENT, 'source_key' => 'payment:summary-3', 'amount' => '-100.00']);
+        $this->get(route('subscriptions.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('listSummary.owed', '0.00')->where('listSummary.debtors', 0));
     }
 }

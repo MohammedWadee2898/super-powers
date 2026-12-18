@@ -93,7 +93,7 @@ describe('branch cash boxes (M07, M09)', () => {
 
     await renderScreen(<BranchCashBoxesScreen />);
 
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'المغلقة' }).props.accessibilityState.selected).toBe(true));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'المغلقة', checked: true })).toBeTruthy());
   });
 
   it('asks for a work branch first', async () => {
@@ -206,8 +206,8 @@ describe('reports lists (M10, M11, M12)', () => {
 
     await renderScreen(<LedgerScreen />);
 
-    expect(await screen.findByText('محمد سالم · دفعة')).toBeOnTheScreen();
-    expect(screen.getByLabelText('المقبوض: 30.00')).toBeOnTheScreen();
+    expect((await screen.findAllByLabelText('محمد سالم، دفعة'))[0]).toBeOnTheScreen();
+    expect(screen.getByLabelText('المقبوض: 30')).toBeOnTheScreen();
   });
 
   it('shows the debts by age', async () => {
@@ -245,7 +245,7 @@ describe('reports lists (M10, M11, M12)', () => {
 
     await renderScreen(<TransactionAuditScreen />);
 
-    expect(await screen.findByText('إلغاء · محمد سالم')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('إلغاء، محمد سالم')).toBeOnTheScreen();
     expect(screen.getByRole('radio', { name: 'إلغاء (1)' })).toBeOnTheScreen();
   });
 });

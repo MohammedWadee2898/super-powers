@@ -28,7 +28,7 @@ export default function HomeScreen() {
   const unread = useNotifications().data?.unread_count ?? 0;
   const refused = queue.some((reading) => reading.state === 'error');
   const screens = me?.screens;
-  const today = useQuery({ queryKey: ['collections-today'], queryFn: () => endpoints.todayCollections(appApi()), enabled: hasScreen(screens, 'collections.search'), retry: false });
+  const today = useQuery({ queryKey: ['collections-today'], queryFn: () => endpoints.todayCollections(appApi()), enabled: hasScreen(screens, 'collections.payment'), retry: false });
   const { roster } = useRoster({ enabled: hasScreen(screens, 'readings.entry') });
   const roundTotal = roster?.subscribers.length ?? 0;
   const roundDone = (roster?.subscribers ?? []).filter((subscriber) => subscriber.reading_status !== null || queue.some((reading) => reading.subscription_id === subscriber.id && reading.week_start === roster?.week_start)).length;
@@ -45,6 +45,13 @@ export default function HomeScreen() {
           progress={roundTotal > 0 ? roundDone / roundTotal : null}
           progressLabel={roundTotal > 0 ? ar.home.readingsProgress(roundDone, roundTotal) : null}
         />
+      ) : null}
+      {me?.subscription && me.subscription.state !== 'active' ? (
+        me.subscription.state === 'grace' ? (
+          <Notice tone="bad" title={ar.home.subscriptionGrace} description={ar.home.subscriptionGraceUntil(me.subscription.grace_ends_on)} />
+        ) : (
+          <Notice tone="warn" title={ar.home.subscriptionEnding(me.subscription.on_trial, me.subscription.days_left)} description={ar.home.subscriptionEndsOn(me.subscription.ends_on)} />
+        )
       ) : null}
       {clockIsOff() ? <Notice tone="warn" title={ar.home.clockOffTitle} description={ar.home.clockOff(describeClockOffset())} /> : null}
       <ListRow

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CorrectionReason;
 use App\Enums\PermissionKey;
 use App\Enums\SubscriptionStatus;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -10,8 +11,12 @@ use App\Models\Permission;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Ledger\CancelLine;
 use App\Support\Ledger\RecordPayment;
+use App\Support\Reports\BranchReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
@@ -191,8 +196,28 @@ class PaymentsPageTest extends TestCase
                 ->where('today.payments.1.amount', '100')
                 ->where('today.payments.0.bankName', 'بنك فلسطين')
                 ->has('recentDays', 7)
-                ->where('recentDays.6', ['date' => now(config('app.business_timezone'))->toDateString(), 'cash' => '100.00', 'transfers' => '250.50'])
+                ->where('recentDays.6', ['date' => now(config('app.business_timezone'))->toDateString(), 'cash' => '100.00', 'transfers' => '250.50', 'refunds' => '0.00'])
                 ->where('recentDays.0.cash', '0.00'));
+    }
+
+    public function test_a_payment_refunded_on_a_later_day_stays_on_its_own_day_as_in_the_reports(): void
+    {
+        config(['app.business_timezone' => 'Asia/Gaza']);
+        $subscription = Subscription::factory()->create(['branch_id' => $this->branch->id]);
+        $this->travelTo(Carbon::parse('2026-12-14 09:15', 'Asia/Gaza'));
+        $refunded = RecordPayment::handle($subscription, $this->collector, ['amount' => '35.35', 'currency' => 'ILS', 'payment_method' => 'cash']);
+        RecordPayment::handle($subscription, $this->collector, ['amount' => '70.75', 'currency' => 'ILS', 'payment_method' => 'cash']);
+        $this->travelTo(Carbon::parse('2026-12-16 10:00', 'Asia/Gaza'));
+        CancelLine::cancel($refunded, $this->collector, CorrectionReason::NotReceived, null);
+
+        $this->actingAs($this->collector)->get(route('payments.summary'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('recentDays.4', ['date' => '2026-12-14', 'cash' => '106.10', 'transfers' => '0.00', 'refunds' => '0.00'])
+                ->where('recentDays.6', ['date' => '2026-12-16', 'cash' => '0.00', 'transfers' => '0.00', 'refunds' => '35.35'])
+                ->where('today.total', '0.00')
+                ->where('today.refunds', '35.35'));
+        $report = (new BranchReport(collect([$this->branch]), CarbonImmutable::parse('2026-12-14'), CarbonImmutable::parse('2026-12-14')))->collections(includeReceipts: false);
+        $this->assertSame([['name' => $this->collector->name, 'count' => 2, 'total' => '106.10', 'cash' => '106.10']], $report['collectors']);
     }
 
     public function test_someone_who_may_only_record_payments_can_print_their_receipt(): void

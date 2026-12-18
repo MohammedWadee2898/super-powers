@@ -8,15 +8,18 @@ import { router } from '@inertiajs/react';
 // direction/filter always reflect what the last response actually applied.
 // `extraParams` are merged into every request unchanged — e.g. a `selected`
 // id another part of the same page depends on, so it survives search/sort/
-// page-size/filter changes instead of being dropped.
+// page-size/filter changes instead of being dropped. `visitOptions.pageOnly`
+// names the props a page, page-size or sort change reloads (the rows, not
+// the filter options or the totals, which only a search or filter changes).
 const NO_FILTER = {};
 
-export function useDataTable(url, filters, extraParams = {}, visitOptions = {}) {
+export function useDataTable(url, filters, extraParams = {}, { pageOnly, ...visitOptions } = {}) {
     const serverFilter = filters.filter ?? NO_FILTER;
     const [search, setSearch] = useState(filters.search ?? '');
     const [filterValues, setFilterValues] = useState(serverFilter);
     const [appliedFilter, setAppliedFilter] = useState(serverFilter);
     const isFirstRun = useRef(true);
+    const pendingSearch = useRef(null);
 
     // Each response's filter replaces the one picked while it loaded.
     if (appliedFilter !== serverFilter) {
@@ -32,12 +35,16 @@ export function useDataTable(url, filters, extraParams = {}, visitOptions = {}) 
             return;
         }
 
-        const timeout = setTimeout(() => visitWithSearch(search), 350);
+        pendingSearch.current = setTimeout(() => visitWithSearch(search), 350);
 
-        return () => clearTimeout(timeout);
+        return () => clearTimeout(pendingSearch.current);
     }, [search]);
 
-    function visit(overrides = {}) {
+    function visit(overrides = {}, paging = false) {
+        // Every visit carries the search as typed, so one still waiting for its pause is sent now instead.
+        clearTimeout(pendingSearch.current);
+        // A search the list has not applied yet changes the totals too: then a page change reloads everything.
+        const rowsOnly = paging && pageOnly && search === (filters.search ?? '');
         router.get(
             url,
             {
@@ -49,25 +56,25 @@ export function useDataTable(url, filters, extraParams = {}, visitOptions = {}) 
                 filter: filterValues,
                 ...overrides,
             },
-            { preserveState: true, preserveScroll: true, replace: true, ...visitOptions },
+            { preserveState: true, preserveScroll: true, replace: true, ...visitOptions, ...(rowsOnly ? { only: pageOnly } : {}) },
         );
     }
 
     function sort(column) {
         const direction = filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
-        visit({ sort: column, direction });
+        visit({ sort: column, direction }, true);
     }
 
     function sortBy(column, direction = 'asc') {
-        visit({ sort: column, direction });
+        visit({ sort: column, direction }, true);
     }
 
     function setPerPage(perPage) {
-        visit({ per_page: perPage });
+        visit({ per_page: perPage }, true);
     }
 
     function setPage(page) {
-        visit({ page });
+        visit({ page }, true);
     }
 
     function setFilter(key, value) {

@@ -2,6 +2,7 @@
 
 namespace App\Support\Reports;
 
+use App\Enums\PaymentMethod;
 use App\Http\Requests\FinancialReportFiltersRequest;
 use App\Http\Requests\ViewFinancialReportRequest;
 use App\Models\Branch;
@@ -14,12 +15,14 @@ use App\Support\Ledger\LedgerAmounts;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Queries\DataTableFilters;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -30,8 +33,148 @@ class FinancialReportPage
     /**
      * What row() reads from each line, loaded with the lines so a page of
      * them takes one query per relation, not one per line.
+     *
+     * @return array<int|string, mixed>
      */
-    public const ROW_RELATIONS = ['subscription.branch', 'subscription.meterBox', 'recordedBy', 'meterReading', 'reverses.meterReading', 'bankTransferAudit', 'referenceTransaction.meterReading'];
+    public static function rowRelations(): array
+    {
+        return [
+            // A line stays in the branch it was recorded in after its subscriber moves to another branch, and still names them.
+            'subscription' => fn (BelongsTo $subscription) => $subscription->acrossBranches(),
+            'subscription.meterBox', 'branch', 'recordedBy', 'meterReading', 'reverses.meterReading', 'bankTransferAudit', 'referenceTransaction.meterReading',
+        ];
+    }
+
+    /**
+     * Loads what LinePresenter::description() reads, only for the lines of
+     * the types that read it, so a large download does not query and build
+     * relations that most of its lines never use.
+     *
+     * @param  EloquentCollection<int, SubscriptionTransaction>  $lines
+     */
+    public static function loadDescriptionDetails(EloquentCollection $lines): void
+    {
+        $of = fn (array $types): EloquentCollection => $lines->filter(fn (SubscriptionTransaction $line): bool => in_array($line->type, $types, true));
+        $of([SubscriptionTransaction::TYPE_METER_READING, SubscriptionTransaction::TYPE_READING_DISCOUNT])->load('meterReading');
+        $of([SubscriptionTransaction::TYPE_REVERSAL, SubscriptionTransaction::TYPE_CANCELLATION, SubscriptionTransaction::TYPE_REFUND])->load('referenceTransaction.meterReading');
+        $of([SubscriptionTransaction::TYPE_BANK_AUDIT_ADJUSTMENT])->load(['bankTransferAudit', 'referenceTransaction.meterReading']);
+    }
+
+    /**
+     * The download's lines as row() reads them, oldest first, without a
+     * model per line: the lines are read one UTC day at a time in order (no
+     * OFFSET paging, no list of every id), joined to their subscriber,
+     * meter box, branch and recorder, and built from the stored columns.
+     * Only the few types whose description reads a related record (readings,
+     * reading discounts, cancellations, refunds, bank corrections) are
+     * loaded as models for it. Memory stays flat and the time grows only
+     * with the number of chunks.
+     *
+     * @param  Builder<SubscriptionTransaction>  $lines
+     * @return LazyCollection<int, array<string, mixed>>
+     */
+    public static function exportRows(Builder $lines): LazyCollection
+    {
+        $query = (clone $lines)->setEagerLoads([])->reorder()->toBase()
+            ->leftJoin('subscriptions as export_subscriptions', 'export_subscriptions.id', '=', 'subscription_transactions.subscription_id')
+            ->leftJoin('meter_boxes as export_boxes', 'export_boxes.id', '=', 'export_subscriptions.meter_box_id')
+            ->leftJoin('branches as export_branches', 'export_branches.id', '=', 'subscription_transactions.branch_id')
+            ->leftJoin('users as export_users', 'export_users.id', '=', 'subscription_transactions.recorded_by')
+            ->leftJoin('meter_readings as export_readings', 'export_readings.id', '=', 'subscription_transactions.meter_reading_id')
+            ->select('subscription_transactions.*')
+            ->addSelect([
+                'export_subscriptions.full_name as export_full_name', 'export_subscriptions.subscription_name as export_subscription_name',
+                'export_subscriptions.account_number as export_account_number', 'export_subscriptions.branch_id as export_subscription_branch_id',
+                'export_boxes.box_number as export_box_number', 'export_branches.name as export_branch_name', 'export_users.name as export_recorded_by',
+                'export_readings.week_start as export_week_start', 'export_readings.week_end as export_week_end', 'export_readings.consumption as export_consumption',
+            ]);
+
+        return LazyCollection::make(function () use ($lines, $query) {
+            $periods = [];
+            $bounds = (clone $lines)->setEagerLoads([])->reorder()->toBase()
+                ->selectRaw('min(subscription_transactions.created_at) as first_at, max(subscription_transactions.created_at) as last_at')->first();
+            if ($bounds?->first_at === null) {
+                return;
+            }
+            // One UTC day at a time, in order: each slice is a short range of the recorded-at index, so no slice scans
+            // past the ones before it and memory holds a day's lines at most.
+            $last = CarbonImmutable::parse($bounds->last_at, 'UTC');
+            for ($slice = CarbonImmutable::parse($bounds->first_at, 'UTC')->startOfDay(); $slice->lessThanOrEqualTo($last); $slice = $slice->addDay()) {
+                $chunk = (clone $query)
+                    ->where('subscription_transactions.created_at', '>=', $slice->format('Y-m-d H:i:s'))
+                    ->where('subscription_transactions.created_at', '<', $slice->addDay()->format('Y-m-d H:i:s'))
+                    ->orderBy('subscription_transactions.created_at')->orderBy('subscription_transactions.id')
+                    ->get();
+                $described = self::relatedDescriptions($chunk);
+                foreach ($chunk as $line) {
+                    $branchId = (int) ($line->branch_id ?? $line->export_subscription_branch_id);
+                    yield self::plainRow($line, $periods[$branchId] ??= ClosingPeriods::for($branchId), $described[$line->id] ?? null);
+                }
+            }
+        });
+    }
+
+    /**
+     * The descriptions of the lines in a chunk that read a related record,
+     * by line id, from models loaded for those lines alone.
+     *
+     * @param  Collection<int, object>  $chunk
+     * @return array<int, string>
+     */
+    private static function relatedDescriptions(Collection $chunk): array
+    {
+        $ids = $chunk->whereIn('type', LinePresenter::RELATED_DESCRIPTION_TYPES)->pluck('id')->all();
+        if ($ids === []) {
+            return [];
+        }
+        $models = SubscriptionTransaction::query()->whereKey($ids)->get();
+        self::loadDescriptionDetails($models);
+
+        return $models->mapWithKeys(fn (SubscriptionTransaction $line): array => [$line->id => LinePresenter::description($line)])->all();
+    }
+
+    /**
+     * One exported line as row() builds it, from its stored columns and the
+     * names joined to it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function plainRow(object $line, ClosingPeriods $periods, ?string $description): array
+    {
+        $isPayment = $line->type === SubscriptionTransaction::TYPE_PAYMENT;
+        $method = PaymentMethod::tryFrom((string) $line->payment_method);
+        $status = $line->status ?? ($line->cancelled_at === null ? SubscriptionTransaction::STATUS_ACTIVE : SubscriptionTransaction::STATUS_CANCELLED);
+        $cancelled = $status !== SubscriptionTransaction::STATUS_ACTIVE || $line->cancelled_at !== null;
+        // As LinePresenter::billedConsumption(): what the line billed, else (while it stands) its reading's consumption.
+        $consumption = $line->billed_consumption !== null ? LedgerAmounts::formatAmount($line->billed_consumption)
+            : ($cancelled || $line->export_week_start === null ? null : LedgerAmounts::formatAmount($line->export_consumption));
+        $description ??= $line->type === SubscriptionTransaction::TYPE_METER_READING
+            ? LinePresenter::readingDescription($line->export_week_start, $line->export_week_end, $consumption)
+            : LinePresenter::plainDescription($line->type, $line->payment_method, $line->sender_name, $line->discount_method, $line->discount_value, $line->discount_base);
+
+        return [
+            'id' => (int) $line->id,
+            'subscriptionId' => (int) $line->subscription_id,
+            'day' => $periods->dayOf($line->created_at),
+            'time' => DailySeries::localTime($line->created_at),
+            'branchName' => $line->export_branch_name,
+            'voucherNumber' => $line->voucher_number ? str_pad((string) $line->voucher_number, 6, '0', STR_PAD_LEFT) : null,
+            'subscriptionName' => filled($line->export_subscription_name) ? $line->export_subscription_name : $line->export_full_name,
+            'accountNumber' => $line->export_account_number,
+            'meterBoxNumber' => $line->export_box_number,
+            'type' => $line->type,
+            'typeLabel' => LinePresenter::typeLabels()[$line->type] ?? __('Transaction'),
+            'description' => $description,
+            'methodLabel' => $isPayment && $method ? __($method->label()) : null,
+            'account' => $isPayment ? ($line->bank_name ?? __('Cash box')) : null,
+            'currency' => $isPayment ? $line->currency : null,
+            'currencyAmount' => $isPayment && $line->currency_amount !== null ? LedgerAmounts::formatAmount($line->currency_amount) : null,
+            'isCredit' => SubscriptionTransaction::isCreditLine($line->type, $line->amount),
+            'isCancelled' => $cancelled || in_array($line->type, SubscriptionTransaction::REVERSAL_TYPES, true),
+            'amount' => number_format(abs((float) $line->amount), 2, '.', ''),
+            'recordedBy' => $line->export_recorded_by,
+        ];
+    }
 
     /**
      * The longest stretch a report covers.
@@ -152,7 +295,7 @@ class FinancialReportPage
         $debit = 0;
         $credit = 0;
         $transactions = $subscription->transactions()->where('created_at', '>=', $start)->where('created_at', '<', $end)
-            ->with(self::ROW_RELATIONS)
+            ->with(self::rowRelations())
             ->orderBy('created_at')->orderBy('id')->get();
         $netted = self::nettedWithinPeriod($transactions);
         $lines = $transactions->map(function (SubscriptionTransaction $line) use (&$balance, &$debit, &$credit, $netted): array {
@@ -232,7 +375,7 @@ class FinancialReportPage
     {
         ['chosen' => $chosen, 'from' => $from, 'to' => $to, 'kind' => $kind] = self::filters($request, FinancialReportAccess::branches($request->user()));
         $lines = (new BranchReport($chosen, $from, $to))->lines($kind)
-            ->with(self::ROW_RELATIONS)
+            ->with(self::rowRelations())
             ->orderBy('subscription_transactions.created_at')
             ->orderBy('subscription_transactions.id');
 
@@ -263,15 +406,16 @@ class FinancialReportPage
     }
 
     /**
-     * Each chosen branch's flow and collections, for a report over several branches.
+     * Each chosen branch's flow and collections, for a report over several
+     * branches, from the lines the report already read.
      *
      * @param  Collection<int, Branch>  $chosen
      * @return Collection<int, array{id: int, name: string, flow: array<string, mixed>, collections: array<string, mixed>}>
      */
-    public static function branchSummary(Collection $chosen, CarbonInterface $from, CarbonInterface $to): Collection
+    public static function branchSummary(BranchReport $report, Collection $chosen): Collection
     {
-        return $chosen->map(function (Branch $item) use ($from, $to): array {
-            $branchReport = new BranchReport(collect([$item]), $from, $to);
+        return $chosen->map(function (Branch $item) use ($report): array {
+            $branchReport = $report->only($item);
 
             return [
                 'id' => $item->id,
@@ -350,13 +494,15 @@ class FinancialReportPage
     public static function row(SubscriptionTransaction $line): array
     {
         $isPayment = $line->isPayment();
+        // The stored text, not the cast date: the downloads ask this of every line.
+        $recordedAt = $line->getRawOriginal('created_at') ?? $line->created_at;
 
         return [
             'id' => $line->id,
             'subscriptionId' => $line->subscription_id,
-            'day' => ClosingPeriods::for($line->subscription->branch_id)->dayOf($line->created_at),
-            'time' => DailySeries::localTime($line->created_at),
-            'branchName' => $line->subscription->branch?->name,
+            'day' => ClosingPeriods::for($line->branch_id ?? $line->subscription->branch_id)->dayOf($recordedAt),
+            'time' => DailySeries::localTime($recordedAt),
+            'branchName' => $line->branch?->name,
             'voucherNumber' => LinePresenter::printedVoucherNumber($line),
             'subscriptionName' => $line->subscription->displayName(),
             'accountNumber' => $line->subscription->account_number,

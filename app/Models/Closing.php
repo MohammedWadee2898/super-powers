@@ -45,14 +45,16 @@ class Closing extends Model
         ];
     }
 
+    /** @see Money::cents() */
     public static function cents(string|float|int|null $amount): int
     {
-        return Money::decimal(Money::amount($amount))->multipliedBy('100')->toInt();
+        return Money::cents($amount);
     }
 
+    /** @see Money::fromCents() */
     public static function money(int $cents): string
     {
-        return (string) Money::decimal($cents)->dividedBy('100', 2);
+        return Money::fromCents($cents);
     }
 
     /**

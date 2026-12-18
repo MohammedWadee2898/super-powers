@@ -28,6 +28,7 @@ class ProfileController extends Controller
                 'roleLabel' => $user->isSuperAdmin() ? __($user->role->label()) : ($user->userType?->name ?? 'موظف'),
                 'branchName' => $user->isSuperAdmin() ? 'جميع الفروع' : ($user->branch?->name ?? 'لم يُحدد فرع'),
                 'isActive' => $user->is_active,
+                'mustChangePassword' => $user->must_change_password,
                 'memberSince' => $user->created_at->timezone(config('app.business_timezone'))->format('d/m/Y'),
                 'lastActiveAt' => collect($devices)->pluck('lastActiveAt')->filter()->max(),
                 'weeklyActions' => $user->notifications()->where('type', ActionCompleted::class)

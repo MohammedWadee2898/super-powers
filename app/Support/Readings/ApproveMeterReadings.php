@@ -53,7 +53,8 @@ class ApproveMeterReadings
                 : __('No readings in your selection await approval.')]);
         }
 
-        $actor->notify(new ActionCompleted('meter-readings-approved', __('Readings: :count', ['count' => $approved])));
+        // After the save committed: a failing bell line is reported, never a 5xx that the app would send again.
+        rescue(fn () => $actor->notify(new ActionCompleted('meter-readings-approved', __('Readings: :count', ['count' => $approved]))));
 
         return ['approved' => $approved, 'held_back' => $heldBack];
     }

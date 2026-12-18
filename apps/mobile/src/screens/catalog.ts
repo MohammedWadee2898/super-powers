@@ -38,6 +38,8 @@ const CATALOG: CatalogEntry[] = [
   { key: 'disconnections.field', href: '/disconnections', group: 'field', title: 'قوائم القطع', detail: 'الإنذار وتأكيد القطع' },
   { key: 'collections.search', href: '/collections', group: 'collections', title: 'التحصيل', detail: 'البحث عن مشترك وتسجيل دفعة' },
   { key: 'subscriptions.browse', href: '/collections/browse', group: 'collections', title: 'المشتركون', detail: 'تصفّح المشتركين وتصفيتهم' },
+  { key: 'subscriptions.create', href: '/subscribers/new', group: 'collections', title: 'مشترك جديد', detail: 'تسجيل مشترك في فرعك' },
+  { key: 'segments.manage', href: '/segments', group: 'collections', title: 'تصنيف الزبائن', detail: 'التصنيفات وعدد مشتركيها' },
   { key: 'collections.summary', href: '/collections/summary', group: 'collections', title: 'ملخص تحصيلي', detail: 'اليوم والأيام الأخيرة والصندوق الحالي' },
   { key: 'messages.subscribers', href: '/messages', group: 'collections', title: 'الرسائل', detail: 'رسائل المشتركين' },
   { key: 'cash_boxes.mine', href: '/cash-box', group: 'finance', title: 'صندوقي', detail: 'صناديقك ودفعاتها' },

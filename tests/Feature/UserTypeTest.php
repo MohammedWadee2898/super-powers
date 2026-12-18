@@ -247,7 +247,7 @@ class UserTypeTest extends TestCase
                 ->reloadOnly('userForm', fn ($reload) => $reload->where('userForm.userTypeOptions', $options)));
     }
 
-    public function test_a_user_can_be_created_with_a_job_title_and_no_automatic_permissions(): void
+    public function test_a_user_can_be_created_with_a_job_title_and_only_what_the_creator_may_hand_on(): void
     {
         $actor = User::factory()->branchAdmin()->create();
         $type = UserType::factory()->create(['name' => 'كهربائي']);
@@ -301,11 +301,11 @@ class UserTypeTest extends TestCase
         $this->assertDatabaseCount('notifications', 0);
     }
 
-    public function test_new_users_start_without_permissions_until_they_are_assigned(): void
+    public function test_new_users_of_a_type_without_a_preset_start_without_permissions_until_they_are_assigned(): void
     {
         $actor = User::factory()->superAdmin()->create();
         $branch = Branch::factory()->create();
-        $type = UserType::factory()->create(['name' => 'كهربائي']);
+        $type = UserType::factory()->create(['name' => 'موظف استقبال']);
         $payload = $this->userPayload();
         unset($payload['role']);
 
@@ -360,8 +360,8 @@ class UserTypeTest extends TestCase
         return [
             'name' => 'New Employee',
             'username' => 'new.employee',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
         ];
     }
 }

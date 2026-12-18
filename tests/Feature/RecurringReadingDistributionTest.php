@@ -12,8 +12,12 @@ use App\Models\ReadingDistribution;
 use App\Models\ReadingEntrySetting;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Readings\RecurringReadingDistribution;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Exceptions;
+use Mockery\MockInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class RecurringReadingDistributionTest extends TestCase
@@ -76,6 +80,24 @@ class RecurringReadingDistributionTest extends TestCase
         $this->travelTo('2026-10-28 09:00:00');
         $this->artisan('readings:prepare-distributions')->assertSuccessful();
         $this->assertSame($reader->id, ReadingCycle::whereDate('week_start', '2026-10-23')->sole()->assignments()->sole()->user_id);
+    }
+
+    public function test_one_failing_branch_is_reported_and_the_others_are_still_prepared(): void
+    {
+        Exceptions::fake();
+        $broken = Branch::factory()->create();
+        [$branch, $admin, $reader, $box] = $this->work();
+        ReadingDistribution::factory()->create(['branch_id' => $broken->id]);
+        ReadingDistribution::factory()->create(['branch_id' => $branch->id, 'meter_box_id' => $box->id, 'user_id' => $reader->id, 'approved_by' => $admin->id]);
+        $real = app(RecurringReadingDistribution::class);
+        $this->mock(RecurringReadingDistribution::class, fn (MockInterface $mock) => $mock->shouldReceive('prepare')
+            ->andReturnUsing(fn (Branch $target, mixed ...$rest): ?ReadingCycle => $target->is($broken) ? throw new RuntimeException('broken branch') : $real->prepare($target, ...$rest)));
+        $this->travelTo('2026-10-28 09:00:00');
+
+        $this->artisan('readings:prepare-distributions')->assertFailed();
+
+        Exceptions::assertReported(RuntimeException::class);
+        $this->assertSame($reader->id, ReadingCycle::where('branch_id', $branch->id)->whereDate('week_start', '2026-10-23')->sole()->assignments()->sole()->user_id);
     }
 
     public function test_preparation_obeys_the_branch_day_and_lead_time(): void

@@ -9,6 +9,11 @@ return [
         'github_token' => env('MOBILE_APP_GITHUB_TOKEN'),
     ],
 
+    // The field app's web export (apps/mobile: EXPO_WEB_BUILD=1 npx expo export --platform web), built at deploy, served at /app.
+    'web_app' => [
+        'directory' => env('WEB_APP_DIRECTORY', resource_path('web-app')),
+    ],
+
     'branch_domains_enabled' => (bool) env('BRANCH_DOMAINS_ENABLED', false),
 
     /*
@@ -169,8 +174,8 @@ return [
     | Oldest Field App Served
     |--------------------------------------------------------------------------
     |
-    | The lowest field app build number (the number after "+" in
-    | mobile/pubspec.yaml's version) the mobile API still serves. An older
+    | The lowest field app build number (its Android versionCode; the
+    | Flutter app's last release was build 9) the mobile API v1 still serves. An older
     | app is told to update, with the download link above. Raise it when a
     | release changes what the API sends or expects; unset or 0 serves every
     | build, including those from before builds were sent.

@@ -105,6 +105,7 @@ try {
     }
     if (suite === 'platform.cjs') {
         await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'App\\Models\\PlatformAdmin::query()->create(["name" => "مالك المنصة", "email" => "owner@superpowers.test", "password" => "Strong-Pass-2026", "role" => "owner"]);']);
+        await run('php', ['artisan', 'tinker', '--no-interaction', '--execute', 'require base_path("tests/Browser/platform-fixture.php");']);
     }
     if (suite === 'weekly-readings.cjs') {
         await inCompany('require base_path("tests/Browser/weekly-readings-fixture.php");');

@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, type ApiErrorCode, type AppVersion } from './types';
+import { API_ERROR_CODES, type ApiErrorCode, type AppVersion, type Suspension } from './types';
 
 /** Fallback Arabic messages for when the server's body is missing or unreadable. */
 const FALLBACK_MESSAGES: Record<'network' | 'server_error' | 'unreadable', string> = {
@@ -66,6 +66,10 @@ export class ApiError extends Error {
   readonly retryAfter: number | null;
   readonly update: AppVersion | null;
   readonly requestId: string | null;
+  /** With `password_change_required` from sign-in: the ticket for POST /password (PasswordChangeTicket). */
+  readonly changeTicket: string | null;
+  /** With `tenant_suspended`: the company, the reason and the platform's contact. */
+  readonly suspension: Suspension | null;
 
   constructor(options: {
     status: number;
@@ -75,6 +79,8 @@ export class ApiError extends Error {
     retryAfter?: number | null;
     update?: AppVersion | null;
     requestId?: string | null;
+    changeTicket?: string | null;
+    suspension?: Suspension | null;
   }) {
     super(options.message);
     this.name = 'ApiError';
@@ -84,6 +90,8 @@ export class ApiError extends Error {
     this.retryAfter = options.retryAfter ?? null;
     this.update = options.update ?? null;
     this.requestId = options.requestId ?? null;
+    this.changeTicket = options.changeTicket ?? null;
+    this.suspension = options.suspension ?? null;
   }
 
   /**
@@ -103,6 +111,11 @@ export class ApiError extends Error {
    */
   get isDefinitiveRefusal(): boolean {
     return this.status === 422 || (this.status === 409 && this.code === 'operation_conflict');
+  }
+
+  /** A request tried before the company's server is known (the tenant is not set yet). Nothing was sent. */
+  static noCompany(): ApiError {
+    return new ApiError({ status: 0, code: 'server_error', message: 'لم يُحدَّد خادم الشركة بعد. انتظر لحظة ثم أعد المحاولة.' });
   }
 
   static network(): ApiError {
@@ -143,7 +156,22 @@ export function parseApiError(status: number, body: unknown, headers?: { get(nam
     retryAfter: readRetryAfter(body.retry_after, headers),
     update: isRecord(body.update) ? (body.update as unknown as AppVersion) : null,
     requestId: typeof body.request_id === 'string' ? body.request_id : (headers?.get('X-Request-Id') ?? null),
+    changeTicket: typeof body.change_ticket === 'string' ? body.change_ticket : null,
+    suspension: code === 'tenant_suspended' ? readSuspension(body) : null,
   });
+}
+
+function readText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+function readSuspension(body: Record<string, unknown>): Suspension {
+  const contact = isRecord(body.contact) ? body.contact : {};
+  return {
+    company: readText(body.company),
+    reason: readText(body.reason),
+    contact: { phone: readText(contact.phone), whatsapp: readText(contact.whatsapp), email: readText(contact.email) },
+  };
 }
 
 function readRetryAfter(value: unknown, headers?: { get(name: string): string | null }): number | null {

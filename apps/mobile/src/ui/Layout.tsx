@@ -1,7 +1,7 @@
-import type { ReactElement, ReactNode } from 'react';
-import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+import { createContext, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { RecycledList, type ListRenderItem } from './RecycledList';
 import { tokens, type Gap } from './tokens';
 
 /** Things side by side, wrapping on a narrow phone. */
@@ -15,14 +15,22 @@ export function Stack({ children, gap = 'small', align }: { children: ReactNode;
   return <View className={`${tokens.gap[gap]} ${align === 'end' ? 'items-end' : ''}`}>{children}</View>;
 }
 
+/** Whether a row sits inside a Tile, which already draws the card (a row then draws none of its own). */
+export const InTileContext = createContext(false);
+
 /** A raised block on the page, holding a row and what belongs to it. */
 export function Tile({ children }: { children: ReactNode }) {
-  return <View className={`${tokens.gap.small} ${tokens.tile}`}>{children}</View>;
+  return (
+    <InTileContext.Provider value={true}>
+      <View className={`${tokens.gap.small} ${tokens.tile}`}>{children}</View>
+    </InTileContext.Provider>
+  );
 }
 
 /**
  * A long list that scrolls on its own (inside a Screen without `scroll`),
- * recycled by FlashList so a few hundred rows stay smooth on a modest phone.
+ * recycled by FlashList so a few hundred rows stay smooth on a modest phone
+ * (FlatList on the web, RecycledList.web.ts).
  */
 export function DataList<Item>({
   data,
@@ -38,7 +46,7 @@ export function DataList<Item>({
   footer?: ReactElement;
 }) {
   return (
-    <FlashList
+    <RecycledList
       data={data}
       keyExtractor={(item) => String(keyOf(item))}
       renderItem={render}

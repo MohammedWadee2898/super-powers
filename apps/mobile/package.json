@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "build:web": "EXPO_WEB_BUILD=1 expo export --platform web --output-dir ../../resources/web-app && node scripts/finish-web-build.mjs ../../resources/web-app"
   },
   "dependencies": {
     "@shopify/flash-list": "~2.3.2",
@@ -46,6 +47,7 @@
     "@types/react": "~19.3.4",
     "eslint-config-expo": "~58.0.4",
     "jest-expo": "~58.0.16",
+    "react-native-web": "~0.21.4",
     "typescript": "~6.0.3"
   }
 }

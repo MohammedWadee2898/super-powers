@@ -14,6 +14,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Notifications\BranchClosingNotification;
 use App\Support\Closing\BranchClosingWorkflow;
+use App\Support\Closing\CashBoxReceiving;
 use App\Support\Ledger\LineHistory;
 use App\Support\Ledger\LinePresenter;
 use App\Support\Ledger\RecordClearing;
@@ -25,6 +26,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\TestCase;
 
 class CollectorBoxTypesTest extends TestCase
@@ -225,6 +227,39 @@ class CollectorBoxTypesTest extends TestCase
         $this->assertDatabaseHas('cash_box_payments', ['id' => $entry->id, 'status' => 'rejected']);
     }
 
+    public function test_a_rejected_entry_reviewed_from_the_branch_view_is_announced_only_to_its_own_branch(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $otherHead = User::factory()->branchAdmin()->for(Branch::factory()->create())->create();
+        $owner = User::factory()->superAdmin()->create();
+        $entry = $this->entry($branch, $collector, CashBoxType::Clearing);
+        Notification::fake([BranchClosingNotification::class]);
+
+        $this->actingAs($owner)->put(route('branch-view.update'), ['branch_id' => $branch->id]);
+        $this->action($owner, $branch, 'electronic', $entry->id, ['status' => 'rejected'])->assertSessionHasNoErrors();
+
+        Notification::assertSentTo([$head, $owner], BranchClosingNotification::class);
+        Notification::assertNotSentTo($otherHead, BranchClosingNotification::class);
+    }
+
+    public function test_a_rejection_rolled_back_by_its_caller_announces_nothing(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $entry = $this->entry($branch, $collector, CashBoxType::Clearing);
+        Notification::fake([BranchClosingNotification::class]);
+
+        try {
+            DB::transaction(function () use ($entry, $head): void {
+                app(CashBoxReceiving::class)->reviewEntry($entry, $head, 'rejected');
+                throw new RuntimeException('The caller failed after the review.');
+            });
+        } catch (RuntimeException) {
+        }
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseHas('cash_box_payments', ['id' => $entry->id, 'status' => 'pending']);
+    }
+
     public function test_branch_admin_can_review_and_receive_entries_in_own_box(): void
     {
         [$branch, $head] = $this->start();
@@ -266,6 +301,18 @@ class CollectorBoxTypesTest extends TestCase
         $this->get(route('payments.cash-boxes.show', $other->cash_box_id))->assertNotFound();
         $this->actingAs(User::factory()->dataEntry()->for($branch)->create())->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertForbidden();
         $this->actingAs(User::factory()->collector()->create())->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertNotFound();
+    }
+
+    public function test_someone_elses_box_opens_as_its_report_for_those_who_see_the_branchs_boxes(): void
+    {
+        [$branch, $head, $collector] = $this->start();
+        $entry = $this->entry($branch, $collector, CashBoxType::Cash);
+        $report = route('payments.cash-boxes.report', ['box' => $entry->cash_box_id]);
+
+        $this->actingAs(User::factory()->superAdmin()->create())->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertRedirect($report);
+        $this->get($report)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('report.boxId', $entry->cash_box_id));
+        $this->actingAs($head)->get(route('payments.cash-boxes.show', $entry->cash_box_id))->assertRedirect($report);
+        $this->actingAs(User::factory()->branchAdmin()->create())->get($report)->assertNotFound();
     }
 
     public function test_user_with_record_collections_permission_gets_boxes_whatever_role(): void

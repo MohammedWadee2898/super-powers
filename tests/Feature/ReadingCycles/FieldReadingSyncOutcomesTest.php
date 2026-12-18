@@ -3,6 +3,7 @@
 namespace Tests\Feature\ReadingCycles;
 
 use App\Enums\ReadingSubmissionStatus;
+use App\Enums\SubscriptionStatus;
 use App\Models\Branch;
 use App\Models\MeterBox;
 use App\Models\MeterReading;
@@ -77,6 +78,33 @@ class FieldReadingSyncOutcomesTest extends TestCase
         $this->upload(150)->assertJsonPath('results.0.status', 'accepted')->assertJsonPath('results.0.issue', null);
 
         $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
+    }
+
+    public function test_the_same_operation_id_with_another_reading_is_a_conflict_not_the_first_answer(): void
+    {
+        $reading = ['operation_id' => (string) Str::uuid(), 'assignment_id' => $this->download['id'], 'authorization' => $this->download['authorization'],
+            'subscription_id' => $this->subscription->id, 'current_reading' => 150, 'captured_at' => now()->toIso8601String()];
+
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$reading]])->assertOk();
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$reading]])->assertOk()->assertJsonPath('results.0.status', 'accepted');
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [[...$reading, 'current_reading' => 160]]])->assertStatus(409);
+
+        $this->assertSame(150.0, MeterReading::query()->sole()->current_reading);
+    }
+
+    public function test_a_conflict_in_a_batch_leaves_the_readings_before_it_saved(): void
+    {
+        $other = Subscription::factory()->create(['branch_id' => $this->branch->id, 'meter_box_id' => $this->subscription->meter_box_id, 'status' => SubscriptionStatus::Active]);
+        $item = fn (Subscription $subscription, float $reading): array => ['operation_id' => (string) Str::uuid(), 'assignment_id' => $this->download['id'], 'authorization' => $this->download['authorization'],
+            'subscription_id' => $subscription->id, 'current_reading' => $reading, 'captured_at' => now()->toIso8601String()];
+        $first = $item($this->subscription, 150);
+        $second = $item($other, 120);
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$second]])->assertOk();
+
+        $this->postJson(route('mobile.reading-assignments.sync'), ['readings' => [$first, [...$second, 'current_reading' => 130]]])->assertStatus(409);
+
+        $this->assertSame(150.0, MeterReading::query()->where('subscription_id', $this->subscription->id)->sole()->current_reading);
+        $this->assertSame(120.0, (float) ReadingSubmission::query()->where('operation_id', $second['operation_id'])->sole()->current_reading);
     }
 
     /**

@@ -195,7 +195,7 @@ class CashBoxPage
             $week = app(BranchBoxes::class)->weekOf($linkedBox->closingWeekMoment(), $branch->id);
         }
         if (! $periods->contains('start', $week)) {
-            $periods->push(['start' => $week, 'end' => ClosingPeriods::date($week)->addDays(6)->toDateString(), 'count' => 0]);
+            $periods->push(['start' => $week, 'end' => ClosingPeriods::date($week)->addDays(6)->toDateString(), 'count' => 0, 'reviewed' => 0]);
             $periods = $periods->sortByDesc('start')->values();
         }
 

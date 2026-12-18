@@ -1251,3 +1251,23 @@
         transform: none;
     }
 }
+
+/* The field app's second way in (AppLinks), quieter than its first. */
+.sp-landing .sp-btn-text-light {
+    color: #c9d1e2;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    padding-inline: 12px;
+}
+
+.sp-landing .sp-btn-text-light:hover {
+    color: #fff;
+}
+
+/* On an iPhone: how to keep the web app on the home screen. */
+.sp-app-hint {
+    flex-basis: 100%;
+    margin: 0;
+    color: #c9d1e2;
+    font-size: 15px;
+}

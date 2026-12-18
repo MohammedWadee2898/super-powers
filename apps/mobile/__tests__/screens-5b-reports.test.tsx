@@ -53,8 +53,11 @@ describe('rules', () => {
   });
 
   it('words a notification as the website does, and keeps the same messages as the website', () => {
-    expect(notificationText('meter-readings-approved', 'القراءات: 3')).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: 'القراءات: 3' });
-    expect(notificationText('something-new', 'قائمة')).toEqual({ title: 'قائمة', detail: null });
+    expect(notificationText({ action: 'meter-readings-approved', subject: 'القراءات: 3' })).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: 'القراءات: 3' });
+    expect(notificationText({ action: 'something-new', subject: 'قائمة' })).toEqual({ title: 'قائمة', detail: null });
+    // The server's wording first, then this build's copy.
+    expect(notificationText({ action: 'something-new', label: 'تم شيء جديد.', subject: 'قائمة' })).toEqual({ title: 'تم شيء جديد.', detail: 'قائمة' });
+    expect(notificationText({ action: 'meter-readings-approved', label: null, subject: null })).toEqual({ title: 'تم اعتماد القراءات بنجاح.', detail: null });
     // Node's own modules (no @types/node in this app); Jest runs from apps/mobile.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const web = (require('fs') as { readFileSync: (path: string, encoding: string) => string }).readFileSync('../../resources/js/lib/actionMessages.js', 'utf8');
@@ -83,7 +86,7 @@ describe('dashboard (M01)', () => {
 
     await renderScreen(<DashboardScreen />);
 
-    expect(await screen.findByLabelText('المحصّل في الفترة: 30.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('المحصّل في الفترة: 30 ₪')).toBeOnTheScreen();
     expect(await screen.findByText('محمد سالم')).toBeOnTheScreen();
     expect(screen.queryByText('المشتركون')).toBeNull();
     expect(screen.queryByText('آخر الدفعات')).toBeNull();
@@ -96,7 +99,7 @@ describe('dashboard (M01)', () => {
     await renderScreen(<DashboardScreen />);
 
     expect(await screen.findByText('عرض آخر نسخة محفوظة')).toBeOnTheScreen();
-    expect(screen.getByLabelText('المحصّل في الفترة: 30.00 ₪')).toBeOnTheScreen();
+    expect(screen.getByLabelText('المحصّل في الفترة: 30 ₪')).toBeOnTheScreen();
   });
 });
 
@@ -115,7 +118,7 @@ describe('financial report (M13)', () => {
     });
 
     await renderScreen(<FinancialReportScreen />);
-    expect(await screen.findByLabelText('الرصيد الختامي: 70.00')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('الرصيد الختامي: 70')).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('من تاريخ (YYYY-MM-DD)'), '2027-01-01');
 
     expect(screen.getByRole('button', { name: 'عرض' })).toBeDisabled();
@@ -182,7 +185,7 @@ describe('disconnections (M16)', () => {
 
     await renderScreen(<DisconnectionListScreen />);
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'اختيار محمد سالم' }));
-    expect(screen.getByText(/رسم القطع .*20\.00.* ₪ لكل مشترك\./)).toBeOnTheScreen();
+    expect(screen.getByText(/رسم القطع .*20.* ₪ لكل مشترك\./)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'إنذار المحدد (1)' }));
     expect(posts).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
@@ -206,7 +209,7 @@ describe('disconnections (M16)', () => {
     expect(screen.queryByRole('button', { name: 'إنذار المحدد (1)' })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('رسم القطع (₪)'), '15');
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد قطع المحدد (1)' }));
-    expect(screen.getByText(/المجموع .*15\.00.* ₪/)).toBeOnTheScreen();
+    expect(screen.getByText(/المجموع .*15.* ₪/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'تأكيد' }));
 
     await waitFor(() => expect(posts).toEqual([{ operation_id: expect.any(String), ids: [11], fees: { 11: '15' }, confirmed: true }]));

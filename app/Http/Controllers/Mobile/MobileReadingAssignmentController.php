@@ -19,6 +19,7 @@ use App\Models\ReadingEntrySetting;
 use App\Models\ReadingSubmission;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Api\ApiError;
 use App\Support\Readings\FieldReadingSync;
 use App\Support\Readings\RecurringReadingDistribution;
 use App\Support\Reports\DailySeries;
@@ -55,7 +56,8 @@ class MobileReadingAssignmentController extends Controller
 
         $today = DailySeries::today();
         $branch = Branch::query()->find($reader->workBranchId());
-        if ($branch !== null) {
+        // Only when the week is missing something: preparing takes the branch's lock, which payments wait on.
+        if ($branch !== null && $distribution->needsPreparing($branch)) {
             $distribution->prepare($branch);
         }
         $leadDays = ReadingEntrySetting::forBranch($reader->workBranchId())->assignment_lead_days ?? 1;
@@ -69,14 +71,15 @@ class MobileReadingAssignmentController extends Controller
                 ->subDays($leadDays)->toDateString())
             ->values();
 
-        DB::transaction(function () use ($assignments, $reader): void {
-            foreach ($assignments as $assignment) {
-                if (! $assignment->isDownloaded()) {
+        $newlyDownloaded = $assignments->reject(fn (ReadingAssignment $assignment): bool => $assignment->isDownloaded());
+        if ($newlyDownloaded->isNotEmpty()) {
+            DB::transaction(function () use ($newlyDownloaded, $reader): void {
+                foreach ($newlyDownloaded as $assignment) {
                     $assignment->update(['downloaded_at' => now(), 'downloaded_version' => $assignment->version]);
                     $assignment->recordEvent('downloaded', $reader, $assignment->channel, $assignment->user_id);
                 }
-            }
-        });
+            });
+        }
 
         return response()->json([
             'server_time' => now()->toIso8601String(),
@@ -134,9 +137,18 @@ class MobileReadingAssignmentController extends Controller
 
         $validated = $request->validated();
 
-        return response()->json([
-            'results' => array_map(fn (array $reading): array => $this->sync->submit($reader, $reading), $validated['readings']),
-        ]);
+        try {
+            $results = $this->sync->submit($reader, $validated['readings']);
+        } catch (ApiError $error) {
+            // API v2 renders it; the legacy v1 endpoint answers the same status with a plain message.
+            if ($request->is('api/v2/*')) {
+                throw $error;
+            }
+
+            return response()->json(['message' => $error->getMessage()], $error->status);
+        }
+
+        return response()->json(['results' => $results]);
     }
 
     /**

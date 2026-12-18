@@ -79,9 +79,9 @@ class MobileAppDownloadController extends Controller
     /**
      * The release resources/mobile/release.json describes, when it is a
      * release build attached to this repository's GitHub release of that
-     * version: tagged `mobile-v<version>` (the Expo app, made by
-     * .github/workflows/mobile-release.yml) or `android-v<version>` (the
-     * Flutter app before it).
+     * version, tagged `mobile-v<version>` (the app, made by
+     * .github/workflows/mobile-release.yml). Until the first one exists
+     * there is none, and the pages offer no download.
      *
      * @return array{version: string, tag: string, size: int, sha256: string, download_url: string}|null
      */
@@ -97,7 +97,7 @@ class MobileAppDownloadController extends Controller
             || ! is_string($release['sha256'] ?? null) || ! preg_match('/^[a-f0-9]{64}$/', $release['sha256'])
             || ! is_int($release['size'] ?? null) || $release['size'] <= 0
             || ! is_string($release['download_url'] ?? null)
-            || ! preg_match('#^https://github\.com/'.preg_quote(self::REPOSITORY, '#').'/releases/download/((?:mobile|android)-v'.preg_quote($release['version'], '#').')/'.preg_quote(self::ASSET, '#').'$#D', $release['download_url'], $match)) {
+            || ! preg_match('#^https://github\.com/'.preg_quote(self::REPOSITORY, '#').'/releases/download/(mobile-v'.preg_quote($release['version'], '#').')/'.preg_quote(self::ASSET, '#').'$#D', $release['download_url'], $match)) {
             return null;
         }
 

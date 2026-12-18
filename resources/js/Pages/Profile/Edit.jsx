@@ -104,7 +104,16 @@ export default function Edit({ user, permissionGroups, devices, businessTimezone
     const { activity } = usePage().props;
     const { preference, changePreference } = useTheme();
     const initials = user.name.trim().split(/\s+/).filter((word) => !['أبو', 'عبد'].includes(word)).slice(0, 2).map((word) => word.replace(/^ال/, '')[0] || '').join('');
-    const dateLabel = (value) => value ? new Intl.DateTimeFormat('ar-u-nu-latn', { timeZone: businessTimezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value)) : '—';
+    // Written left to right as «17/12 14:17» (an Arabic-locale format mixes the separators into the digits' order).
+    const dateLabel = (value) => {
+        if (!value) {
+            return '—';
+        }
+
+        const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: businessTimezone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map((entry) => [entry.type, entry.value]));
+
+        return `${part.day}/${part.month} ${part.hour}:${part.minute}`;
+    };
 
     return (
         <AuthenticatedLayout header={<PageHeader title="الملف الشخصي" />}>
@@ -117,6 +126,11 @@ export default function Edit({ user, permissionGroups, devices, businessTimezone
                     </div>
                     <div className="pp-facts"><div><small>عضو منذ</small><b><bdi dir="ltr">{user.memberSince}</bdi></b></div><div><small>آخر نشاط</small><b><bdi dir="ltr">{dateLabel(user.lastActiveAt)}</bdi></b></div><div><small>عملياتك هذا الأسبوع</small><b><bdi dir="ltr">{user.weeklyActions.toLocaleString('en')}</bdi></b></div></div>
                 </section>
+                {user.mustChangePassword && (
+                    <Notice tone="warn" title="غيّر كلمة المرور أولاً" role="alert">
+                        كلمة مرورك الحالية مؤقتة، أرسلتها إدارة المنصة. اختر كلمة مرور جديدة من «كلمة المرور» أدناه لتفتح بقية النظام.
+                    </Notice>
+                )}
                 <div className="pp-grid">
                     <div>
                         <UpdateProfileInformationForm user={user} />

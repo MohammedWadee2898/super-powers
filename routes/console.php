@@ -20,8 +20,16 @@ Schedule::command('readings:prepare-distributions')->hourly()->withoutOverlappin
 // Records kept for a while only (API v2's operation records) are removed once they are old.
 Schedule::command('tenants:prune')->dailyAt('03:30')->withoutOverlapping();
 
-// A company whose trial or plan has ended is suspended the next day (its data kept; the panel can resume it).
+// The companies' lifecycle (config/platform.php, docs/saas/LIFECYCLE.ar.md), each step audited and safe to run twice:
+// a company whose trial or plan ended is suspended once its grace is over (its data kept; the panel can resume it),
 Schedule::command('platform:expire-companies')->dailyAt('00:20')->withoutOverlapping(10);
+// one suspended long enough is archived after a final backup (never deleted by itself),
+Schedule::command('platform:archive-companies')->dailyAt('03:00')->withoutOverlapping(60);
+// those ending soon are reminded once per threshold (7, 3, 1 days),
+Schedule::command('platform:send-reminders')->dailyAt('09:10')->withoutOverlapping(10);
+// and the owners get the day's digest (mail, and the panel's overview), from 07:40; each later hour mails it
+// again only while no owner could be emailed (the mail was down).
+Schedule::command('platform:daily-digest')->hourlyAt(40)->between('7:00', '23:59')->withoutOverlapping(10);
 
 // A queue that keeps more than 100 jobs waiting (a stopped worker) is reported, through the QueueBusy event.
 Schedule::command('queue:monitor database:default --max=100')->everyFiveMinutes();

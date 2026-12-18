@@ -19,19 +19,12 @@ import StatementModal from '@/Pages/Subscriptions/LazyStatementModal';
 import './Ledger.css';
 import PageHeader from '@/Components/PageHeader';
 import MoneyFlow from '@/Components/Finance/MoneyFlow';
+import { BankMark, PaymentKindIcon } from '@/Components/Finance/Banks';
 import InfoTip from '@/Components/UI/InfoTip';
 import DateInput from '@/Components/UI/DateInput';
 import { SearchableSelect } from '@/Components/UI';
 
 const PERIODS = [['today', 'اليوم'], ['yesterday', 'أمس'], ['7', '7 أيام'], ['30', '30 يوم'], ['month', 'هذا الشهر'], ['custom', 'مخصص']];
-const BANK_LOGOS = {
-    'بنك فلسطين': '/images/banks/bank-of-palestine.webp',
-    'جوال باي': '/images/banks/jawwal-pay.webp',
-    'محفظة بالباي': '/images/banks/palpay.webp',
-    'البنك الإسلامي الفلسطيني': '/images/banks/palestine-islamic-bank.webp',
-    'البنك الإسلامي العربي': '/images/banks/arab-islamic-bank.webp',
-    'بنك القدس': '/images/banks/quds-bank.webp',
-};
 
 /**
  * An amount, always shown positive (its side is in the line's type), or with
@@ -266,7 +259,7 @@ function TransactionRow({ entry, grouped, onOpen, rowClick, open, onToggle, runn
             <tr id={`ledger-details-${entry.id}`} className="row-detail">
                 <td>
                     <dl>
-                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth">{BANK_LOGOS[entry.bankName] ? <img src={BANK_LOGOS[entry.bankName]} alt="" /> : <span className="ci"><Icon name={entry.paymentMethod === 'cash' ? 'wallet' : 'bank'} /></span>}<span>{payment}</span></span> : '—'}</dd></div>
+                        <div><dt>الطريقة والبنك</dt><dd>{payment ? <span className="mth">{entry.paymentMethod === 'cash' ? <PaymentKindIcon kind="cash" className="ci" /> : <BankMark bank={entry.bankName} className="ci" />}<span>{payment}</span></span> : '—'}</dd></div>
                         <div><dt>المرجع</dt><dd><bdi dir="ltr">{entry.referenceNumber ?? '—'}</bdi>{entry.splitPayment && <div className="mt-1"><SplitPaymentBadge split={entry.splitPayment} compact /></div>}</dd></div>
                         <div><dt>التاريخ</dt><dd>{formatShortDay(entry.day)}، {formatClock(entry.time)}</dd></div>
                         <div><dt>الفرع</dt><dd>{entry.branchName}</dd></div>
@@ -279,6 +272,9 @@ function TransactionRow({ entry, grouped, onOpen, rowClick, open, onToggle, runn
     );
 }
 
+
+/** Why the ledger's period totals can differ from the financial reports' for the same days. */
+const LEDGER_VS_REPORTS = 'مجاميع السجل تستبعد الحركة الملغاة وقيدها العكسي أيًّا كان يوم الإلغاء، أما التقارير المالية فتُبقي الحركة في يوم تسجيلها وتُظهر الإلغاء في يومه؛ لذا قد تختلف مجاميع الفترة بينهما مع أن الرصيد الختامي واحد.';
 export default function Index({ entries, period, dateBasis = 'recorded', side, summary, ledgerTotals, openingBalance = '0.00', newerNet = null, dateRange, dayTotals, today, scopeLabel, branchScope, filters, filterOptions, statement }) {
     const { can, errors = {} } = usePage().props;
     const extraParams = { period, date_basis: dateBasis, ...(period === 'custom' ? dateRange : {}) };
@@ -350,7 +346,7 @@ export default function Index({ entries, period, dateBasis = 'recorded', side, s
                         <div className="per-bar">
                             <div className="flex items-center gap-1">
                                 <SearchableSelect id="ledger-date-basis" variant="pill" prefix={<span className="gl-filter-name"><Icon name="calendar" className="h-[15px] w-[15px]" />تصفية الفترة حسب:</span>} className="gl-filter-item" clearable={false} searchable={false} value={dateBasis} options={[{ value: 'recorded', label: 'تاريخ التسجيل بالنظام' }, { value: 'paid', label: 'تاريخ الدفع الفعلي' }]} onChange={(value) => changePeriod(period, { ...(period === 'custom' ? dateRange : {}), date_basis: value })} />
-                                <InfoTip label="عن تصفية الفترة">{dateBasis === 'paid' ? 'عرض حسب تاريخ الدفع الفعلي للدفعات المتأخرة، وتاريخ التسجيل لبقية الحركات. الأرصدة وترتيب الحركات يبقيان حسب التسجيل.' : 'الأرصدة والفترات تُحتسب حسب تاريخ التسجيل. تاريخ الدفع السابق محفوظ للتدقيق.'}</InfoTip>
+                                <InfoTip label="عن تصفية الفترة">{dateBasis === 'paid' ? 'عرض حسب تاريخ الدفع الفعلي للدفعات المتأخرة، وتاريخ التسجيل لبقية الحركات. الأرصدة وترتيب الحركات يبقيان حسب التسجيل.' : 'الأرصدة والفترات تُحتسب حسب تاريخ التسجيل. تاريخ الدفع السابق محفوظ للتدقيق.'} {LEDGER_VS_REPORTS}</InfoTip>
                             </div>
                             <DateRange period={period} range={dateRange} today={today} onChange={changePeriod} errors={errors} />
                         </div>

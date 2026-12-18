@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Support\Closing\BranchLock;
 use App\Support\Ledger\Money;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Approves a reading and bills it: the charge line and, when there is one, the standing discount beside it.
@@ -25,7 +24,8 @@ class ApproveReading
      */
     public static function handle(MeterReading $meterReading, User $approver, bool $confirmUnusual = false): bool
     {
-        return DB::transaction(function () use ($approver, $confirmUnusual, $meterReading): bool {
+        // The branch is locked before the reading, as the ledger locks it before a line and its reading.
+        return BranchLock::runForSubscription($meterReading->subscription_id, function () use ($approver, $confirmUnusual, $meterReading): bool {
             $reading = MeterReading::query()->lockForUpdate()->findOrFail($meterReading->id);
 
             if ($reading->requires_reentry || ! $reading->isPending() || (ReadingConsumption::isUnusual($reading) && ! $confirmUnusual)) {
@@ -39,10 +39,8 @@ class ApproveReading
             ]);
 
             // The bill lines are written under the branch lock, as payments are, so each line's balance_after counts the one before it.
-            BranchLock::run($reading->subscription->branch_id, function () use ($reading, $approver): void {
-                ApproveReading::recordChargeLine($reading, $approver);
-                ApproveReading::recordDiscountLine($reading, $approver);
-            });
+            ApproveReading::recordChargeLine($reading, $approver);
+            ApproveReading::recordDiscountLine($reading, $approver);
 
             $meterReading->setRawAttributes($reading->getAttributes(), true);
 

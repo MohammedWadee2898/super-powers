@@ -15,7 +15,7 @@ class LoginRequest extends StoreMobileSessionRequest
      */
     public function rules(): array
     {
-        return [...parent::rules(), 'device_name' => ['nullable', 'string', 'max:100']];
+        return [...parent::rules(), 'device_name' => ['nullable', 'string', 'max:100'], 'client' => ['nullable', 'in:web']];
     }
 
     /** @return array<string, string> */

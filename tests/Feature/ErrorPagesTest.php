@@ -146,4 +146,10 @@ class ErrorPagesTest extends TestCase
         $response->assertStatus($status);
         $response->assertInertia(fn (AssertableInertia $page) => $page->component('Error')->where('status', $status)->has('auth.user'));
     }
+
+    public function test_the_browsers_favicon_request_finds_the_platform_icon_instead_of_a_404(): void
+    {
+        $this->get('/favicon.ico')->assertRedirect('/images/platform/icon.svg')->assertStatus(301);
+        $this->assertFileExists(public_path('images/platform/icon.svg'));
+    }
 }

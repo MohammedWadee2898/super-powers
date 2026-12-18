@@ -45,7 +45,7 @@ class ReportController extends Controller
         [$from, $until] = LedgerPage::dateWindow($request, LedgerPage::period($request));
         $ledger = LedgerPage::filteredLedger($request, $actor);
         $inPeriod = fn () => LedgerPage::dateFiltered(clone $ledger, $from, $until, $dateBasis);
-        $page = LedgerPage::sortEntries($inPeriod()->with(['subscription.branch', 'recordedBy', 'splitPayment']), $request)->paginate(Paginated::perPage($validated));
+        $page = LedgerPage::sortEntries($inPeriod()->with(LedgerPage::rowRelations()), $request)->paginate(Paginated::perPage($validated));
 
         return response()->json(Paginated::body($page, SnakeKeys::of($page->getCollection()->map(fn (SubscriptionTransaction $line): array => LedgerPage::row($line))->all()), [
             'period' => LedgerPage::period($request),
@@ -144,7 +144,7 @@ class ReportController extends Controller
             'flow' => $chosen->isEmpty() ? null : SnakeKeys::of($report->flow()),
             'collections' => SnakeKeys::of($collections),
             'comparison' => $collections === null ? null : SnakeKeys::of(FinancialReportPage::comparison($chosen, $collections, $period['comparison'])),
-            'branch_summary' => $chosen->count() > 1 ? SnakeKeys::of(FinancialReportPage::branchSummary($chosen, $from, $to)) : [],
+            'branch_summary' => $chosen->count() > 1 ? SnakeKeys::of(FinancialReportPage::branchSummary($report, $chosen)) : [],
             'can_export' => FinancialReportAccess::export($request->user()),
         ]);
     }

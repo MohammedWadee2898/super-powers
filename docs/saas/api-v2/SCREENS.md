@@ -1,5 +1,7 @@
 # مصفوفة شاشات تطبيق الهاتف (API v2)
 
+> حُذف تطبيق Flutter (`mobile/`) من المستودع بعد اكتمال تطبيق React Native (`apps/mobile`). مراجع ملفاته في هذه الوثيقة (`mobile/lib/…`، `….dart`) تشير إلى آخر نسخة منه في تاريخ git (الإيداع `c2099a0` على `main`)، وتبقى هنا سجلًا لما بُني بديله. `/api/mobile/v1` يبقى للنسخ المثبّتة منه حتى قرار إيقافها.
+
 الحالة: تصميم للمراجعة. لا يتضمن تعديلاً على كود التطبيق.
 المرجع: `docs/saas/SYSTEM-DESIGN.md` (الأقسام 11، 13، 17) على الفرع `claude/saas-system-design`.
 
@@ -56,6 +58,7 @@
 | مجموعات صفحات الويب المفحوصة | 26 مجلداً/ملفاً تحت `resources/js/Pages` (منها `Settings` بسبع صفحات فرعية) |
 | شاشات المرحلة 5أ | **20** (18 تطابق Flutter + شاشتان جديدتان: رمز الشركة، التحديث الإلزامي) |
 | شاشات المرحلة 5ب | **16** |
+| شاشات المرحلة 5ج | **3** |
 | مجموعات ويب فقط بالكامل | **15** (+ أجزاء من مجموعات أخرى، انظر القسم 4) |
 
 ---
@@ -119,13 +122,27 @@
 
 ---
 
+## 3أ. المرحلة 5ج: تسجيل المشتركين وتصنيفهم
+
+لا ميزة خطة لها غير `mobile_app` (كما على الويب)؛ تسجيل مشترك يخضع لحد المشتركين في الخطة (`errors.plan_limit`). القواعد والصلاحيات من نماذج الويب نفسها، والحفظ في `App\Support\Subscriptions\SubscriptionRegistration` يشترك فيه الويب والتطبيق.
+
+| # | المفتاح / الشاشة | صفحة الويب المقابلة | الصلاحية (الكود) | الميزة | مسارات v2 | دون اتصال |
+|---|---|---|---|---|---|---|
+| M17 | `subscriptions.create` مشترك جديد | `Subscriptions/Create.jsx` (`SubscriptionController@store`) | `SubscriptionPolicy::create` ← `CreateSubscriptions` (`StoreSubscriptionRequest`) | `mobile_app` | `GET /subscriptions/new`، `GET /meter-boxes/options`، `POST /subscriptions` | لا؛ العملية المعلّقة تُحفظ وتُعاد بنفس `operation_id` |
+| M18 | `subscriptions.edit` تعديل مشترك | `Subscriptions/Edit.jsx` (`SubscriptionController@update`) | `SubscriptionPolicy::update` (لكل مشترك: `UpdateSubscriptions` في فرع العمل، أو المدير العام؛ لا مؤرشف) | `mobile_app` | `GET /subscriptions/{subscription}/edit`، `GET /meter-boxes/options`، `PUT /subscriptions/{subscription}` | لا؛ كما سبق |
+| M19 | `segments.manage` تصنيف الزبائن: عرض، إضافة، تعديل الاسم | `Tariffs/Index.jsx` (قسم التصنيفات، `TariffSegmentController`) | `TariffSegmentPolicy::viewAny` (`ViewTariffs`/`CreateTariffs`/`UpdateTariffs`)؛ الإضافة `create` ← `CreateTariffs`؛ التعديل `update` ← `UpdateTariffs` | `mobile_app` | `GET /tariff-segments`، `POST /tariff-segments`، `PUT /tariff-segments/{segment}` | لا |
+
+الحذف (مشترك أو تصنيف)، والأرشفة، والتعديل الجماعي، وتعديل البيانات الشخصية المشتركة تبقى على الويب.
+
+---
+
 ## 4. ويب فقط (مع السبب)
 
 | مجموعة الويب | الصفحات | القرار | السبب |
 |---|---|---|---|
 | `Areas`، `SubAreas`، `Governorates` | Create/Edit/Index | ويب فقط | إعداد خريطة الشركة؛ صلاحيات على مستوى الشركة (`PermissionKey::isCompanyWide()`) |
 | `Branches` | Index/Create/Edit/Access/DomainModal | ويب فقط | إعداد عميق ونطاقات الفروع |
-| `CircuitBreakers`، `Tariffs` | Index/Create/Edit | ويب فقط | جداول أسعار؛ تغييرها نادر وحساس |
+| `CircuitBreakers`، `Tariffs` | Index/Create/Edit | ويب فقط | جداول أسعار؛ تغييرها نادر وحساس (تصنيف الزبائن وحده في 5ج، M19) |
 | `MeterBoxes` | Index/Create/Edit/Subscriptions | ويب فقط | إدارة البنية؛ الهاتف يقرأ الطبلونات ضمن جدول القراءات فقط |
 | `CompanyForms` | Index/Editor/Print | ويب فقط | مصمم مستندات وطباعة |
 | `Print` | `ReadingReport.jsx` | ويب فقط | طباعة ورقية |
@@ -144,7 +161,7 @@
 
 | الجزء | السبب |
 |---|---|
-| `Subscriptions/Create`، `Edit`، `BulkChanges`، `StatementPrint`، `ArchiveSubscriptionModal`، `PersonalDetailsModal` | إنشاء وتعديل جماعي؛ الهاتف يعدّل رقم الهاتف فقط (M04) |
+| `Subscriptions/BulkChanges`، `StatementPrint`، `ArchiveSubscriptionModal`، `PersonalDetailsModal` | تعديل جماعي وطباعة وأرشفة؛ الإنشاء والتعديل الفردي في 5ج (M17، M18) |
 | تصحيح/حذف/استرداد/حذف نهائي لحركة (`SubscriptionTransactionController@update/destroy/forceDestroy/apply/amend`) | عمليات مالية عكسية حساسة. **قرار للمالك**؛ التوصية: تبقى ويب في 5ب |
 | تعديل الحوالة الموزّعة (`split-payments.edit/update`) | نفس السبب |
 | تصحيح القراءات والتسعير وخط الأساس (`meter-readings.update`، `adjust-last`، `pricing`، `reading-baseline`) | تصحيحات محاسبية |

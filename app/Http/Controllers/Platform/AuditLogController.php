@@ -31,7 +31,7 @@ class AuditLogController extends Controller
             'admin' => $line->admin?->name,
             'details' => $line->details,
             'ip' => $line->ip_address,
-            'at' => $line->created_at->toDateTimeString(),
+            'at' => $line->created_at->copy()->setTimezone(config('app.business_timezone'))->toDateTimeString(),
         ];
     }
 }

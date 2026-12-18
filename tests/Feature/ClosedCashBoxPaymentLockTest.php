@@ -15,6 +15,7 @@ use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Branches\BranchSettings;
 use App\Support\Closing\CashBoxReceiving;
+use App\Support\Closing\ClosingLedgerSync;
 use App\Support\Ledger\AmendLine;
 use App\Support\Ledger\CancelLine;
 use App\Support\Ledger\EraseLine;
@@ -239,6 +240,41 @@ class ClosedCashBoxPaymentLockTest extends TestCase
         $this->assertModelExists($charge);
         $this->assertSame($before, $payment->fresh()->getAttributes());
         $this->assertSame(-200.0, (float) $subscription->transactions()->sum('amount'));
+    }
+
+    public function test_a_payment_released_from_an_open_box_leaves_it_and_a_legacy_box_is_recounted(): void
+    {
+        [, , , , $payment, $box] = $this->payment();
+        $box->update(['status' => 'pending', 'expected_counts' => ['ILS' => '100.00']]);
+
+        app(ClosingLedgerSync::class)->releaseEditablePayment($payment);
+
+        $this->assertDatabaseMissing('cash_box_payments', ['subscription_transaction_id' => $payment->id]);
+        $this->assertSame('0.00', $box->fresh()->expected_counts['ILS'] ?? '0.00');
+    }
+
+    public function test_a_payment_in_a_closed_box_is_never_released_from_it(): void
+    {
+        [, $head, , , $payment, $box] = $this->payment();
+        app(CashBoxReceiving::class)->receive($box, $head);
+
+        $this->assertRefused(fn () => app(ClosingLedgerSync::class)->releaseEditablePayment($payment->fresh()));
+
+        $this->assertDatabaseHas('cash_box_payments', ['subscription_transaction_id' => $payment->id, 'cash_box_id' => $box->id]);
+    }
+
+    public function test_a_legacy_foreign_currency_payment_is_refunded_at_its_recorded_rate_and_only_once(): void
+    {
+        [, $head, , $subscription, $payment] = $this->payment();
+        RecordCharge::handle($subscription, $head, ChargeType::Penalty, '25', null);
+        // Recorded before payments kept the amount in their own currency: 35 shekels for 10 dollars at 3.5.
+        SubscriptionTransaction::query()->whereKey($payment->id)->toBase()->update(['amount' => '-35.00', 'currency' => 'USD', 'currency_amount' => null, 'exchange_rate' => '3.5000']);
+
+        $refund = TransactionActions::applyAction($payment->fresh(), $head, TransactionAction::Refund, []);
+
+        $this->assertSame(['35.00', 'USD', '10.00'], [$refund->amount, $refund->currency->value, $refund->currency_amount]);
+        $this->assertRefused(fn () => TransactionActions::applyAction($payment->fresh(), $head, TransactionAction::Refund, []));
+        $this->assertSame(1, SubscriptionTransaction::query()->where('reference_transaction_id', $payment->id)->where('type', SubscriptionTransaction::TYPE_REFUND)->count());
     }
 
     public function test_a_legacy_refund_cannot_be_deleted_to_reinstate_a_closed_original(): void

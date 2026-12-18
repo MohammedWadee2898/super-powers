@@ -48,7 +48,7 @@
 | 8 | الواجهة: السلوك | منطق `resources/js/lib`، المكوّنات، النماذج بحالاتها الثلاث (نجاح، خطأ تحقق، خطأ خادم) |
 | 9 | الواجهة: التصميم | HeroUI والعُدّة، سلّم المسافات، RTL، فاتح/داكن، زجاجي/مصمت، عرض الهاتف |
 | 10 | الرحلات الكاملة | مجموعات المتصفح كلها |
-| 11 | الموبايل والعقد | `flutter analyze` و`flutter test`، عقد الـAPI، بناء APK |
+| 11 | الموبايل والعقد | تطبيق `apps/mobile` (`npm run typecheck` و`npm run lint` و`npm test`)، عقد الـAPI (v1 وv2)، بناء APK عبر `mobile-release.yml` |
 | 12 | جودة الكود والأمان والتشغيل | SOLID، مراجعة الكود، الأمان، ترويسات الأمان والجلسة، CI |
 | 13 | قاعدة البيانات | الترحيلات من الصفر وعلى بيانات قائمة، التراجع عنها، البذور، القيود والمفاتيح الأجنبية، الفهارس، الفروق بين SQLite و MySQL |
 | 14 | التزامن وسلامة البيانات | عمليتان على نفس الاشتراك أو الصندوق في اللحظة نفسها، الضغط المزدوج، المعاملات وقفل السجلات، إعادة المحاولة من الموبايل |
@@ -77,12 +77,7 @@ cp .env.example .env && php artisan key:generate
 npm ci && npm run build
 ```
 
-- Flutter بالإصدار المثبَّت في `.github/workflows/tests.yml`، ثم `flutter pub get` داخل `mobile/`.
-- إن ثُبّت Flutter في مجلد مؤقت، اربطه في المسار الافتراضي حتى يجده الفحص الآلي (`npm run check` والخطاف)، وإلا فشلت خطوتا الموبايل دون أن يُشغَّل أي اختبار (`spawn flutter ENOENT`):
-
-  ```bash
-  ln -sf "$FLUTTER_DIR/bin/flutter" /usr/local/bin/flutter && ln -sf "$FLUTTER_DIR/bin/dart" /usr/local/bin/dart
-  ```
+- تطبيق الهاتف: `npm ci` داخل `apps/mobile`.
 - خادم MySQL 8 لاختبارات المال والتقارير، و`mysql-client` (أمر النسخ الاحتياطي يستدعي `mysqldump`؛ بدونه تفشل `BackupCommandTest` على MySQL).
 - مجموعات المتصفح: إن لم يجد Playwright متصفحه فاضبط `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` على مسار Chromium المثبت.
 - ما يتعذّر تجهيزه يُذكر صراحة في التقرير مع السبب، ولا يُعدّ ناجحًا.
@@ -99,7 +94,7 @@ npm ci && npm run build
 | البناء | `npm run build` |
 | المتصفح | `node tests/Browser/run.mjs` ثم مرة لكل راية: `--reports`، `--print`، `--distribution`، `--readings`، `--branches`، `--meter-boxes`، `--subscriber-navigation`، `--statement-actions` |
 | MySQL | `vendor/bin/phpunit --filter` بنفس التعبير الموجود في مهمة `tests-mysql` في `.github/workflows/tests.yml`، مع متغيرات `DB_*` و`DB_URL` لـMySQL |
-| الموبايل | داخل `mobile/`: `flutter analyze` ثم `flutter test --reporter expanded` |
+| الموبايل | داخل `apps/mobile`: `npm run typecheck` و`npm run lint` و`npm test -- --ci` |
 
 مجموعات المتصفح تحتاج `public/build` و`vendor`، وتقبل راية واحدة في كل تشغيل.
 
@@ -155,12 +150,12 @@ commit و push على فرع الجلسة، والتقرير النهائي.
 ## 6. البرومبت (لجلسة Claude جديدة)
 
 ```text
-أنت تعمل على مستودع PowerCollect (Laravel + Inertia/React + تطبيق Flutter في mobile/).
+أنت تعمل على مستودع PowerCollect (Laravel + Inertia/React + تطبيق الهاتف React Native في apps/mobile/).
 نفّذ جولة الاختبار الكاملة الموصوفة في docs/testing-plan.md، واقرأ ذلك الملف و CLAUDE.md
 و .ai/rules/index.md قبل أي شيء.
 
 القواعد:
-1. لا تعدّل كود التطبيق (app/، routes/، resources/، mobile/lib/، database/). المسموح:
+1. لا تعدّل كود التطبيق (app/، routes/، resources/، apps/mobile/app/ و apps/mobile/src/، database/). المسموح:
    ملفات اختبار جديدة و docs/testing-report.md. أي خطأ أو مخالفة تجدها سجّلها في التقرير
    بالملف والسطر، ولا تصلحها.
 2. لا تعطّل اختبارًا ولا تتخطّه ولا تضعف تأكيدًا ليصبح الناتج أخضر. الاختبار الذي يكشف خطأ
@@ -176,7 +171,7 @@ commit و push على فرع الجلسة، والتقرير النهائي.
    النتيجة، وتوقف. لا تبدأ الخطوة التالية دون إذن صريح، ولا تعد تنفيذ خطوة منتهية.
 
 الخطوات (التفاصيل في القسم 4):
-- 0: تجهيز البيئة. ما يتعذّر (Flutter، MySQL) اذكره بسببه. البيئة تُجهَّز من جديد في كل جلسة
+- 0: تجهيز البيئة. ما يتعذّر (MySQL مثلًا) اذكره بسببه. البيئة تُجهَّز من جديد في كل جلسة
   دون إذن، لأنها لا تبقى بين الجلسات.
 - 1: خط الأساس: كل طبقة كما هي، بالنتيجة والأعداد.
 - 2: جرد الثغرات في الجوانب الأربعة والعشرين (القسم 3) ومصفوفة المسارات، على دفعات.

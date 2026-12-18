@@ -9,7 +9,8 @@
 // one after another, all users at once. Each path is timed over `--rounds` requests per user; the
 // upload runs once per reader (each reading is new) and again as a retry (each answered as already
 // read). Prints p50/p95/max per path and writes them to storage/logs/load-tests/. Nothing but Node's
-// built-ins. Without --mysql it runs on SQLite files (WAL, busy timeout): fine for one user, but writers
+// built-ins on the Node side; on the PHP side it needs the dev dependencies (`composer install` without --no-dev: the
+// fixture uses the model factories). Without --mysql it runs on SQLite files (WAL, busy timeout): fine for one user, but writers
 // at once fail with "database is locked" before PHP 8.4, which cannot open SQLite transactions IMMEDIATE.
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';

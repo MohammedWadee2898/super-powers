@@ -13,9 +13,9 @@ class EnsureSupportedMobileApp
     public const OUTDATED_MESSAGE = 'نسخة التطبيق على هذا الجهاز قديمة. حدّث التطبيق إلى آخر نسخة ثم أعد المحاولة؛ القراءات والمسودات المحفوظة على الجهاز تبقى كما هي.';
 
     /**
-     * The header in which the field app sends its build number (the number
-     * after "+" in mobile/pubspec.yaml's version). Builds made before the
-     * header existed send none, and count as build 0.
+     * The header in which the field app sends its build number (its Android
+     * versionCode; the Flutter app's last release was build 9). Builds made
+     * before the header existed send none, and count as build 0.
      */
     public const BUILD_HEADER = 'X-App-Build';
 

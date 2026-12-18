@@ -6,7 +6,9 @@ use App\Enums\PlatformRole;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformAuditLog;
 use App\Models\User;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -42,6 +44,17 @@ class PlatformAccessTest extends TestCase
         $this->assertGuest('platform');
     }
 
+    public function test_a_company_remember_me_cookie_is_ignored_on_the_platform(): void
+    {
+        $this->leaveTheCompany();
+        config(['session.driver' => 'database']);
+        $cookie = 'remember_web_'.sha1(SessionGuard::class);
+
+        $this->withCookie($cookie, '1|company-token|hash')->get(self::PLATFORM.'/')->assertOk();
+        $this->withCookie($cookie, '1|company-token|hash')->get($this->panel())->assertRedirect($this->panel('/login'));
+        $this->assertGuest('platform');
+    }
+
     public function test_wrong_details_are_refused_and_tries_are_limited(): void
     {
         PlatformAdmin::factory()->create(['email' => 'owner@superpowers.test', 'password' => 'Secret-Pass-2026']);
@@ -64,7 +77,7 @@ class PlatformAccessTest extends TestCase
         $this->leaveTheCompany();
 
         $this->post($this->panel('/login'), ['email' => 'boss', 'password' => 'Secret-Pass-2026'])->assertSessionHasErrors('email');
-        $this->actingAs($user)->get($this->panel())->assertRedirect($this->panel('/login'));
+        $this->actingAs($user, 'web')->get($this->panel())->assertRedirect($this->panel('/login'));
         $this->assertGuest('platform');
     }
 
@@ -113,5 +126,15 @@ class PlatformAccessTest extends TestCase
             ->where('lines.data.0.action', 'plan.created')
             ->where('lines.data.1.tenantId', self::TENANT)
             ->where('lines.data.1.admin', $admin->name));
+    }
+
+    public function test_the_audit_log_shows_its_times_in_the_business_timezone(): void
+    {
+        config(['app.business_timezone' => 'Asia/Gaza']);
+        $this->travelTo(Carbon::parse('2026-12-17 12:17:00', 'UTC'));
+        $admin = $this->signInToThePanel();
+        PlatformAuditLog::record('plan.created', details: ['plan' => 'الذهبية'], admin: $admin);
+
+        $this->get($this->panel('/audit'))->assertInertia(fn ($page) => $page->where('lines.data.0.at', '2026-12-17 14:17:00'));
     }
 }

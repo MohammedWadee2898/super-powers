@@ -3,9 +3,12 @@
 namespace Tests\Feature\ApiV2;
 
 use App\Enums\PermissionKey;
+use App\Models\Branch;
+use App\Models\ClosingSetting;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
+use App\Support\Ledger\RecordPayment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -47,6 +50,22 @@ class ApiV2CollectionsTest extends TestCase
         $this->getJson('/api/v2/subscriptions?search=ACC-OTHER')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson('/api/v2/subscriptions?per_page=101')->assertUnprocessable()->assertJsonValidationErrors('per_page');
         $this->assertNotNull($hidden->id);
+    }
+
+    public function test_todays_collections_end_at_the_cut_off_of_the_branch_worked_in(): void
+    {
+        config(['app.business_timezone' => 'Asia/Gaza']);
+        $workBranch = Branch::factory()->create();
+        ClosingSetting::startFor($workBranch)->update(['cutoff_time' => '02:30']);
+        $admin = User::factory()->superAdmin()->create(['branch_id' => Branch::factory()->create()->id]);
+        $this->travelTo('2026-10-05 20:30:00'); // 23:30 on the 5th in Gaza
+        RecordPayment::handle(Subscription::factory()->create(['branch_id' => $workBranch->id]), $admin, ['amount' => '10', 'currency' => 'ILS', 'payment_method' => 'cash']);
+        $this->asApp($admin)->putJson('/api/v2/me/work-branch', ['branch_id' => $workBranch->id])->assertOk();
+
+        // 01:45 on the 6th in Gaza: the branch worked in has not reached its 02:30 cut-off, so it is still the 5th there.
+        $this->travelTo('2026-10-05 22:45:00');
+
+        $this->getJson('/api/v2/collections/today')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('total', '10.00');
     }
 
     public function test_the_search_needs_a_collection_permission(): void
@@ -186,6 +205,17 @@ class ApiV2CollectionsTest extends TestCase
         $this->asApp($cashOnly)->postJson('/api/v2/split-payments', [...$payload, 'operation_id' => $this->operationId()])->assertForbidden();
 
         $this->assertDatabaseCount('split_payments', 1);
+    }
+
+    public function test_validation_errors_name_the_field_in_arabic(): void
+    {
+        $collector = $this->userWith(self::TAKES_PAYMENTS);
+        $payload = ['operation_id' => $this->operationId(), 'total_amount' => '100', 'bank_name' => 'بنك فلسطين', 'sender_name' => 'محمد', 'reference_number' => 'SPLIT-AR'];
+
+        $errors = $this->asApp($collector)->postJson('/api/v2/split-payments', $payload)->assertUnprocessable()->json('errors');
+
+        $this->assertStringContainsString('تأكيد المحصّل', $errors['collector_confirmed'][0]);
+        $this->assertDoesNotMatchRegularExpression('/[a-z]/i', implode(' ', array_merge(...array_values($errors))));
     }
 
     public function test_the_reference_check_and_todays_payments(): void

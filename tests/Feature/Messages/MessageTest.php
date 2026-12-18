@@ -340,7 +340,8 @@ class MessageTest extends TestCase
 
         $message->refresh();
         $this->assertSame(MessageStatus::Failed, $message->status);
-        $this->assertStringContainsString('Insufficient balance', $message->error);
+        $this->assertStringContainsString('402', $message->error);
+        $this->assertStringNotContainsString('Insufficient balance', $message->error);
     }
 
     public function test_a_queued_message_the_provider_refuses_is_marked_failed_without_another_try(): void
@@ -461,6 +462,21 @@ class MessageTest extends TestCase
         $this->assertSame(MessageStatus::Unconfirmed, $unconfirmed->fresh()->status, 'a message that may have arrived is not sent again with the failed ones');
         Queue::assertPushed(SendSubscriptionMessage::class, 1);
         Queue::assertPushed(SendSubscriptionMessage::class, fn (SendSubscriptionMessage $job) => $job->message->is($failed));
+    }
+
+    public function test_retries_are_limited_per_user(): void
+    {
+        $branchAdmin = User::factory()->branchAdmin()->create();
+        $colleague = User::factory()->branchAdmin()->create(['branch_id' => $branchAdmin->branch_id]);
+        $batch = MessageBatch::factory()->create(['branch_id' => $branchAdmin->branch_id]);
+        Queue::fake([SendSubscriptionMessage::class]);
+
+        foreach (range(1, 10) as $retry) {
+            $this->actingAs($branchAdmin)->post(route('messages.retry', $batch))->assertRedirect();
+        }
+
+        $this->actingAs($branchAdmin)->post(route('messages.retry', $batch))->assertTooManyRequests();
+        $this->actingAs($colleague)->post(route('messages.retry', $batch))->assertRedirect();
     }
 
     public function test_an_unconfirmed_sms_is_settled_once_someone_has_checked(): void

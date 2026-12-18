@@ -7,7 +7,8 @@ const config: ExpoConfig = {
   slug: 'super-powers',
   scheme: 'superpowers',
   version: build.version,
-  platforms: ['android', 'ios'],
+  // The web app (served at /app on each company's domain) is built with EXPO_WEB_BUILD=1; the APK without it.
+  platforms: process.env.EXPO_WEB_BUILD === '1' ? ['android', 'ios', 'web'] : ['android', 'ios'],
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   // Same package id as the Flutter app (owner decision D1), so it installs over it as an update.
@@ -32,8 +33,12 @@ const config: ExpoConfig = {
     // Arabic only: the whole app is laid out right to left on every phone.
     ['expo-localization', { supportsRTL: true, forcesRTL: true, supportedLocales: ['ar'] }],
   ],
+  // The web app is exported as static pages: the sign-in and company-code screens paint before any script runs (app/+html.tsx is the page).
+  ...(process.env.EXPO_WEB_BUILD === '1' ? { web: { output: 'static' as const } } : {}),
   experiments: {
     typedRoutes: true,
+    // The web app lives at /app on each company's domain (Laravel serves it, same origin as the API).
+    ...(process.env.EXPO_WEB_BUILD === '1' ? { baseUrl: '/app' } : {}),
   },
 };
 

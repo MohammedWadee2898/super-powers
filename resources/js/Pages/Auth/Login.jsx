@@ -13,7 +13,7 @@ import GuestLayout from '@/Layouts/GuestLayout';
  * above the fields; the password is cleared for the next try.
  */
 export default function Login() {
-    const { branchContext } = usePage().props;
+    const { branchContext, deviceEndedMessage } = usePage().props;
     const [remember, setRemember] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [capsLock, setCapsLock] = useState(false);
@@ -35,6 +35,15 @@ export default function Login() {
             <Form action="/login" method="post" disableWhileProcessing data-errors-inline className="gl-auth-form" onError={() => setAttempt((count) => count + 1)}>
                 {({ errors, processing, clearErrors }) => (
                     <>
+                        {deviceEndedMessage && !errors.username && (
+                            <Alert status="warning" className="gl-auth-alert">
+                                <Alert.Indicator />
+                                <Alert.Content>
+                                    <Alert.Title>تم تسجيل الدخول من جهاز آخر</Alert.Title>
+                                    <Alert.Description>{deviceEndedMessage}</Alert.Description>
+                                </Alert.Content>
+                            </Alert>
+                        )}
                         {errors.username && (
                             <Alert status="danger" className="gl-auth-alert">
                                 <Alert.Indicator />

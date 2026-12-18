@@ -14,6 +14,8 @@ export function subscriberLinks(detail: SubscriptionDetail, screens: Screen[] | 
     hasScreen(screens, 'subscriptions.statement') && permissions.view_statement ? { label: ar.subscriberLinks.statement, path: `/collections/${id}/statement` } : null,
     hasScreen(screens, 'collections.history') && permissions.view_history ? { label: ar.subscriberLinks.history, path: `/collections/${id}/history` } : null,
     hasScreen(screens, 'collections.adjustment') && (permissions.add_charge || permissions.add_discount || permissions.add_clearing) ? { label: ar.subscriberLinks.adjust, path: `/collections/${id}/adjust` } : null,
+    // The edit and the phone change share SubscriptionPolicy::update (update_phone).
+    hasScreen(screens, 'subscriptions.edit') && permissions.update_phone ? { label: ar.subscriberForm.edit, path: `/subscribers/${id}/edit` } : null,
     hasScreen(screens, 'subscriptions.browse') && permissions.update_phone ? { label: ar.subscriberLinks.phone, path: `/collections/${id}/phone` } : null,
     (hasScreen(screens, 'messages.send') && messaging?.can_send) || (hasScreen(screens, 'messages.history') && messaging?.can_view_history) ? { label: ar.subscriberLinks.messages, path: `/collections/${id}/messages` } : null,
     hasScreen(screens, 'payments.receipt') && detail.last_payment ? { label: ar.subscriberLinks.lastReceipt, path: `/collections/${id}/receipt/${detail.last_payment.id}` } : null,

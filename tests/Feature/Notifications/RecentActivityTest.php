@@ -11,7 +11,7 @@ class RecentActivityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_saving_a_record_adds_it_by_name_to_the_users_recent_activity(): void
+    public function test_saving_a_record_adds_it_by_name_to_the_users_recent_activity_without_raising_the_badge(): void
     {
         $superAdmin = User::factory()->superAdmin()->create();
 
@@ -22,11 +22,24 @@ class RecentActivityTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page
-                ->where('activity.unreadCount', 1)
+                ->where('activity.unreadCount', 0)
                 ->has('activity.recent', 1)
                 ->where('activity.recent.0.action', 'governorate-created')
                 ->where('activity.recent.0.subject', 'Baghdad')
-                ->where('activity.recent.0.read', false));
+                ->where('activity.recent.0.read', true));
+    }
+
+    public function test_an_alert_about_someone_elses_action_stays_unread(): void
+    {
+        $actor = User::factory()->superAdmin()->create();
+        $other = User::factory()->superAdmin()->create();
+
+        $this->actingAs($actor);
+        $actor->notify(new ActionCompleted('branch-created', 'Mine'));
+        $other->notify(new ActionCompleted('permissions-delegated', 'Theirs'));
+
+        $this->assertSame(0, $actor->unreadNotifications()->count());
+        $this->assertSame(1, $other->unreadNotifications()->count());
     }
 
     public function test_a_saved_circuit_breaker_is_named_by_its_translated_ampere_rating(): void

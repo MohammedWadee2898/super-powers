@@ -59,7 +59,7 @@ class LandingPageTest extends TestCase
         $this->get(self::PLATFORM)->assertInertia(fn (AssertableInertia $page) => $page->where('whatsappNumber', '970599000000'));
     }
 
-    public function test_the_app_download_is_offered_only_with_a_release(): void
+    public function test_the_app_download_is_offered_only_with_a_release_on_the_landing_and_sign_in_pages(): void
     {
         $directory = sys_get_temp_dir().'/sp-landing-release-'.getmypid();
         File::ensureDirectoryExists($directory);
@@ -68,11 +68,13 @@ class LandingPageTest extends TestCase
         $this->leaveTheCompany();
 
         $this->get(self::PLATFORM)->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', null));
+        $this->get(self::PLATFORM.'/login')->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', null));
 
-        $url = 'https://github.com/MohammedWadee2898/super-powers/releases/download/android-v1.2.3/powercollect.apk';
+        $url = 'https://github.com/MohammedWadee2898/super-powers/releases/download/mobile-v1.2.3/powercollect.apk';
         File::put("{$directory}/release.json", json_encode(['type' => 'release', 'version' => '1.2.3', 'size' => 1024, 'sha256' => str_repeat('a', 64), 'download_url' => $url]));
 
         $this->get(self::PLATFORM)->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', self::PLATFORM.'/app/download'));
+        $this->get(self::PLATFORM.'/login')->assertInertia(fn (AssertableInertia $page) => $page->where('appDownloadUrl', self::PLATFORM.'/app/download'));
         $this->get(self::PLATFORM.'/app/download')->assertRedirect($url);
     }
 

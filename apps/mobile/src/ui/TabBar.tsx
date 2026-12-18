@@ -25,7 +25,7 @@ export function TabBar({ tabs }: { tabs: TabItem[] }) {
           className={`flex-1 items-center ${tokens.gap.tight} ${tokens.touchHeight} justify-center pt-1`}
           accessibilityRole="tab"
           accessibilityLabel={tab.label}
-          accessibilityState={{ selected: tab.active }}
+          aria-selected={tab.active}
         >
           <View className={tab.active ? tokens.tabActive : tokens.tabIdle}>
             <Icon name={tab.icon} color={tab.active ? brandColors.navy : colors.muted} />

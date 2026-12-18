@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['name', 'location', 'phone', 'is_active', 'governorate_id', 'area_id'])]
 class Branch extends Model
@@ -72,11 +71,12 @@ class Branch extends Model
     }
 
     /**
-     * Every line on the accounts of the branch's subscriptions.
+     * Every account line recorded in the branch. A line stays here when its
+     * subscription later moves to another branch.
      */
-    public function transactions(): HasManyThrough
+    public function transactions(): HasMany
     {
-        return $this->hasManyThrough(SubscriptionTransaction::class, Subscription::class);
+        return $this->hasMany(SubscriptionTransaction::class);
     }
 
     /**

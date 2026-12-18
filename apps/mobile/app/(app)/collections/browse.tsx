@@ -8,6 +8,8 @@ import { usePaged } from '@/hooks/usePaged';
 import { ar } from '@/i18n/ar';
 import { errorText } from '@/lib/errorText';
 import { formatMoney } from '@/money/amounts';
+import { hasScreen } from '@/screens/catalog';
+import { useSessionStore } from '@/store/session';
 import { BodyText, ChoiceGroup, DataList, EmptyState, ListRow, LoadingState, ltr, Notice, Screen, SearchInput, SecondaryKey } from '@/ui';
 
 type Status = keyof typeof ar.browse.statuses;
@@ -19,12 +21,14 @@ export default function BrowseSubscribersScreen() {
   const [status, setStatus] = useState<Status>('active');
   const [balance, setBalance] = useState<Balance>('all');
   const term = useDebounced(search.trim(), 300);
+  const canRegister = hasScreen(useSessionStore((state) => state.me)?.screens, 'subscriptions.create');
   const list = usePaged(['browse', term, status, balance], (page, signal) =>
     admin.browseSubscriptions(appApi(), { search: term || undefined, status: status === 'all' ? undefined : status, balance: balance === 'all' ? undefined : balance, page }, signal),
   );
 
   return (
     <Screen title={ar.browse.title} onBack={() => router.back()}>
+      {canRegister ? <SecondaryKey onPress={() => router.push('/subscribers/new')}>{ar.subscriberForm.add}</SecondaryKey> : null}
       <SearchInput label={ar.browse.search} value={search} onChange={setSearch} />
       <ChoiceGroup label={ar.browse.status} options={(Object.keys(ar.browse.statuses) as Status[]).map((value) => ({ value, label: ar.browse.statuses[value] }))} value={status} onChange={setStatus} />
       <ChoiceGroup label={ar.browse.balance} options={(Object.keys(ar.browse.balances) as Balance[]).map((value) => ({ value, label: ar.browse.balances[value] }))} value={balance} onChange={setBalance} />

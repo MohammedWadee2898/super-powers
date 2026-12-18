@@ -1,4 +1,4 @@
-import { Skeleton } from 'heroui-native';
+import { Skeleton } from 'heroui-native/skeleton';
 import { Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 

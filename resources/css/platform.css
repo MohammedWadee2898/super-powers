@@ -242,6 +242,8 @@
 }
 
 .sp-panel .sp-secret {
+    min-width: 0;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -268,6 +270,61 @@
 /* Long cells (a plan's features, a request's note) wrap, so a table fits its card on a desktop. */
 .sp-panel .sp-table-wrap :is(td, th) {
     white-space: normal;
+}
+
+.sp-panel .sp-overview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (min-width: 768px) {
+    .sp-panel .sp-overview {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.sp-panel .sp-wide {
+    grid-column: 1 / -1;
+}
+
+.sp-panel .sp-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sp-panel .sp-receipt-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.sp-panel .sp-receipt-head bdi {
+    white-space: nowrap;
+}
+
+.sp-panel .sp-receipt-head h2 {
+    margin: 0;
+}
+
+.sp-panel .sp-receipt-logo {
+    width: auto;
+    height: 40px;
+}
+
+/* A receipt prints alone: the panel's bar, alerts and keys stay on screen. */
+@media print {
+    .sp-panel :is(.sp-panel-bar, .sp-panel-alerts, .sp-no-print) {
+        display: none !important;
+    }
+
+    .sp-panel .sp-card {
+        box-shadow: none;
+        backdrop-filter: none;
+    }
 }
 
 .sp-panel .sp-pager {
@@ -314,4 +371,30 @@
 .sp-panel-login .sp-panel-logo {
     height: 40px;
     margin-bottom: 16px;
+}
+
+/* The field app's ways in, under the company-code step. */
+.sp-panel-login .sp-app-links {
+    display: grid;
+    gap: 8px;
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid var(--ma-line);
+}
+
+/* The panel never pans sideways on a phone: long titles, addresses and codes break instead of widening the page. */
+.sp-panel {
+    overflow-x: clip;
+}
+
+.sp-panel-head > div,
+.sp-panel .sp-secret > :first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+    .sp-panel .sp-secret {
+        font-size: 15px;
+    }
 }

@@ -109,7 +109,7 @@ describe('statement and receipt (M02, M03)', () => {
     signedIn(me({ screens: [{ key: 'subscriptions.statement', phase: '5b' }, { key: 'payments.receipt', phase: '5b' }] }));
 
     const first = await renderScreen(<StatementScreen />);
-    expect(await screen.findByLabelText('الرصيد: 70.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('الرصيد: 70 ₪')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'الوصل: دفعة' })).toBeOnTheScreen();
     await first.unmount();
 
@@ -129,7 +129,7 @@ describe('statement and receipt (M02, M03)', () => {
 
     await renderScreen(<ReceiptScreen />);
 
-    expect(await screen.findByLabelText('نقد: 30.00 شيكل')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('نقد: 30 شيكل')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'مشاركة نص الوصل' })).toBeOnTheScreen();
   });
 });
@@ -144,7 +144,7 @@ describe('collector summary (M15)', () => {
 
     await renderScreen(<CollectorSummaryScreen />);
 
-    expect(await screen.findByLabelText('تحصيل اليوم: 30.00 ₪')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('تحصيل اليوم: 30 ₪')).toBeOnTheScreen();
     expect(screen.getByText('1 صندوق بانتظار تأكيدك')).toBeOnTheScreen();
   });
 });

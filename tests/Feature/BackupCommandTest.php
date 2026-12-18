@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\TenantStatus;
 use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
+use App\Models\Tenant;
 use App\Support\Ledger\Money;
+use App\Support\Operations\Heartbeat;
 use ArrayObject;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +18,9 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\DecoratedAdapter;
+use League\Flysystem\Filesystem;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use PDO;
 use PharData;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -160,9 +166,10 @@ class BackupCommandTest extends TestCase
         }
     }
 
-    public function test_a_second_backup_does_not_include_the_first(): void
+    public function test_a_second_backup_does_not_include_the_first_nor_the_final_backups_of_an_archive(): void
     {
         Storage::disk('local')->put('cash-transfers/proof.jpg', 'x');
+        Storage::disk('local')->put('archive/powercollect-20260901-030000-database.sqlite.gz', 'final');
         $this->artisan('backup:run')->assertSuccessful();
         $this->travelTo('2026-10-08 02:30:00');
         $this->artisan('backup:run')->assertSuccessful();
@@ -170,8 +177,38 @@ class BackupCommandTest extends TestCase
         $target = $this->restoreFiles('backups/powercollect-20261008-023000-files.tar.gz');
         $this->assertFileExists($target.'/cash-transfers/proof.jpg');
         $this->assertDirectoryDoesNotExist($target.'/backups');
+        $this->assertDirectoryDoesNotExist($target.'/archive');
         File::deleteDirectory($target);
         $this->assertCount(6, $this->backups());
+    }
+
+    public function test_a_public_backup_disk_is_refused_but_the_local_copy_kept_and_a_manual_run_clears_a_failed_backup(): void
+    {
+        // A run of the whole platform, as the scheduler starts it (the test's company is passed by:
+        // its database in memory sits in the test's transaction), on disks of the test's own.
+        tenancy()->end();
+        // This class's tests share the platform's database without a transaction: the company is reopened after.
+        Tenant::query()->update(['status' => TenantStatus::Suspended]);
+        $this->beforeApplicationDestroyed(fn () => Tenant::query()->update(['status' => TenantStatus::Active]));
+        $disks = sys_get_temp_dir().'/powercollect-backup-disks-'.uniqid();
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($disks));
+        config(['filesystems.disks.local.root' => "{$disks}/local", 'filesystems.disks.public.root' => "{$disks}/public", 'powercollect.backup.disk' => 'public']);
+        Storage::forgetDisk(['local', 'public']);
+
+        // Refused, but the copy on this server is still made, and the health check shows the failure.
+        $this->artisan('backup:run')->expectsOutputToContain('is public')->assertFailed();
+        $this->assertCount(1, Storage::disk('local')->files('backups'));
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertFalse(Heartbeat::last('backup:run')['ok']);
+
+        // Fixed, then backed up by hand: the health check passes again without waiting for the night's run.
+        config(['powercollect.backup.disk' => null]);
+        $this->artisan('backup:run')->assertSuccessful();
+        $this->assertTrue(Heartbeat::last('backup:run')['ok']);
+
+        // Back in the test's company, whose database this class keeps out of a transaction.
+        tenancy()->initialize(Tenant::query()->findOrFail(self::TENANT));
+        DB::connection('tenant')->rollBack();
     }
 
     public function test_an_empty_disk_still_gives_an_archive(): void
@@ -258,9 +295,9 @@ class BackupCommandTest extends TestCase
         $this->assertFalse(is_resource($streams[0]), 'The upload stream must close even when the disk fails.');
     }
 
-    public function test_public_bank_logos_are_backed_up_and_can_be_restored_separately(): void
+    public function test_public_files_are_backed_up_and_can_be_restored_separately(): void
     {
-        Storage::disk('public')->put('bank-logos/bank.webp', 'public-bank-logo');
+        Storage::disk('public')->put('brand/logo-1.png', 'company-logo');
 
         $this->artisan('backup:run')->assertSuccessful();
 
@@ -268,7 +305,28 @@ class BackupCommandTest extends TestCase
         Storage::disk('local')->assertExists($archive);
         $target = $this->restoreFiles($archive);
         try {
-            $this->assertSame('public-bank-logo', file_get_contents($target.'/bank-logos/bank.webp'));
+            $this->assertSame('company-logo', file_get_contents($target.'/brand/logo-1.png'));
+        } finally {
+            File::deleteDirectory($target);
+        }
+    }
+
+    public function test_files_on_a_bucket_disk_are_copied_out_and_archived(): void
+    {
+        // Any adapter but the local one takes the bucket's way (S3, R2): files are read as streams, not from a path.
+        $folder = sys_get_temp_dir().'/bucket-'.uniqid();
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($folder));
+        $bucket = new class(new LocalFilesystemAdapter($folder)) extends DecoratedAdapter {};
+        Storage::set('public', new FilesystemAdapter(new Filesystem($bucket), $bucket));
+        Storage::disk('public')->put('brand/logo-1.png', 'company-logo');
+        Storage::disk('public')->put('receipts/2026/10/r-1.pdf', 'receipt-bytes');
+
+        $this->artisan('backup:run')->assertSuccessful();
+
+        $target = $this->restoreFiles('backups/powercollect-20261007-023000-public-files.tar.gz');
+        try {
+            $this->assertSame('company-logo', file_get_contents($target.'/brand/logo-1.png'));
+            $this->assertSame('receipt-bytes', file_get_contents($target.'/receipts/2026/10/r-1.pdf'));
         } finally {
             File::deleteDirectory($target);
         }

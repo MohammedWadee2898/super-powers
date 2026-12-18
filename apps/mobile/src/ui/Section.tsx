@@ -1,4 +1,4 @@
-import { Card } from 'heroui-native';
+import { Card } from 'heroui-native/card';
 import type { ReactNode } from 'react';
 
 import { tokens } from './tokens';

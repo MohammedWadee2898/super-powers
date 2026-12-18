@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Enums\PlanLimit;
 use App\Enums\UserRole;
+use App\Http\Requests\ApplyUserPresetRequest;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\Branch;
+use App\Models\Permission;
 use App\Models\User;
 use App\Models\UserType;
 use App\Notifications\ActionCompleted;
 use App\Support\Branches\BranchDomainContext;
 use App\Support\Branches\BranchFormOptions;
 use App\Support\Navigation\DashboardReturn;
+use App\Support\Permissions\PermissionPage;
+use App\Support\Permissions\PermissionPreset;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Queries\DataTableFilters;
 use App\Support\RecordDeletion;
@@ -58,6 +62,7 @@ class UserController extends Controller
             'users' => $users,
             'canCreate' => $actor->can('create', User::class),
             'userTypeItems' => fn (): ?array => $this->userTypeItems($actor),
+            'typePresets' => fn (): array => PermissionPreset::typePresetsFor(auth()->user()),
             'filters' => DataTableFilters::dataTableState($request, 'name'),
             'filterOptions' => $this->filterOptions($actor),
             ...BranchFormOptions::userBranchOptions(),
@@ -72,6 +77,7 @@ class UserController extends Controller
         $this->authorize('create', User::class);
 
         return Inertia::render('Users/Create', [
+            'typePresets' => fn (): array => PermissionPreset::typePresetsFor(auth()->user()),
             ...BranchFormOptions::userBranchOptions(),
         ]);
     }
@@ -84,7 +90,7 @@ class UserController extends Controller
         $actor = auth()->user();
         $data = $request->validated();
         $companyWide = $actor->isSuperAdmin() && $request->boolean('company_wide');
-        unset($data['company_wide']);
+        unset($data['company_wide'], $data['apply_preset']);
         // A Super Admin works over every branch, with no branch of their own.
         $data['role'] = $companyWide ? UserRole::SuperAdmin : UserRole::Collector;
         $data['branch_id'] = $companyWide ? null : ($actor->isSuperAdmin() ? $data['branch_id'] : $actor->workBranchId());
@@ -92,6 +98,10 @@ class UserController extends Controller
         $data['password'] = Hash::make($data['password']);
 
         $user = $plan->withRoomFor(PlanLimit::Users, fn (): User => User::create($data));
+        // An employee of a known type (محصل, قارئ…) starts with that type's permissions, as far as the creator may hand them on; only someone who manages permissions gives them, and the form can leave it out.
+        if (! $companyWide && $request->boolean('apply_preset', true) && $actor->can('manage', Permission::class)) {
+            PermissionPreset::forType($user->userType)?->applyTo($user, $actor);
+        }
         $request->user()->notify(new ActionCompleted('user-created', $user->name));
 
         return DashboardReturn::redirectAfterSave($request, 'users.index', 'user-created');
@@ -106,8 +116,31 @@ class UserController extends Controller
 
         return Inertia::render('Users/Edit', [
             'user' => $this->editableFields($user),
+            'presetOptions' => fn (): array => auth()->user()->can('manage', Permission::class) && ! $user->isSuperAdmin() ? PermissionPreset::options() : [],
+            'typePreset' => fn (): ?string => PermissionPreset::forType($user->userType)?->value,
+            // What «استبدال» would take from this employee, per preset: shown before it is confirmed.
+            'presetRemovals' => fn (): array => PermissionPreset::removalLabelsFor($user, auth()->user()),
             ...BranchFormOptions::userBranchOptions(),
         ]);
+    }
+
+    /** Gives the employee a built-in permission set: adds it, or with `mode=replace` swaps it in (PermissionPreset::applyTo). */
+    public function applyPreset(ApplyUserPresetRequest $request, User $user): RedirectResponse
+    {
+        $this->authorize('manage', Permission::class);
+        $this->authorize('update', $user);
+
+        $actor = $request->user();
+        abort_unless(PermissionPage::manageableUsers($actor)->whereKey($user->id)->exists(), 403);
+
+        $preset = PermissionPreset::named($request->validated('preset'), $user->userType);
+
+        abort_if($preset === null, 422, 'اختر مجموعة صلاحيات.');
+
+        $preset->applyTo($user, $actor, replace: $request->validated('mode') === 'replace');
+        $actor->notify(new ActionCompleted('permissions-updated', $user->name));
+
+        return redirect()->back(fallback: route('users.edit', $user))->with('status', 'permissions-updated');
     }
 
     /**

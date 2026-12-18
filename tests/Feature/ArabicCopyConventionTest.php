@@ -22,6 +22,8 @@ class ArabicCopyConventionTest extends TestCase
         'Support/Messaging/MessageComposer.php',
         'Support/Disconnections/DisconnectionItemPage.php',
         'Support/Readings/ReadingPrintData.php',
+        // The words in a user type's name that stand for a permission preset.
+        'Support/Permissions/PermissionPreset.php',
     ];
 
     public function test_models_and_support_classes_word_their_copy_through_lang_files(): void

@@ -191,7 +191,7 @@ class ReceivablesTest extends TestCase
             DB::flushQueryLog();
             DB::enableQueryLog();
             $this->actingAs($this->branchAdmin)->getJson(route('receivables.index', ['statement' => $this->subscription->id]), $headers)->assertOk();
-            $count = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'as owed'))->count();
+            $count = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains(str_replace(['"', '`'], '', $query['query']), 'as owed'))->count();
             DB::disableQueryLog();
 
             return $count;

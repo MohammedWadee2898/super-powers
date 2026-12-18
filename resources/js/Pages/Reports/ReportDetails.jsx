@@ -43,7 +43,7 @@ function Actions({ title, section, columns, exportRows, identity = '' }) {
     if (section === 'statement' && reportStatement) params.set('subscription', reportStatement.subscription.id);
     return <div className="flex flex-wrap items-center gap-2">
         <InfoTip label="معلومة عن التقرير">{reportHelp[section]}</InfoTip>
-        <TableExportActions title={title} showExcel={canExport} excelProps={{ storageKey: `reports:${section}`, templateKind: 'reports', loadParts: async () => { const rows = await loadExportRows(); return [detailExcelPart(section, title, columns, exportRows ? exportRows(rows) : rows)]; }, meta: { lines: [scopeLabel, identity, detailTable?.active ? 'الحركات المطابقة للبحث والفلاتر؛ الأرصدة تاريخية' : '', `${filters.from} – ${filters.to}`].filter(Boolean), criteria: [['الفرع', scopeLabel], ...(identity ? [['الحساب', identity]] : []), ['من', filters.from], ['إلى', filters.to]] } }} printHref={printUrl(title, `/reports?${params}`)} />
+        <TableExportActions title={title} showExcel={canExport} showPrint={canExport} excelProps={{ storageKey: `reports:${section}`, templateKind: 'reports', loadParts: async () => { const rows = await loadExportRows(); return [detailExcelPart(section, title, columns, exportRows ? exportRows(rows) : rows)]; }, meta: { lines: [scopeLabel, identity, detailTable?.active ? 'الحركات المطابقة للبحث والفلاتر؛ الأرصدة تاريخية' : '', `${filters.from} – ${filters.to}`].filter(Boolean), criteria: [['الفرع', scopeLabel], ...(identity ? [['الحساب', identity]] : []), ['من', filters.from], ['إلى', filters.to]] } }} printHref={printUrl(title, `/reports?${params}`)} />
     </div>;
 }
 
@@ -125,7 +125,7 @@ export function StatementReport({ data, visit }) {
             <KpiTile compact icon="wallet" label="له (دائن)" value={<bdi dir="ltr">{reportMoney(data.credit)}</bdi>} unit="₪" />
             <KpiTile compact hero icon="layers" label="الرصيد الختامي" value={<bdi dir="ltr">{reportMoney(data.closing)}</bdi>} unit="₪" hint={closingHint} />
         </section>
-            <TableReport section="statement" title={`كشف حساب ${data.subscription.name}`} columns={statementColumns} exportRows={detailTable?.active ? undefined : withBalances} empty={{ title: 'لا توجد حركات لهذا المشترك خلال الفترة المختارة', description: <>الرصيد الافتتاحي <bdi dir="ltr">{reportMoney(data.opening)}</bdi> شيكل لم يتغيّر خلال هذه الفترة. غيّر الفترة لعرض الحركات السابقة.</>, action: last90 ? <Button data-raw="" variant="ghost" className={secondaryButtonClass} onClick={() => visit({ from: last90.from, to: last90.to, view: undefined })}>عرض آخر 90 يومًا<Icon name="calendar" className="h-4 w-4" /></Button> : <Link className={secondaryButtonClass} href={data.subscription.url}>عرض كشف الحساب الكامل</Link> }} />
+            <TableReport section="statement" title={`كشف حساب ${data.subscription.name}`} columns={statementColumns} exportRows={detailTable?.active ? undefined : withBalances} empty={{ title: 'لا توجد حركات لهذا المشترك خلال الفترة المختارة', description: <>الرصيد الافتتاحي <bdi dir="ltr">{reportMoney(data.opening)}</bdi> ₪ لم يتغيّر خلال هذه الفترة. غيّر الفترة لعرض الحركات السابقة.</>, action: last90 ? <Button data-raw="" variant="ghost" className={secondaryButtonClass} onClick={() => visit({ from: last90.from, to: last90.to, view: undefined })}>عرض آخر 90 يومًا<Icon name="calendar" className="h-4 w-4" /></Button> : <Link className={secondaryButtonClass} href={data.subscription.url}>عرض كشف الحساب الكامل</Link> }} />
 
     </div>;
 }

@@ -30,7 +30,8 @@ trait MakesCompanies
             app(TenantProvisioner::class)->create($id, "شركة {$id}", "{$id}.test", ['name' => $this->companyDatabaseName($id)], true, 'admin', 'مدير الشركة');
             $tenant = Tenant::query()->findOrFail($id);
             $created = clone $tenant;
-            $this->beforeApplicationDestroyed(fn () => $created->database()->manager()->deleteDatabase($created));
+            // A test may have deleted it already (a company deleted for good).
+            $this->beforeApplicationDestroyed(fn () => rescue(fn () => $created->database()->manager()->deleteDatabase($created), report: false));
             $tenant->forceFill($attributes)->save();
 
             return $tenant;

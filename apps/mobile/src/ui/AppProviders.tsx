@@ -1,4 +1,4 @@
-import { HeroUINativeProvider } from 'heroui-native';
+import { HeroUINativeProvider } from 'heroui-native/provider';
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';

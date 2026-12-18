@@ -78,6 +78,11 @@ class BranchDomainScope implements Scope
                 ->orWhere($model->qualifyColumn('id'), request()->user()?->id));
         } elseif ($name === 'SplitPayment') {
             $builder->whereHas('payments');
+        } elseif ($name === 'SubscriptionTransaction') {
+            // A line belongs to the branch it was recorded in and to its subscription's current branch: a subscriber
+            // moved away leaves its past lines in the old branch's reports and boxes, and the new branch reads the whole statement.
+            $builder->where(fn (Builder $lines) => $lines->where($model->qualifyColumn('branch_id'), $branchId)
+                ->orWhereIn($model->qualifyColumn('subscription_id'), self::parentQuery($name)->select('id')));
         } elseif (isset(self::PARENTS[$name])) {
             $builder->whereIn($model->qualifyColumn(self::PARENTS[$name][0]), self::parentQuery($name)->select('id'));
         } else {

@@ -3,43 +3,62 @@ import { Label, ListBox, Radio, RadioGroup, Select } from '@heroui/react';
 import Icon from '@/Components/UI/Icon';
 
 /**
- * Each transfer bank or e-wallet's logo, color and kind; one not listed here gets a plain tile.
- * Every logo is a square image with its own padding, so all marks share one size and fit.
+ * The three kinds of payment method, each drawn with an icon from the
+ * bundled set (no images): cash in the collection green, a bank transfer
+ * and an e-wallet in the brand colour. A bank's own name is shown as text
+ * beside its kind's icon; its kind is the company's choice (banks.kind).
  */
-const BANKS = {
-    'بنك فلسطين': { logo: '/images/banks/bank-of-palestine.webp', color: '#b8007a', kind: 'تحويل بنكي' },
-    'جوال باي': { logo: '/images/banks/jawwal-pay.webp', color: '#7cb342', kind: 'محفظة' },
-    'محفظة بالباي': { logo: '/images/banks/palpay.webp', color: '#9b30e0', kind: 'محفظة' },
-    'البنك الإسلامي الفلسطيني': { logo: '/images/banks/palestine-islamic-bank.webp', color: '#173d69', kind: 'تحويل بنكي' },
-    'البنك الإسلامي العربي': { logo: '/images/banks/arab-islamic-bank.webp', color: '#7b2d8e', kind: 'تحويل بنكي' },
-    'بنك القدس': { logo: '/images/banks/quds-bank.webp', color: '#74bd44', kind: 'تحويل بنكي' },
+export const PAYMENT_KINDS = {
+    cash: { icon: 'banknotes', label: 'نقد' },
+    bank: { icon: 'bank', label: 'تحويل بنكي' },
+    wallet: { icon: 'wallet', label: 'محفظة إلكترونية' },
 };
 
-/** The «غير محدد» choice's key: HeroUI's keys are never empty. */
-const EMPTY_BANK = '__none__';
-
-function useBankLook(bank) {
-    const managed = usePage().props.paymentOptions?.banks?.find((option) => option.name === bank);
-    return managed?.logo ? { ...BANKS[bank], logo: managed.logo } : BANKS[bank];
+/**
+ * The kind a bank most likely is from its name (محفظة، «باي»، Pay or
+ * Wallet make an e-wallet): the default for a new one, and for a name no
+ * longer in the company's list.
+ */
+export function bankKind(name) {
+    return /محفظ|باي|pay|wallet/i.test(name ?? '') ? 'wallet' : 'bank';
 }
 
-export function BankMark({ bank, className = 'h-10 w-10 rounded-xl' }) {
-    const look = useBankLook(bank);
-
-    if (!look) {
-        return (
-            <span className={`flex shrink-0 items-center justify-center bg-gray-100 text-gray-600 ${className}`}>
-                <Icon name="bank" className="h-1/2 w-1/2" />
-            </span>
-        );
-    }
+/** A payment kind's icon on a soft tile: `cash`, `bank` or `wallet`. */
+export function PaymentKindIcon({ kind, className = 'h-10 w-10 rounded-xl' }) {
+    const { icon, label } = PAYMENT_KINDS[kind] ?? PAYMENT_KINDS.bank;
 
     return (
-        <span className={`shrink-0 overflow-hidden border border-gray-100 bg-white shadow-[0_4px_10px_-6px_rgb(0_0_0/0.4)] ${className}`}>
-            <img src={look.logo} alt="" className="h-full w-full object-contain" />
+        <span className={`gl-kind-icon flex shrink-0 items-center justify-center ${className}`} data-kind={kind} title={label}>
+            <Icon name={icon} className="h-1/2 w-1/2" />
         </span>
     );
 }
+
+/** Each bank's kind by name, as the company set it (shared `paymentOptions.banks`); empty outside an Inertia page. */
+function useSharedBanks() {
+    try {
+        return usePage().props.paymentOptions?.banks ?? [];
+    } catch {
+        return [];
+    }
+}
+
+function useBankKinds() {
+    return Object.fromEntries(useSharedBanks().map((option) => [option.name, option.kind]));
+}
+
+/** A bank's kind as the company set it, else guessed from its name. */
+export function useBankKind(bank) {
+    return useBankKinds()[bank] ?? bankKind(bank);
+}
+
+/** The icon of a bank or e-wallet, by its kind. */
+export function BankMark({ bank, className = 'h-10 w-10 rounded-xl' }) {
+    return <PaymentKindIcon kind={useBankKind(bank)} className={className} />;
+}
+
+/** The «غير محدد» choice's key: HeroUI's keys are never empty. */
+const EMPTY_BANK = '__none__';
 
 /**
  * The company's banks and e-wallets as chips on HeroUI's radio group, as
@@ -69,7 +88,8 @@ export function BankChips({ banks, name, label, value, onChange, isRequired = fa
  * `name` keeps the choice in the form.
  */
 export function BankDropdown({ banks, id, name, onChange, value }) {
-    const selectedLook = useBankLook(value);
+    const kinds = useBankKinds();
+    const selectedKind = kinds[value] ?? bankKind(value);
 
     return (
         <Select
@@ -80,7 +100,7 @@ export function BankDropdown({ banks, id, name, onChange, value }) {
             onSelectionChange={(key) => onChange(key === EMPTY_BANK ? '' : String(key))}
         >
             <Label className="sr-only">البنك المرسل</Label>
-            <Select.Trigger id={id} title={value ? `${value}، ${selectedLook?.kind ?? 'تحويل'}` : undefined} className="flex h-(--control-h) w-full items-center gap-2 rounded-control border border-gray-200 bg-surface px-3 text-start transition hover:border-brand-500/45 data-[open=true]:border-brand-500 data-[open=true]:ring-4 data-[open=true]:ring-brand-500/15">
+            <Select.Trigger id={id} title={value ? `${value}، ${PAYMENT_KINDS[selectedKind].label}` : undefined} className="flex h-(--control-h) w-full items-center gap-2 rounded-control border border-gray-200 bg-surface px-3 text-start transition hover:border-brand-500/45 data-[open=true]:border-brand-500 data-[open=true]:ring-4 data-[open=true]:ring-brand-500/15">
                 {value ? (
                     <>
                         <BankMark bank={value} className="h-7 w-7 rounded-lg" />
@@ -105,7 +125,7 @@ export function BankDropdown({ banks, id, name, onChange, value }) {
                             <BankMark bank={bank} />
                             <span className="min-w-0">
                                 <b className="block text-[14.5px] text-gray-900">{bank}</b>
-                                <small className="block text-xs font-medium text-gray-500">{BANKS[bank]?.kind ?? 'تحويل'}</small>
+                                <small className="block text-xs font-medium text-gray-500">{PAYMENT_KINDS[kinds[bank] ?? bankKind(bank)].label}</small>
                             </span>
                             <ListBox.ItemIndicator />
                         </ListBox.Item>

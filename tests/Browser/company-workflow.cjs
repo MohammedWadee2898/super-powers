@@ -419,6 +419,32 @@ step('a collector on a phone-sized screen takes a payment without the page spill
     await snap(page, 'phone-payments');
 });
 
+step('the dashboard\'s payment sheet takes a real click in its amount field, and the page\'s lists can be clicked', async () => {
+    const page = await signIn(staff.collector.username);
+    await page.goto('/dashboard');
+    await page.locator('main').getByRole('button', { name: /تسجيل دفعة/ }).first().click();
+    await page.getByRole('searchbox', { name: 'ابحث عن المشترك' }).fill('سالم');
+    await page.getByRole('dialog').getByText('سالم عبد الله').first().click();
+    // The statement window and the payment sheet over it: a pointer must reach the sheet's field (it was inert, and a click closed the sheet).
+    const amount = page.locator('#amount');
+    await amount.waitFor();
+    await amount.click();
+    await amount.fill('5');
+    assert.equal(await page.getByRole('dialog').count(), 2);
+    assert.equal(await amount.inputValue(), '5');
+    await snap(page, 'dashboard-payment-sheet');
+    await page.keyboard.press('Escape');
+    // One device per account: this sign-in replaced the phone's, so the collector's later checks use this page.
+    people.phone = page;
+
+    // A card's list opens over the cards after it: its options are the click's target, not the next card.
+    const manager = people.manager;
+    await manager.goto('/subscriptions/create');
+    await manager.getByLabel(labelled('الطبلون (الاسم والرقم)')).first().click();
+    await manager.locator('ul button').filter({ hasText: 'T-101' }).first().click({ trial: true });
+    await manager.keyboard.press('Escape');
+});
+
 step('report sections retain the branch banner, statement alignment and mobile boundaries', async () => {
     const page = people.owner;
     await page.goto('/reports?branch=all');

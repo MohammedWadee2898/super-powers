@@ -11,6 +11,7 @@ use App\Models\CurrencyRate;
 use App\Models\User;
 use App\Support\Branches\BranchViewContext;
 use App\Support\Navigation\ScreenCatalog;
+use App\Support\Platform\CompanyLifecycle;
 use App\Support\Platform\PlanFeatures;
 use App\Support\Reports\DailySeries;
 use Illuminate\Http\Request;
@@ -35,7 +36,8 @@ class MeResource extends JsonResource
         $user->loadMissing(['branch', 'userType', 'permissions']);
         $canSwitch = BranchViewContext::available($request);
         $workBranch = $user->workBranch();
-        $bank = fn (Bank $bank): array => ['name' => $bank->name, 'logo' => $bank->logoUrl()];
+        // `logo` stays for the apps already installed; banks have icons by kind now, not images.
+        $bank = fn (Bank $bank): array => ['name' => $bank->name, 'kind' => $bank->kind->value, 'logo' => null];
         $banks = Bank::query()->where('is_active', true)->orderBy('id')->get();
 
         return [
@@ -57,7 +59,10 @@ class MeResource extends JsonResource
                 PermissionKey::cases(),
                 fn (PermissionKey $key): bool => ! $key->isRetired() && $user->hasPermission($key),
             ))),
-            'plan' => app(PlanFeatures::class)->plan(),
+            // `limits` is an object in the contract: an empty one must be sent as {} and not as [].
+            'plan' => (static fn (array $plan): array => [...$plan, 'limits' => (object) $plan['limits']])(app(PlanFeatures::class)->plan()),
+            // The company's subscription to the platform, for its Super Admins (the app's banner); null for others or without an end.
+            'subscription' => app(CompanyLifecycle::class)->forUser($user),
             'screens' => app(ScreenCatalog::class)->for($user),
             'payment' => [
                 'methods' => array_map(fn (PaymentMethod $method): string => $method->value, $user->allowedPaymentMethods()),

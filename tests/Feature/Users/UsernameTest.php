@@ -24,8 +24,8 @@ class UsernameTest extends TestCase
         $this->actingAs($admin)->post(route('users.store'), [
             'name' => 'موظف جديد',
             'username' => $username,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $branch->id,
         ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
 
@@ -54,8 +54,8 @@ class UsernameTest extends TestCase
         $this->actingAs($admin)->post(route('users.store'), [
             'name' => 'موظف آخر',
             'username' => 'محمد حمدان',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'river7stone',
+            'password_confirmation' => 'river7stone',
             'branch_id' => $existing->branch_id,
         ])->assertSessionHasErrors(['username' => trans('validation.unique', ['attribute' => 'اسم المستخدم'])]);
 
@@ -85,7 +85,7 @@ class UsernameTest extends TestCase
         $error = ['username' => trans('validation.regex', ['attribute' => 'اسم المستخدم'])];
 
         $this->actingAs($admin)->post(route('users.store'), [
-            ...$payload, 'password' => 'password123', 'password_confirmation' => 'password123',
+            ...$payload, 'password' => 'river7stone', 'password_confirmation' => 'river7stone',
         ])->assertSessionHasErrors($error);
 
         $this->put(route('users.update', $user), $payload)->assertSessionHasErrors($error);

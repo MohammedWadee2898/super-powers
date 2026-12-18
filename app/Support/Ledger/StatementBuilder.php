@@ -602,13 +602,15 @@ class StatementBuilder
         return $moment->copy()->setTimezone(config('app.business_timezone'))->format($format);
     }
 
+    /** @see Money::cents() */
     public static function cents(string $amount): int
     {
-        return Money::decimal(Money::amount($amount))->multipliedBy('100')->toInt();
+        return Money::cents($amount);
     }
 
+    /** @see Money::fromCents() */
     public static function money(int $cents): string
     {
-        return Money::amount(Money::decimal($cents)->dividedBy('100', 2));
+        return Money::fromCents($cents);
     }
 }

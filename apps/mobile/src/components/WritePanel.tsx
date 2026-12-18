@@ -21,7 +21,22 @@ function summaryOf(pending: Write['pending']): string | null {
  * choice after an answer that proves nothing (send again as it was, or
  * forget it after checking), and a refusal's reason.
  */
-export function WritePanel({ write, title, description, confirmLabel, danger = false }: { write: Write; title: string; description?: string | null; confirmLabel: string; danger?: boolean }) {
+export function WritePanel({
+  write,
+  title,
+  description,
+  confirmLabel,
+  danger = false,
+  refusal,
+}: {
+  write: Write;
+  title: string;
+  description?: string | null;
+  confirmLabel: string;
+  danger?: boolean;
+  /** How a refusal reads here, when the form shows its reasons under the fields. */
+  refusal?: string | null;
+}) {
   if (write.phase === 'confirming' || write.phase === 'sending') {
     return (
       <ConfirmBox
@@ -49,5 +64,5 @@ export function WritePanel({ write, title, description, confirmLabel, danger = f
       </>
     );
   }
-  return write.error ? <Notice tone="warn" title={write.error} /> : null;
+  return write.error ? <Notice tone="warn" title={refusal ?? write.error} /> : null;
 }
