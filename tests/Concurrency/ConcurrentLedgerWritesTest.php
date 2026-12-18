@@ -10,6 +10,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionTransaction;
 use App\Models\User;
 use App\Support\Readings\ApproveReading;
+use App\Support\Readings\ReadingWeeks;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Process\InvokedProcess;
@@ -162,7 +163,9 @@ class ConcurrentLedgerWritesTest extends TestCase
     {
         $admin = User::factory()->branchAdmin()->withPermissions([PermissionKey::ApproveMeterReadings, PermissionKey::CorrectMeterReadings])->create();
         $subscription = Subscription::factory()->create(['branch_id' => $admin->branch_id, 'initial_reading' => 1000]);
-        $reading = MeterReading::factory()->for($subscription)->create(['recorded_by' => $admin->id, 'previous_reading' => 1000, 'current_reading' => 1010, 'consumption' => 10, 'unit_price' => '3.00', 'minimum_payment' => '0.00', 'amount_due' => '30.00']);
+        // Only the latest ended week can be corrected; the factory's default is the week holding today, which has ended only on the reading day.
+        $week = ReadingWeeks::latestEndedWeekStart($admin->branch_id);
+        $reading = MeterReading::factory()->for($subscription)->create(['week_start' => $week, 'week_end' => ReadingWeeks::weekEndFor($week, $admin->branch_id), 'recorded_by' => $admin->id, 'previous_reading' => 1000, 'current_reading' => 1010, 'consumption' => 10, 'unit_price' => '3.00', 'minimum_payment' => '0.00', 'amount_due' => '30.00']);
         ApproveReading::handle($reading, $admin);
         $connection = $reading->getConnection();
 
