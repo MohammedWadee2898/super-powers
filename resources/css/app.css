@@ -53,6 +53,7 @@
 @import '@heroui/styles/components/menu-section.css' layer(components);
 @import '@heroui/styles/components/textarea.css' layer(components);
 @import '@heroui/styles/components/toast.css' layer(components);
+@import '@heroui/styles/components/separator.css' layer(components);
 @import './heroui.css';
 
 /*

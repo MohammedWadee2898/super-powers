@@ -1,4 +1,4 @@
-import { Alert, Button, FieldError, Label, Link, Spinner, TextField } from '@heroui/react';
+import { Alert, Button, buttonVariants, FieldError, Label, Link, Spinner, TextField } from '@heroui/react';
 import { ChoiceSelect, TextArea, TextInput } from '@/Components/UI';
 import Icon from '@/Components/UI/Icon';
 import SectionHeading from './SectionHeading';
@@ -43,18 +43,18 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
         <section id="contact" className="sp-section" aria-labelledby="contact-title">
             <div className="sp-container sp-contact-row">
                 <div className="sp-contact-intro">
-                    <SectionHeading id="contact-title" number="06" kicker={copy.kicker} title={copy.title} lead={copy.lead} />
-                    <ol className="sp-steps">
+                    <SectionHeading id="contact-title" title={copy.title} lead={copy.lead} />
+                    <ol className="sp-contact-steps">
                         {copy.steps.map((step, index) => (
                             <li key={step}>
-                                <bdi dir="ltr" className="sp-step-number">{index + 1}</bdi>
+                                <bdi dir="ltr" className="sp-contact-step-number">{index + 1}</bdi>
                                 {step}
                             </li>
                         ))}
                     </ol>
                 </div>
 
-                <form onSubmit={submit} data-errors-inline className="sp-card sp-request" aria-labelledby="contact-title">
+                <form onSubmit={submit} data-errors-inline className="sp-panel sp-request" aria-labelledby="contact-title">
                     {sent && (
                         <Alert status="success" className="sp-request-sent">
                             <Alert.Indicator />
@@ -93,11 +93,11 @@ export default function RequestSection({ copy, form, plans, whatsappNumber, sent
                     </div>
 
                     <div className="sp-request-actions">
-                        <Button type="submit" isPending={form.processing} className="sp-btn sp-btn-navy">
+                        <Button type="submit" size="lg" isPending={form.processing} className="sp-key-lg">
                             {form.processing ? <><Spinner size="sm" color="current" />{copy.sending}</> : <><Icon name="send" className="h-4 w-4" />{copy.submit}</>}
                         </Button>
                         {whatsapp && (
-                            <Link href={whatsapp} target="_blank" rel="noopener noreferrer" className="sp-btn sp-btn-whatsapp">
+                            <Link href={whatsapp} target="_blank" rel="noopener noreferrer" className={`${buttonVariants({ variant: 'secondary', size: 'lg' })} sp-key-lg sp-key-soft sp-whatsapp`}>
                                 <Icon name="chat" className="h-4 w-4" />
                                 {copy.whatsapp}
                             </Link>

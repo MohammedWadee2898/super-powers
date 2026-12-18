@@ -37,6 +37,8 @@
     --color-segment-foreground: rgb(var(--panel-ink));
     --color-border: rgb(var(--gray-900) / 0.1);
     --color-separator: rgb(var(--panel-line));
+    --color-separator-secondary: rgb(var(--panel-line));
+    --color-separator-tertiary: rgb(var(--panel-line));
     --color-focus: rgb(var(--brand-solid));
     --color-link: rgb(var(--panel-ink));
 

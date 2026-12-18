@@ -2,24 +2,27 @@ import '../../../css/landing.css';
 import { useEffect, useState } from 'react';
 import { I18nProvider } from '@heroui/react';
 import { Head, useForm, usePage } from '@inertiajs/react';
+import AppSection from '@/Components/Landing/AppSection';
 import FaqSection from '@/Components/Landing/FaqSection';
 import FeaturesSection from '@/Components/Landing/FeaturesSection';
 import Hero from '@/Components/Landing/Hero';
+import HowSection from '@/Components/Landing/HowSection';
 import LandingFooter from '@/Components/Landing/LandingFooter';
 import LandingHeader from '@/Components/Landing/LandingHeader';
 import PricingSection from '@/Components/Landing/PricingSection';
 import ProblemSection from '@/Components/Landing/ProblemSection';
 import RequestSection from '@/Components/Landing/RequestSection';
-import ScreensSection from '@/Components/Landing/ScreensSection';
+import TrustStrip from '@/Components/Landing/TrustStrip';
 import { LANDING_COPY } from '@/Components/Landing/content';
 import { useTheme } from '@/hooks/useTheme';
 
 /**
  * The Super Powers landing page, in the platform's identity (not the
- * company's): what the platform does, its plans (the `plans` prop, managed by
- * the owner in the platform panel), common questions, the request to join
- * and the field app's download. Arabic first, with
- * English a key away; light or dark as the visitor chooses.
+ * company's): the promise and the product drawn in the hero, why change,
+ * what it does, how a company starts, the field app and its download, the
+ * plans (the `plans` prop, managed by the owner in the platform panel),
+ * common questions and the request to join. Arabic first, with English a
+ * key away; light or dark as the visitor chooses.
  */
 export default function LandingIndex({ platform, plans = [], whatsappNumber = null, appDownloadUrl = null }) {
     const { flash } = usePage();
@@ -59,14 +62,16 @@ export default function LandingIndex({ platform, plans = [], whatsappNumber = nu
                 />
                 <main>
                     <Hero copy={copy.hero} />
+                    <TrustStrip copy={copy.strip} />
                     <ProblemSection copy={copy.problem} />
                     <FeaturesSection copy={copy.features} />
-                    <ScreensSection copy={copy.screens} />
+                    <HowSection copy={copy.how} />
+                    <AppSection copy={copy.appSection} appLabels={copy.app} appDownloadUrl={appDownloadUrl} />
                     <PricingSection copy={copy.pricing} plans={plans} onChoosePlan={choosePlan} />
                     <FaqSection copy={copy.faq} />
                     <RequestSection copy={copy.contact} form={form} plans={plans} whatsappNumber={whatsappNumber} sent={Boolean(flash?.signupRequestSent)} />
                 </main>
-                <LandingFooter copy={copy} platform={platform} appDownloadUrl={appDownloadUrl} />
+                <LandingFooter copy={copy} platform={platform} />
             </div>
         </I18nProvider>
     );
