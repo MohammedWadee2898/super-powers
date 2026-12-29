@@ -34,7 +34,7 @@ function TodaysSummary({ today }) {
     ];
 
     return (
-        <Card aria-label="ما حصّلته اليوم" className="gl-today">
+        <Card role="group" aria-label="ما حصّلته اليوم" className="gl-today">
             <small>ما حصّلته اليوم</small>
             <b><bdi dir="ltr">{formatMoney(today.total)}</bdi> <span>₪</span></b>
             <p>{today.count.toLocaleString('en')} {today.count === 1 ? 'دفعة' : 'دفعات'}</p>
@@ -61,7 +61,7 @@ function RecentDays({ days }) {
     const largest = Math.max(1, ...totals);
 
     return (
-        <Card className="gl-week" aria-labelledby="recent-days-title">
+        <Card className="gl-week" role="group" aria-labelledby="recent-days-title">
             <Card.Header className="gl-flow-head">
                 <span className="gl-set-ico" aria-hidden="true"><Icon name="chart" /></span>
                 <Card.Title id="recent-days-title" className="gl-set-title">تحصيلك في آخر 7 أيام</Card.Title>

@@ -77,7 +77,7 @@ export function FormSideIndex({ sections, current, done, errors = {}, onPick }) 
                             <b>{section.title}</b>
                             {section.description && <small>{section.description}</small>}
                         </span>
-                        <span className={`gl-fm-index-state ${bad ? 'is-bad' : complete ? 'is-done' : ''}`} aria-label={bad ? 'فيه خطأ' : complete ? 'مكتمل' : 'غير مكتمل'}>
+                        <span className={`gl-fm-index-state ${bad ? 'is-bad' : complete ? 'is-done' : ''}`} role="img" aria-label={bad ? 'فيه خطأ' : complete ? 'مكتمل' : 'غير مكتمل'}>
                             {complete && <Icon name="check" className="h-3 w-3" strokeWidth={3} />}
                         </span>
                     </a>

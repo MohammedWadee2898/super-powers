@@ -13,7 +13,7 @@ export function SettingsSection({ icon, tone = 'brand', title, description = nul
     const titleId = id ? `${id}-title` : undefined;
 
     return (
-        <Card className="gl-set-card" data-tone={tone} aria-labelledby={titleId} id={id}>
+        <Card className="gl-set-card" data-tone={tone} role={titleId ? 'group' : undefined} aria-labelledby={titleId} id={id}>
             <Card.Header className="gl-set-head">
                 <span className="gl-set-ico" aria-hidden="true">
                     <Icon name={icon} />

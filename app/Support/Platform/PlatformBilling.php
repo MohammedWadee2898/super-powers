@@ -182,7 +182,9 @@ class PlatformBilling
     public function monthlyRevenue(CarbonInterface $month): array
     {
         return TenantPayment::query()->counted()
-            ->whereBetween('paid_on', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            // Up to the next month's first day, not the last one: SQLite keeps a time with the date, which would drop the last day.
+            ->where('paid_on', '>=', $month->copy()->startOfMonth()->toDateString())
+            ->where('paid_on', '<', $month->copy()->startOfMonth()->addMonth()->toDateString())
             ->toBase()->selectRaw('currency, sum(amount) as total')->groupBy('currency')->orderBy('currency')
             ->pluck('total', 'currency')->map(fn (mixed $total): string => Money::amount((string) $total))->all();
     }

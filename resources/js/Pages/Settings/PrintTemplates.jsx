@@ -158,7 +158,7 @@ export default function PrintTemplates({ pages }) {
 
             <div className="gl-pt-grid">
                 {pages.map((page) => (
-                    <Card key={page.path} className="gl-set-card gl-pt-card" aria-labelledby={`list-${page.path}`} data-empty={page.templates.length === 0 || undefined}>
+                    <Card key={page.path} className="gl-set-card gl-pt-card" role="group" aria-labelledby={`list-${page.path}`} data-empty={page.templates.length === 0 || undefined}>
                         <Card.Header className="gl-set-head gl-pt-head">
                             <span className="gl-set-ico" aria-hidden="true">
                                 <Icon name={page.icon} />

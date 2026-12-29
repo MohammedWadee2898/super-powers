@@ -70,7 +70,11 @@ async function open(page, target) {
                         id: violation.id, impact: violation.impact, help: violation.help, helpUrl: violation.helpUrl,
                         nodes: violation.nodes.map((node) => ({ target: node.target.join(' '), html: node.html.slice(0, 300), summary: node.failureSummary })),
                     })),
-                    incomplete: incomplete.map((check) => ({ id: check.id, impact: check.impact, help: check.help, nodes: check.nodes.length })),
+                    incomplete: incomplete.map((check) => ({
+                        id: check.id, impact: check.impact, help: check.help, nodes: check.nodes.length,
+                        // Which elements to look at; contrast over glass is hundreds of them, so it stays a count.
+                        targets: check.id === 'color-contrast' ? [] : check.nodes.map((node) => ({ target: node.target.join(' '), html: node.html.slice(0, 300) })),
+                    })),
                 });
                 await page.screenshot({ path: `${process.env.OUT_DIR}/a11y-${theme}-${target.path.slice(1).replaceAll('/', '-')}${target.openStatement ? '-statement' : ''}.png` });
             }

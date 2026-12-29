@@ -46,7 +46,7 @@ export default function PlatformLayout({ title, description = null, actions = nu
                             <Link key={link.href} href={link.href} aria-current={isCurrent(link, url) ? 'page' : undefined}>
                                 <Icon name={link.icon} className="h-4 w-4" />
                                 {link.label}
-                                {link.count && props[link.count] > 0 && <span className="sp-panel-count" aria-label={`${props[link.count]} جديد`}><bdi dir="ltr">{props[link.count]}</bdi></span>}
+                                {link.count && props[link.count] > 0 && <span className="sp-panel-count" role="img" aria-label={`${props[link.count]} جديد`}><bdi dir="ltr">{props[link.count]}</bdi></span>}
                             </Link>
                         ))}
                     </nav>
