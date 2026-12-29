@@ -180,7 +180,7 @@ export default function Sms({ setting, delivery, week }) {
                     <div className="rs-status-copy">
                         <b>{title}</b>
                         <p>{hint}{isDirty && <span className="rs-preview-note">، معاينة قبل الحفظ</span>}</p>
-                        <div className="sm-stats" aria-label="رسائل SMS">
+                        <div className="sm-stats" role="group" aria-label="رسائل SMS">
                             <span className="sm-stat"><b>{week.sent.toLocaleString('en')}</b>أُرسلت آخر 7 أيام</span>
                             <span className={`sm-stat ${week.failed ? 'is-failed' : ''}`}><b>{week.failed.toLocaleString('en')}</b>فشلت</span>
                             <span className="sm-stat"><b>{week.pending.toLocaleString('en')}</b>بانتظار الإرسال</span>
@@ -288,7 +288,7 @@ export default function Sms({ setting, delivery, week }) {
                     <div className="rs-column">
                         <section className="rs-panel">
                             <PanelTitle icon="eye" info="هكذا يصل كل طلب إلى المزوّد بالإعدادات الحالية. قارنه بالمثال في وثيقة الربط.">الطلب الذي يُرسل</PanelTitle>
-                            <div className="sm-request" aria-label="معاينة الطلب">
+                            <div className="sm-request" role="group" aria-label="معاينة الطلب">
                                 <div className="sm-request-line"><span className="sm-method">{preview.method}</span><span>{preview.url}</span></div>
                                 <ul>
                                     {preview.headers.map((header) => <li key={header.name} className="is-secret"><span>{header.name}:</span><span>{header.value}</span></li>)}

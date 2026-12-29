@@ -20,8 +20,8 @@ export default function CashBoxReport({ report }) {
                 <Link href="/payments/cash-boxes" className="text-sm font-semibold text-brand-600">العودة إلى الصناديق</Link>
                 <TableExportActions title="تقرير تفاصيل الصندوق" />
             </div>
-            <div className="flex flex-wrap gap-2" aria-label="تصفية الحركات">
-                {Object.entries(reportFilters).map(([key, label]) => <Link key={key} href={`/payments/cash-boxes/report?box=${report.boxId ?? ''}&filter=${key}`} className={`rounded-control border px-3 py-2 text-sm ${key === report.filter ? 'bg-gray-900 text-white' : 'text-gray-600'}`}>{label}، {report.counts[key]}</Link>)}
+            <div className="flex flex-wrap gap-2" role="group" aria-label="تصفية الحركات">
+                {Object.entries(reportFilters).map(([key, label]) => <Link key={key} aria-current={key === report.filter ? 'true' : undefined} href={`/payments/cash-boxes/report?box=${report.boxId ?? ''}&filter=${key}`} className={`rounded-control border px-3 py-2 text-sm ${key === report.filter ? 'bg-gray-900 text-white' : 'text-gray-600'}`}>{label}، {report.counts[key]}</Link>)}
             </div>
             {!report.boxId && <p className="text-sm text-gray-500">لا توجد صناديق متاحة. يمكنك تجهيز القالب الآن واستخدامه لاحقًا.</p>}
             <dl className="grid grid-cols-2 gap-4 rounded-card border border-gray-100 p-4 lg:grid-cols-3">

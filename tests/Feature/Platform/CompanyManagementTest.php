@@ -17,6 +17,7 @@ use App\Models\TenantPlan;
 use App\Models\User;
 use App\Support\Tenancy\TenantProvisioner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -62,7 +63,7 @@ class CompanyManagementTest extends TestCase
         $this->assertSame(TenantStatus::Trial, $tenant->status);
         $this->assertTrue($tenant->isActive());
         $this->assertSame(['north.superpowers.test'], $tenant->domains->pluck('domain')->all());
-        $this->assertSame([$plan->id, today()->addMonths(12)->toDateString(), today()->addDays(14)->toDateString()], [$tenant->tenantPlan->plan_id, $tenant->tenantPlan->ends_at->toDateString(), $tenant->tenantPlan->trial_ends_at->toDateString()]);
+        $this->assertSame([$plan->id, today()->addMonthsNoOverflow(12)->toDateString(), today()->addDays(14)->toDateString()], [$tenant->tenantPlan->plan_id, $tenant->tenantPlan->ends_at->toDateString(), $tenant->tenantPlan->trial_ends_at->toDateString()]);
         $this->assertSame([SignupRequestStatus::Converted, 'north'], [$request->fresh()->status, $request->fresh()->tenant_id]);
         $this->assertDatabaseHas('platform_audit_log', ['action' => 'company.created', 'tenant_id' => 'north', 'platform_admin_id' => $owner->id]);
 
@@ -303,6 +304,20 @@ class CompanyManagementTest extends TestCase
         ProvisionCompany::dispatch($provisioning);
 
         Queue::assertPushed(ProvisionCompany::class, 1);
+    }
+
+    public function test_a_company_made_at_a_month_s_end_ends_on_the_last_day_of_a_shorter_month(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-31 12:00:00'));
+        config(['tenancy.subdomain_base' => 'superpowers.test']);
+        Queue::fake();
+        $plan = Plan::factory()->create();
+        $this->signInToThePanel();
+
+        $this->post($this->panel('/companies'), ['name' => 'شركة', 'code' => 'north', 'admin_username' => 'owner', 'admin_name' => 'سامي', 'plan_id' => $plan->id, 'status' => 'active', 'months' => 1])->assertSessionHasNoErrors();
+
+        // February 28, not March 3.
+        $this->assertSame('2027-02-28', CompanyProvisioning::query()->sole()->ends_at->toDateString());
     }
 
     public function test_a_run_stopped_by_its_timeout_is_shown_as_failed_but_a_finished_one_stays_ready(): void

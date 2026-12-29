@@ -172,7 +172,7 @@ function TariffCard({ tariff, dark, editing, onEdit, onDoneEditing, onDelete }) 
     const muted = dark ? 'text-white/60' : 'text-gray-500';
 
     return (
-        <Card className="gl-tariff-card" data-dark={dark || undefined} aria-label={`تعرفة ${tariff.categoryLabel}`}>
+        <Card className="gl-tariff-card" data-dark={dark || undefined} role="group" aria-label={`تعرفة ${tariff.categoryLabel}`}>
 
             <div className="relative flex items-center gap-3">
                 <span
@@ -261,7 +261,7 @@ function QuickCalculator({ tariffs }) {
     const amount = Number(kilos) || 0;
 
     return (
-        <Card aria-label="حاسبة سريعة" className="gl-set-card gl-tariff-calc">
+        <Card role="group" aria-label="حاسبة سريعة" className="gl-set-card gl-tariff-calc">
             <div>
                 <h2 className="font-luxe text-lg font-bold text-gray-900">حاسبة سريعة</h2>
                 <p className="text-[13.5px] text-gray-500">كم يدفع المشترك عن استهلاك معيّن؟</p>

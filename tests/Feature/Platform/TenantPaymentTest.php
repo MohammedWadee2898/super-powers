@@ -46,9 +46,9 @@ class TenantPaymentTest extends TestCase
         $payment = TenantPayment::query()->sole();
         $response->assertRedirect($this->panel("/payments/{$payment->id}"));
         $plan = TenantPlan::query()->where('tenant_id', 'north')->sole();
-        $this->assertSame([today()->addDays(5)->addMonths(3)->toDateString(), null], [$plan->ends_at->toDateString(), $plan->trial_ends_at]);
+        $this->assertSame([today()->addDays(5)->addMonthsNoOverflow(3)->toDateString(), null], [$plan->ends_at->toDateString(), $plan->trial_ends_at]);
         $this->assertSame(TenantStatus::Active, Tenant::query()->find('north')->status);
-        $this->assertSame([today()->addDays(5)->toDateString(), today()->addDays(5)->addMonths(3)->toDateString()], [$payment->period_starts_on->toDateString(), $payment->period_ends_on->toDateString()]);
+        $this->assertSame([today()->addDays(5)->toDateString(), today()->addDays(5)->addMonthsNoOverflow(3)->toDateString()], [$payment->period_starts_on->toDateString(), $payment->period_ends_on->toDateString()]);
         $this->assertSame(sprintf('SP-%06d', $payment->id), $payment->number());
         $this->assertDatabaseHas('platform_audit_log', ['action' => 'payment.recorded', 'tenant_id' => 'north', 'platform_admin_id' => $owner->id]);
     }
@@ -60,7 +60,7 @@ class TenantPaymentTest extends TestCase
 
         $this->post($this->panel('/companies/north/payments'), $this->payment(['months' => 1]))->assertSessionHasNoErrors();
 
-        $this->assertSame(today()->addYear()->addMonth()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
+        $this->assertSame(today()->addYear()->addMonthNoOverflow()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
     }
 
     public function test_a_payment_is_not_undone_over_a_correction_made_in_the_panel_since(): void
@@ -86,7 +86,7 @@ class TenantPaymentTest extends TestCase
         $this->post($this->panel('/companies/north/payments'), $this->payment(['plan_id' => $other->id, 'months' => 1]))->assertSessionHasNoErrors();
 
         $plan = TenantPlan::query()->where('tenant_id', 'north')->sole();
-        $this->assertSame([$other->id, today()->addMonth()->toDateString()], [$plan->plan_id, $plan->ends_at->toDateString()]);
+        $this->assertSame([$other->id, today()->addMonthNoOverflow()->toDateString()], [$plan->plan_id, $plan->ends_at->toDateString()]);
         $this->assertSame(today()->toDateString(), TenantPayment::query()->sole()->period_starts_on->toDateString());
     }
 
@@ -185,7 +185,7 @@ class TenantPaymentTest extends TestCase
     {
         $this->company('agreed', TenantStatus::Active, ['ends_at' => null]);
         $this->company('trial', TenantStatus::Trial, ['ends_at' => null, 'trial_ends_at' => today()->addDays(5)]);
-        $this->company('dated', TenantStatus::Active, ['ends_at' => today()->addMonth()]);
+        $this->company('dated', TenantStatus::Active, ['ends_at' => today()->addMonthNoOverflow()]);
         $this->signInToThePanel();
 
         foreach (['agreed' => true, 'trial' => false, 'dated' => false] as $id => $openEnded) {
@@ -205,7 +205,7 @@ class TenantPaymentTest extends TestCase
         $payment = TenantPayment::query()->sole();
         $first->assertRedirect($this->panel("/payments/{$payment->id}"));
         $second->assertRedirect($this->panel("/payments/{$payment->id}"));
-        $this->assertSame(today()->addMonth()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
+        $this->assertSame(today()->addMonthNoOverflow()->toDateString(), TenantPlan::query()->where('tenant_id', 'north')->value('ends_at')->toDateString());
     }
 
     public function test_no_payment_is_recorded_while_the_company_is_being_deleted(): void
@@ -244,8 +244,8 @@ class TenantPaymentTest extends TestCase
         $tenant = Tenant::query()->find('late');
         $this->assertTrue($tenant->isActive());
         $this->assertNull($tenant->suspendedAt());
-        $this->assertSame(today()->addMonth()->toDateString(), $tenant->tenantPlan->ends_at->toDateString());
-        $this->assertSameJson(['number' => TenantPayment::query()->sole()->number(), 'amount' => '30.00 USD', 'plan' => 'الذهبية', 'months' => 1, 'ends_at' => today()->addMonth()->toDateString(), 'from' => 'suspended', 'to' => 'active'], PlatformAuditLog::query()->where('action', 'payment.recorded')->sole()->details);
+        $this->assertSame(today()->addMonthNoOverflow()->toDateString(), $tenant->tenantPlan->ends_at->toDateString());
+        $this->assertSameJson(['number' => TenantPayment::query()->sole()->number(), 'amount' => '30.00 USD', 'plan' => 'الذهبية', 'months' => 1, 'ends_at' => today()->addMonthNoOverflow()->toDateString(), 'from' => 'suspended', 'to' => 'active'], PlatformAuditLog::query()->where('action', 'payment.recorded')->sole()->details);
     }
 
     public function test_undoing_the_latest_payment_puts_the_plan_and_status_back_within_the_allowed_hours(): void
@@ -281,7 +281,7 @@ class TenantPaymentTest extends TestCase
         // A later payment was built on it.
         $this->post($this->panel("/payments/{$first->id}/undo"))->assertSessionHasErrors(['payment' => 'لا يمكن التراجع عن هذه الدفعة: آخر دفعة للشركة فقط، خلال 24 ساعة من تسجيلها، وما دامت خطتها كما تركتها الدفعة.']);
 
-        $extendedTo = today()->addDays(2)->addMonths(2)->toDateString();
+        $extendedTo = today()->addDays(2)->addMonthsNoOverflow(2)->toDateString();
         $this->travel(25)->hours();
         $latest = TenantPayment::query()->latest('id')->first();
         $this->post($this->panel("/payments/{$latest->id}/undo"))->assertSessionHasErrors('payment');
@@ -308,7 +308,7 @@ class TenantPaymentTest extends TestCase
         $owner = $this->admin();
         $payment = TenantPayment::query()->create([
             'tenant_id' => 'north', 'company_name' => 'شركة north', 'plan_id' => $this->plan->id, 'plan_name' => 'الذهبية', 'amount' => 30, 'currency' => 'USD',
-            'method' => 'wallet', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonth(), 'previous' => ['status' => 'active', 'plan' => null], 'platform_admin_id' => $owner->id,
+            'method' => 'wallet', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonthNoOverflow(), 'previous' => ['status' => 'active', 'plan' => null], 'platform_admin_id' => $owner->id,
         ]);
         $this->signInToThePanel(PlatformRole::Support);
 
@@ -339,13 +339,13 @@ class TenantPaymentTest extends TestCase
         TenantPlan::query()->create(['tenant_id' => self::TENANT, 'plan_id' => $this->plan->id, 'starts_at' => today()->subYear(), 'ends_at' => today()->addDays(3)]);
         TenantPayment::query()->create([
             'tenant_id' => self::TENANT, 'company_name' => 'شركة الاختبار', 'plan_id' => $this->plan->id, 'plan_name' => 'الذهبية', 'amount' => 30, 'currency' => 'USD',
-            'method' => 'bank_transfer', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonth(), 'previous' => ['status' => 'active', 'plan' => null],
+            'method' => 'bank_transfer', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonthNoOverflow(), 'previous' => ['status' => 'active', 'plan' => null],
         ]);
         // Another company's payment never shows here.
         $this->company('other', TenantStatus::Active);
         TenantPayment::query()->create([
             'tenant_id' => 'other', 'company_name' => 'شركة other', 'plan_id' => $this->plan->id, 'plan_name' => 'الذهبية', 'amount' => 99, 'currency' => 'USD',
-            'method' => 'wallet', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonth(), 'previous' => ['status' => 'active', 'plan' => null],
+            'method' => 'wallet', 'paid_on' => today(), 'months' => 1, 'period_starts_on' => today(), 'period_ends_on' => today()->addMonthNoOverflow(), 'previous' => ['status' => 'active', 'plan' => null],
         ]);
 
         $this->actingAs(User::factory()->create(['role' => UserRole::SuperAdmin]))

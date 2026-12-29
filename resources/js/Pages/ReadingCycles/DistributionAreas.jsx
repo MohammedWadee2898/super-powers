@@ -45,7 +45,7 @@ export default function DistributionAreas({ areas, chosen, onChange, disabled, f
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="block text-sm font-semibold text-(--ma-ink)">{area.name}</span>
                         <span className="text-xs text-(--ma-muted)">{formatNumber(area.matchingBoxes)} طبلون{filter ? ' مطابق' : ''}، {formatNumber(area.matchingSubscribers)} مشترك</span>
-                        <span className="flex flex-wrap gap-x-2 gap-y-1 text-xs" aria-label={`إجمالي المنطقة: ${area.assigned} موزع، ${area.unassigned} غير موزع`}>
+                        <span className="flex flex-wrap gap-x-2 gap-y-1 text-xs" role="group" aria-label={`إجمالي المنطقة: ${area.assigned} موزع، ${area.unassigned} غير موزع`}>
                             <span className="text-(--ma-pay)">{formatNumber(area.assigned)} موزع</span>
                             <span className="text-(--ma-warn)">{formatNumber(area.unassigned)} متبقٍ</span>
                         </span>

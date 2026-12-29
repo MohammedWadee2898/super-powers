@@ -39,7 +39,7 @@ export default function MoneyFlow({ branchId = null }) {
     const openDays = data?.oldestOpenAt ? daysSince(data.oldestOpenAt) : null;
 
     return (
-        <Card className="gl-flow" aria-labelledby="money-flow-title">
+        <Card className="gl-flow" role="group" aria-labelledby="money-flow-title">
             <Card.Header className="gl-flow-head">
                 <span className="gl-set-ico" aria-hidden="true"><Icon name="banknotes" /></span>
                 <Card.Title id="money-flow-title" className="gl-set-title">مسار الأموال</Card.Title>

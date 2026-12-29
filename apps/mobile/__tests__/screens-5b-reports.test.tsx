@@ -119,7 +119,7 @@ describe('financial report (M13)', () => {
 
     await renderScreen(<FinancialReportScreen />);
     expect(await screen.findByLabelText('الرصيد الختامي: 70')).toBeOnTheScreen();
-    await fireEvent.changeText(screen.getByLabelText('من تاريخ (YYYY-MM-DD)'), '2027-01-01');
+    await fireEvent.changeText(screen.getByLabelText('من تاريخ (YYYY-MM-DD)'), '2099-01-01');
 
     expect(screen.getByRole('button', { name: 'عرض' })).toBeDisabled();
   });

@@ -54,7 +54,7 @@ class NewCompany
                     'contact_email' => $data['contact_email'] ?? null,
                     'plan_id' => $data['plan_id'] ?? null,
                     'company_status' => $data['status'],
-                    'ends_at' => isset($data['months']) ? CompanyLifecycle::today()->addMonths((int) $data['months']) : null,
+                    'ends_at' => isset($data['months']) ? CompanyLifecycle::today()->addMonthsNoOverflow((int) $data['months']) : null,
                     'trial_ends_at' => $data['status'] === TenantStatus::Trial->value ? CompanyLifecycle::today()->addDays((int) $data['trial_days']) : null,
                     'signup_request_id' => $requestId,
                     'platform_admin_id' => $admin->id,

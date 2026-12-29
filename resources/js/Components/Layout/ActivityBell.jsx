@@ -115,7 +115,7 @@ export default function ActivityBell({ open, onToggle, onClose }) {
                                     {item.subject && <small className="block truncate text-[12.5px] text-gray-500">{item.subject}</small>}
                                     <time dateTime={item.createdAt} className="mt-1 block text-[12px] text-gray-400">{timeAgo(item.createdAt)}</time>
                                 </span>
-                                {!item.read && <span className="tn-unread-dot" aria-label="جديد" />}
+                                {!item.read && <span className="tn-unread-dot" role="img" aria-label="جديد" />}
                             </div>
                         )) : (
                             <div className="grid justify-items-center gap-2 px-4 py-8 text-center text-gray-500">
